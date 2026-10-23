@@ -1,0 +1,3 @@
+# Um Tema por linha (nada da empresa).
+Vale abrir um programa de bug bounty público para um SaaS B2B pequeno?
+Migrar a autenticação para passkeys agora ou esperar?
