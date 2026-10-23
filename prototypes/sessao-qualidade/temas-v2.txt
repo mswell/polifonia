@@ -1,0 +1,4 @@
+# Um Tema por linha (nada da empresa). Os 2 primeiros são os do v1.
+Vale abrir um programa de bug bounty público para um SaaS B2B pequeno?
+Migrar a autenticação para passkeys agora ou esperar?
+No primeiro ano de um SaaS B2B pequeno, contratar um pentest anual ou abrir um bug bounty privado?
