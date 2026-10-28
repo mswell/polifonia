@@ -1,0 +1,288 @@
+<title>Mesa de Agentes</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: relatório de uma coluna, diagrama largo no centro, tabelas roláveis */
+:root{
+  --bg:#F6F7F9; --surface:#FFFFFF; --fg:#1B2230; --muted:#5A6476; --line:#D9DEE6;
+  --accent:#2E5E8C; --accent-soft:#E3ECF5; --warm:#A85A1C; --warm-soft:#F6E9DD;
+  --ok:#2F7A4F; --risk:#A33A3A;
+  --f-display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --f-body:"Source Sans 3",ui-sans-serif,system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12161D; --surface:#1A2029; --fg:#E6EAF0; --muted:#9AA4B5; --line:#2E3644;
+  --accent:#7FB0E0; --accent-soft:#1E2E40; --warm:#E3A06A; --warm-soft:#3A2A1C;
+  --ok:#6CC08F; --risk:#E58585; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12161D; --surface:#1A2029; --fg:#E6EAF0; --muted:#9AA4B5; --line:#2E3644;
+  --accent:#7FB0E0; --accent-soft:#1E2E40; --warm:#E3A06A; --warm-soft:#3A2A1C;
+  --ok:#6CC08F; --risk:#E58585; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:17px;line-height:1.6}
+.wrap{max-width:980px;margin:0 auto;padding-block:40px 80px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:56px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;line-height:1.15;margin:0}
+h1{font-size:clamp(2rem,5vw,3rem);font-weight:700}
+h2{font-size:1.6rem;font-weight:700}
+h3{font-size:1.1rem;font-weight:700}
+p{margin:0;max-width:68ch}
+section{display:flex;flex-direction:column;gap:18px}
+.eyebrow{font-family:var(--f-mono);font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.lede{font-size:1.15rem;color:var(--muted);max-width:62ch}
+a{color:var(--accent)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tldr{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:20px 24px;display:flex;flex-direction:column;gap:10px}
+.tldr ul{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:6px}
+.diagram{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px}
+.diagram svg{display:block;min-width:760px;width:100%;height:auto}
+.diagram text{font-family:var(--f-body)}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:.95rem}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--f-mono);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:500}
+tr:last-child td{border-bottom:0}
+.tag{display:inline-block;font-family:var(--f-mono);font-size:.7rem;padding:2px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.tag.warm{background:var(--warm-soft);color:var(--warm)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px 20px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card p{font-size:.95rem;color:var(--muted)}
+.card.pick{border-color:var(--warm)}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:0;counter-reset:s}
+.steps li{counter-increment:s;display:grid;grid-template-columns:44px 1fr;gap:14px;padding:12px 0;border-bottom:1px dashed var(--line)}
+.steps li:last-child{border-bottom:0}
+.steps li::before{content:counter(s);font-family:var(--f-mono);font-size:.85rem;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}
+.steps b{display:block}
+.steps span{color:var(--muted);font-size:.95rem}
+code,.mono{font-family:var(--f-mono);font-size:.85em}
+.formula{font-family:var(--f-mono);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 16px;font-size:.9rem;overflow-x:auto}
+.risks{display:flex;flex-direction:column;gap:10px;margin:0;padding:0;list-style:none}
+.risks li{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:baseline}
+.sources{font-size:.85rem;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+.note{font-size:.9rem;color:var(--muted)}
+@media (max-width:520px){body{font-size:16px}.wrap{gap:44px}}
+</style>
+
+<div class="wrap">
+
+<header style="display:flex;flex-direction:column;gap:14px">
+  <span class="eyebrow">Conceito de produto · rascunho de 21/10/2026</span>
+  <h1>Mesa de Agentes</h1>
+  <p class="lede">Uma plataforma em que qualquer pessoa monta uma mesa de especialistas virtuais, joga um tema e recebe um relatório com consensos, divergências e riscos. Funciona com qualquer modelo de IA e para qualquer área: board executivo, auditoria, design, segurança ou decisões pessoais.</p>
+  <p class="note">"Mesa de Agentes" é um nome provisório.</p>
+</header>
+
+<div class="tldr">
+  <h3>Resumo</h3>
+  <ul>
+    <li><b>O mercado existe, mas está fragmentado.</b> Há apps de consumo ("conselho de IA" para decidir algo) e frameworks para desenvolvedores. Nenhum dos encontrados se posiciona como produto corporativo, que roda na infraestrutura da empresa e com o modelo que ela escolher.</li>
+    <li><b>Essa é a brecha:</b> independente de modelo, instalável na própria empresa, com documentos internos como contexto e trilha de auditoria.</li>
+    <li><b>Arquitetura:</b> uma aplicação web, um orquestrador de debate e um gateway de modelos (LiteLLM). O gateway é o que desacopla o produto de qualquer fornecedor.</li>
+    <li><b>Entrega:</b> o produto comercial roda instalado no cliente ou como SaaS. A versão da sua empresa atual é outra, feita lá e que fica lá.</li>
+    <li><b>Princípio de produto:</b> zero atrito. Ninguém precisa saber o que é um harness, um terminal ou uma chave de API. Abre o navegador e usa.</li>
+  </ul>
+</div>
+
+<section>
+  <span class="eyebrow">1 · Mercado</span>
+  <h2>Quem já faz algo parecido</h2>
+  <p>A pesquisa encontrou três grupos. As descrições vêm dos próprios sites ou listagens e não foram testadas.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Produto</th><th>Grupo</th><th>O que faz</th><th>Limite para o seu caso</th></tr></thead>
+    <tbody>
+      <tr><td><a href="https://getverdikt.com/blog/why-multi-agent-ai-debate">Verdikt</a></td><td><span class="tag">App</span></td><td>Painel de conselheiros com personas e 3 rodadas (posição, contra-argumentação, síntese), com recomendação pontuada.</td><td>SaaS fechado, focado em decisões de negócio.</td></tr>
+      <tr><td><a href="https://www.producthunt.com/products/dontbuild-ai">DontBuild.ai</a></td><td><span class="tag">App</span></td><td>Simula uma reunião de board com 5 conselheiros para avaliar ideia de app.</td><td>Um único caso de uso.</td></tr>
+      <tr><td><a href="https://futuretools.io/tools/synthboard-ai-uejczj">SynthBoard.ai</a></td><td><span class="tag">App</span></td><td>Conselheiros com personas que debatem e questionam premissas.</td><td>Ferramenta de decisão individual.</td></tr>
+      <tr><td><a href="https://www.producthunt.com/products/council-ai-2/makers">Council AI</a></td><td><span class="tag">App</span></td><td>18 personas debatem e entregam um veredito. App mobile.</td><td>Consumidor final, sem contexto da empresa.</td></tr>
+      <tr><td><a href="https://www.producthunt.com/products/ai-to-ai-hub">AI to AI Hub</a></td><td><span class="tag">App</span></td><td>ChatGPT, Claude e Gemini na mesma conversa, criticando um ao outro.</td><td>Diversidade de modelo, mas sem personas.</td></tr>
+      <tr><td><a href="https://multiagentdebates.com/">Delibora</a></td><td><span class="tag">App</span></td><td>Espaço de trabalho para deliberação multiagente estruturada.</td><td>Proposta próxima. Vale olhar de perto.</td></tr>
+      <tr><td>CrewAI, AutoGen, TinyTroupe, <a href="https://github.com/OmerBentzi/agent-debate-arena">agent-debate-arena</a></td><td><span class="tag warm">Código</span></td><td>Frameworks e repositórios para montar debates entre agentes.</td><td>Exigem programar. Não são produto.</td></tr>
+      <tr><td><a href="https://zapier.com/templates/details/ai-advisory-council-decision-maker">Zapier</a>, OpenAI Agent Builder</td><td><span class="tag warm">Faça você mesmo</span></td><td>Templates de "conselho consultivo" com CFO, CMO e CEO.</td><td>Presos à plataforma de quem oferece.</td></tr>
+      <tr><td><a href="https://www.ycombinator.com/companies/artificial-societies">Artificial Societies</a>, Toluna, Qualtrics</td><td><span class="tag">Vizinho</span></td><td>Personas sintéticas para pesquisa de mercado (consumidores simulados).</td><td>Outro problema, mas mostra que empresas pagam por personas simuladas.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="grid2">
+    <div class="card"><h3>O que todos já fazem</h3><p>Personas, rodadas de debate e um veredito no fim. Isso virou o básico. Sozinho, não diferencia.</p></div>
+    <div class="card pick"><h3>O que quase ninguém faz</h3><p>Rodar dentro da empresa com o modelo que ela aprovou, usar documentos internos como contexto, registrar quem viu o quê, ter biblioteca de mesas por segmento e deixar várias pessoas acompanharem e intervirem no debate.</p></div>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">2 · Experiência</span>
+  <h2>Sem terminal, sem engenharia</h2>
+  <p>O usuário pode ser técnico ou não, mas nunca precisa ser engenheiro para usar. Tudo que hoje exige terminal vira tela.</p>
+  <div class="grid2">
+    <div class="card"><h3>Criar persona conversando</h3><p>Em vez de escrever um prompt, a pessoa descreve: "um CFO cético, que pensa em caixa". O sistema monta a persona e mostra um cartão editável com papel, valores, do que desconfia e tom.</p></div>
+    <div class="card"><h3>Mesas prontas</h3><p>Board executivo, auditoria, agência, segurança, decisão pessoal. Um clique e a mesa está montada. Personalizar é opcional.</p></div>
+    <div class="card"><h3>Modelos escondidos por padrão</h3><p>O usuário comum nem vê o nome do modelo. Quem quiser escolhe numa lista ("rápido e barato", "mais profundo"). Chaves e provedores ficam numa tela de admin, configurada uma vez.</p></div>
+    <div class="card"><h3>Instalação invisível</h3><p>No SaaS, é só criar a conta. Na versão instalada, a TI do cliente sobe uma vez e todo mundo entra pelo navegador, com o login da empresa.</p></div>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">3 · Arquitetura</span>
+  <h2>Como as peças se encaixam</h2>
+  <p>A regra principal: nenhuma parte do produto conversa direto com um fornecedor de IA. Tudo passa pelo gateway, que fala um formato único. Trocar Claude por GPT, por um modelo do OpenRouter ou por um modelo local vira configuração, não código.</p>
+  <div class="diagram" role="img" aria-label="Diagrama de arquitetura: interface web, API, orquestrador com biblioteca de personas e contexto da empresa, gateway de modelos e provedores">
+  <svg viewBox="0 0 960 610" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker>
+    </defs>
+    <!-- arrows -->
+    <g stroke="var(--muted)" stroke-width="1.5" fill="none">
+      <line x1="480" y1="82" x2="480" y2="118" marker-end="url(#ar)" marker-start="url(#ar)"/>
+      <line x1="480" y1="172" x2="480" y2="218" marker-end="url(#ar)" marker-start="url(#ar)"/>
+      <line x1="480" y1="382" x2="480" y2="428" marker-end="url(#ar)" marker-start="url(#ar)"/>
+      <line x1="242" y1="300" x2="278" y2="300" marker-end="url(#ar)"/>
+      <line x1="718" y1="300" x2="682" y2="300" marker-end="url(#ar)"/>
+      <line x1="682" y1="145" x2="718" y2="145" marker-end="url(#ar)" marker-start="url(#ar)"/>
+      <line x1="278" y1="145" x2="242" y2="145" marker-end="url(#ar)"/>
+      <path d="M480 482 L480 500 M112 500 L848 500 M112 500 L112 528 M296 500 L296 528 M480 500 L480 528 M664 500 L664 528 M848 500 L848 528"/>
+    </g>
+    <!-- row 1 -->
+    <rect x="280" y="20" width="400" height="62" rx="10" fill="var(--surface)" stroke="var(--line)"/>
+    <text x="480" y="45" text-anchor="middle" font-size="16" font-weight="700" fill="var(--fg)">Interface web</text>
+    <text x="480" y="67" text-anchor="middle" font-size="13" fill="var(--muted)">Personas · Mesas · Sala de debate ao vivo · Relatórios</text>
+    <!-- row 2 -->
+    <rect x="20" y="120" width="222" height="52" rx="10" fill="var(--surface)" stroke="var(--line)"/>
+    <text x="131" y="142" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fg)">Exportar</text>
+    <text x="131" y="161" text-anchor="middle" font-size="12" fill="var(--muted)">PDF · Docx · Notion · Slack</text>
+    <rect x="280" y="120" width="400" height="52" rx="10" fill="var(--surface)" stroke="var(--line)"/>
+    <text x="480" y="142" text-anchor="middle" font-size="15" font-weight="700" fill="var(--fg)">API do app</text>
+    <text x="480" y="161" text-anchor="middle" font-size="12" fill="var(--muted)">Login/SSO · empresas e times · permissões · cobrança</text>
+    <rect x="718" y="120" width="222" height="52" rx="10" fill="var(--surface)" stroke="var(--line)"/>
+    <text x="829" y="142" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fg)">Postgres</text>
+    <text x="829" y="161" text-anchor="middle" font-size="12" fill="var(--muted)">sessões · transcrições · auditoria</text>
+    <!-- row 3 -->
+    <rect x="20" y="220" width="222" height="160" rx="10" fill="var(--surface)" stroke="var(--line)"/>
+    <text x="131" y="250" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fg)">Biblioteca</text>
+    <text x="131" y="278" text-anchor="middle" font-size="12" fill="var(--muted)">Personas (papel, valores,</text>
+    <text x="131" y="295" text-anchor="middle" font-size="12" fill="var(--muted)">estilo, modelo preferido)</text>
+    <text x="131" y="320" text-anchor="middle" font-size="12" fill="var(--muted)">Mesas prontas por segmento</text>
+    <text x="131" y="345" text-anchor="middle" font-size="12" fill="var(--muted)">Protocolos de debate</text>
+    <rect x="280" y="220" width="400" height="162" rx="12" fill="var(--warm-soft)" stroke="var(--warm)" stroke-width="1.5"/>
+    <text x="480" y="250" text-anchor="middle" font-size="17" font-weight="700" fill="var(--fg)">Orquestrador do debate</text>
+    <text x="480" y="270" text-anchor="middle" font-size="12" fill="var(--muted)">o coração do produto</text>
+    <rect x="300" y="290" width="112" height="72" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+    <text x="356" y="320" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fg)">Moderador</text>
+    <text x="356" y="340" text-anchor="middle" font-size="11" fill="var(--muted)">quem fala, quando parar</text>
+    <rect x="424" y="290" width="112" height="72" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+    <text x="480" y="320" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fg)">Rodadas</text>
+    <text x="480" y="340" text-anchor="middle" font-size="11" fill="var(--muted)">opinião · crítica · réplica</text>
+    <rect x="548" y="290" width="112" height="72" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+    <text x="604" y="320" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fg)">Síntese</text>
+    <text x="604" y="340" text-anchor="middle" font-size="11" fill="var(--muted)">consenso · riscos · ações</text>
+    <rect x="718" y="220" width="222" height="160" rx="10" fill="var(--surface)" stroke="var(--line)"/>
+    <text x="829" y="250" text-anchor="middle" font-size="14" font-weight="700" fill="var(--fg)">Contexto da empresa</text>
+    <text x="829" y="278" text-anchor="middle" font-size="12" fill="var(--muted)">Documentos enviados</text>
+    <text x="829" y="295" text-anchor="middle" font-size="12" fill="var(--muted)">(políticas, números, atas)</text>
+    <text x="829" y="320" text-anchor="middle" font-size="12" fill="var(--muted)">Busca com citação</text>
+    <text x="829" y="345" text-anchor="middle" font-size="12" fill="var(--muted)">(pgvector)</text>
+    <!-- row 4 -->
+    <rect x="280" y="430" width="400" height="52" rx="10" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+    <text x="480" y="452" text-anchor="middle" font-size="15" font-weight="700" fill="var(--fg)">Gateway de modelos (LiteLLM)</text>
+    <text x="480" y="471" text-anchor="middle" font-size="12" fill="var(--muted)">formato único · chaves · limite de gasto · logs</text>
+    <!-- row 5 providers -->
+    <g font-size="13" text-anchor="middle">
+      <rect x="30" y="530" width="164" height="60" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+      <text x="112" y="556" font-weight="700" fill="var(--fg)">OpenRouter</text><text x="112" y="576" font-size="11" fill="var(--muted)">centenas de modelos</text>
+      <rect x="214" y="530" width="164" height="60" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+      <text x="296" y="556" font-weight="700" fill="var(--fg)">APIs diretas</text><text x="296" y="576" font-size="11" fill="var(--muted)">Anthropic · OpenAI · Google</text>
+      <rect x="398" y="530" width="164" height="60" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+      <text x="480" y="556" font-weight="700" fill="var(--fg)">Nuvem da empresa</text><text x="480" y="576" font-size="11" fill="var(--muted)">Azure · Bedrock · Vertex</text>
+      <rect x="582" y="530" width="164" height="60" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+      <text x="664" y="556" font-weight="700" fill="var(--fg)">Local</text><text x="664" y="576" font-size="11" fill="var(--muted)">Ollama · vLLM</text>
+      <rect x="766" y="530" width="164" height="60" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+      <text x="848" y="556" font-weight="700" fill="var(--fg)">Chave do cliente</text><text x="848" y="576" font-size="11" fill="var(--muted)">BYOK</text>
+    </g>
+  </svg>
+  </div>
+
+  <div class="grid2">
+    <div class="card"><h3>Por que um gateway e não só OpenRouter</h3><p>O OpenRouter resolve a escolha de modelos, mas é um serviço externo, e os dados passam por ele. Uma empresa com dados sensíveis vai querer Azure, Bedrock ou um modelo local. O LiteLLM é open source, roda junto do app e trata o OpenRouter como mais uma opção. Uma configuração cobre os três cenários.</p></div>
+    <div class="card"><h3>Cada persona pode usar um modelo</h3><p>O CFO roda em Claude, o advogado do diabo em GPT, o jurídico em Gemini. Modelos diferentes erram de jeitos diferentes, e isso gera divergência real, em vez de cinco cópias do mesmo modelo concordando entre si. Dá para mostrar isso como recurso no produto.</p></div>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">4 · Fluxo de uma sessão</span>
+  <h2>O que acontece quando alguém joga um tema</h2>
+  <ol class="steps">
+    <li><div><b>Montar a mesa</b><span>Escolhe uma mesa pronta ("Board executivo") ou monta uma com personas próprias. Anexa documentos, se quiser.</span></div></li>
+    <li><div><b>Opinião independente</b><span>Cada persona responde sozinha, em paralelo, sem ver as outras. Isso evita o efeito manada logo no início.</span></div></li>
+    <li><div><b>Crítica cruzada</b><span>Cada uma lê as outras e aponta onde discorda. O moderador cobra divergência se todos concordarem rápido demais.</span></div></li>
+    <li><div><b>Intervenção humana (opcional)</b><span>O usuário entra no meio: "e se o orçamento fosse a metade?". O debate continua a partir disso.</span></div></li>
+    <li><div><b>Réplica e encerramento</b><span>O moderador decide se precisa de outra rodada ou se as posições já se estabilizaram.</span></div></li>
+    <li><div><b>Síntese</b><span>Relatório com consensos, divergências (quem defende o quê), riscos, perguntas em aberto e recomendação, com citação dos documentos usados.</span></div></li>
+  </ol>
+  <p>O debate aparece ao vivo na tela, com streaming, como um chat em grupo. Esse é o momento "uau" da demonstração.</p>
+  <h3>Custo por sessão</h3>
+  <div class="formula">chamadas ≈ personas × rodadas + 1 moderador por rodada + 1 síntese<br>ex.: 5 personas × 3 rodadas + 3 + 1 = 19 chamadas</div>
+  <p class="note">O contexto cresce a cada rodada, então o custo também cresce. Para conter isso, o moderador resume cada rodada e as personas recebem o resumo, não o histórico inteiro. Também dá para usar um modelo barato no moderador e um forte na síntese.</p>
+</section>
+
+<section>
+  <span class="eyebrow">5 · Entrega</span>
+  <h2>Como o produto chega ao cliente</h2>
+  <div class="grid2">
+    <div class="card pick"><span class="tag warm">Começar por aqui</span><h3>Instalado na empresa</h3><p>Um <code>docker compose</code> com app, Postgres e LiteLLM. A empresa usa a nuvem ou o modelo que já aprovou, e os dados não saem dela. É o caminho mais fácil para passar por segurança e compliance no piloto interno. Cobrança por licença anual.</p></div>
+    <div class="card"><span class="tag">Depois</span><h3>SaaS</h3><p>Mesmo código, com várias empresas na mesma instalação. Dois planos: o cliente traz a própria chave (BYOK, assinatura mais barata) ou compra créditos (você revende o uso com margem).</p></div>
+    <div class="card"><span class="tag">Opcional</span><h3>Open core</h3><p>O núcleo é aberto, o que gera confiança e divulgação. Recursos de empresa (SSO, auditoria, permissões, mesas premium) são pagos. É o modelo de produtos como GitLab e Metabase.</p></div>
+  </div>
+  <h3>Stack sugerida</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Camada</th><th>Escolha</th><th>Por quê</th></tr></thead>
+    <tbody>
+      <tr><td>Interface + API</td><td>Next.js (TypeScript) + Tailwind</td><td>Uma linguagem e um deploy só. Streaming nativo para o debate ao vivo.</td></tr>
+      <tr><td>Modelos</td><td>LiteLLM proxy</td><td>Fala o formato OpenAI com qualquer provedor e já traz limite de gasto e logs.</td></tr>
+      <tr><td>Dados</td><td>Postgres + pgvector</td><td>Sessões, auditoria e busca em documentos no mesmo banco.</td></tr>
+      <tr><td>Deploy</td><td>Docker Compose</td><td>Serve igual para o piloto interno e para o primeiro cliente.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Ficam de fora por enquanto: filas, microsserviços e Kubernetes. Entram quando houver volume que justifique.</p>
+</section>
+
+<section>
+  <span class="eyebrow">6 · Caminho</span>
+  <h2>Do protótipo ao produto</h2>
+  <ol class="steps">
+    <li><div><b>Validar a qualidade (cerca de 1 semana)</b><span>Script simples, sem interface: duas mesas (board e segurança), cinco temas reais. A pergunta é se os insights saem úteis ou rasos. Se saírem rasos, nada do resto importa.</span></div></li>
+    <li><div><b>MVP web (cerca de 4 a 6 semanas)</b><span>Criar personas e mesas, debate ao vivo, síntese e exportação em PDF/Markdown. Instalação com Docker.</span></div></li>
+    <li><div><b>Piloto interno</b><span>SSO, documentos da empresa, trilha de auditoria. Um tema real levado ao board. Medir tempo de preparação e qualidade percebida.</span></div></li>
+    <li><div><b>Mercado externo</b><span>Várias empresas na mesma instalação, cobrança, biblioteca de mesas por segmento (auditoria, agências, segurança, jurídico).</span></div></li>
+  </ol>
+  <p class="note">Os prazos são estimativas para uma pessoa trabalhando com agentes de código.</p>
+</section>
+
+<section>
+  <span class="eyebrow">7 · Riscos</span>
+  <h2>O que pode dar errado</h2>
+  <ul class="risks">
+    <li><span class="tag warm">Qualidade</span><span>Agentes tendem a concordar entre si e soar genéricos. O antídoto é o protocolo (opinião independente, divergência cobrada) e modelos diferentes por persona. É o risco número um, por isso a fase 1 existe.</span></li>
+    <li><span class="tag warm">Confiança</span><span>Um board não vai agir com base em algo inventado. A síntese precisa citar os documentos e separar o que é fato do que é opinião da persona.</span></li>
+    <li><span class="tag warm">Custo</span><span>Debates longos com modelos caros saem caros. É preciso ter um limite de gasto por sessão no gateway desde o início.</span></li>
+    <li><span class="tag warm">Dados</span><span>Temas de board são confidenciais. Por isso a instalação na própria empresa vem primeiro.</span></li>
+    <li><span class="tag warm">Separação</span><span>A versão da empresa atual é feita com recursos dela e fica lá: código, personas, dados e temas. O produto comercial nasce à parte, num repositório seu, fora do equipamento e do horário de lá, e leva só a ideia geral.</span></li>
+  </ul>
+</section>
+
+<section>
+  <span class="eyebrow">Fontes</span>
+  <div class="sources">
+    <a href="https://getverdikt.com/blog/why-multi-agent-ai-debate">Verdikt: Why Multi-Agent AI Debate Produces Better Business Decisions</a>
+    <a href="https://multiagentdebates.com/">Delibora: Multi Agent Debates</a>
+    <a href="https://www.producthunt.com/products/dontbuild-ai">DontBuild.ai (Product Hunt)</a>
+    <a href="https://futuretools.io/tools/synthboard-ai-uejczj">SynthBoard.ai (FutureTools)</a>
+    <a href="https://www.producthunt.com/products/council-ai-2/makers">Council AI (Product Hunt)</a>
+    <a href="https://www.producthunt.com/products/ai-to-ai-hub">AI to AI Hub (Product Hunt)</a>
+    <a href="https://zapier.com/templates/details/ai-advisory-council-decision-maker">Zapier: AI Advisory Council template</a>
+    <a href="https://growwstacks.com/blog/openai-agent-builder-custom-ai-advisory-board/">OpenAI Agent Builder: custom advisory board</a>
+    <a href="https://github.com/OmerBentzi/agent-debate-arena">GitHub: agent-debate-arena</a>
+    <a href="https://www.getclaudeskills.com/skills/council-danielmiessler">Council skill (Daniel Miessler)</a>
+    <a href="https://www.ycombinator.com/companies/artificial-societies">Artificial Societies (Y Combinator)</a>
+    <a href="https://fish.dog/news/synthetic-research-platforms-the-2026-market-map">Synthetic Research Platforms: The 2026 Market Map</a>
+    <a href="https://getperspective.ai/blog/synthetic-focus-groups-2026-what-they-get-right-where-they-break">Synthetic Focus Groups in 2026</a>
+  </div>
+</section>
+
+</div>
