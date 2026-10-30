@@ -31,3 +31,7 @@ _Evitar_: orquestrador, mediador
 **Síntese**:
 O relatório final de uma sessão: consensos, divergências, riscos, perguntas em aberto e recomendação.
 _Evitar_: resumo, veredito, relatório
+
+**Limite de gasto**:
+O teto em dinheiro de uma sessão. Ao alcançá-lo, o moderador encerra as rodadas e a síntese sai mesmo assim.
+_Evitar_: budget, orçamento
