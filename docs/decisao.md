@@ -30,7 +30,7 @@ TypeScript ponta a ponta, num container só. Detalhe em [qual stack fechamos?](h
 
 | Peça | Escolha |
 |---|---|
-| Acesso a modelos | `@earendil-works/pi-ai` em versão fixa, isolado em `llm.ts`. Fala com OpenRouter, Bedrock, Azure, Vertex e qualquer endpoint compatível com OpenAI (Ollama, vLLM, um LiteLLM já existente). Devolve o custo de cada chamada. |
+| Acesso a modelos | `@earendil-works/pi-ai` em versão fixa, isolado em `llm.ts`. Fala com OpenRouter, Bedrock, Azure (só modelos OpenAI), Vertex (só Gemini) e qualquer endpoint compatível com OpenAI (Ollama, vLLM, um LiteLLM já existente; nesses, cada modelo precisa ser declarado). Devolve o custo de cada chamada pela tabela de preços embutida, sem distinguir preço zero de desconhecido ([pesquisa](https://github.com/mswell/polifonia/issues/19)). |
 | Motor da Sessão | Laço próprio em `sessao.ts`: Rodadas → Personas → Moderador → Síntese. Emite eventos da Polifonia, nunca os crus da biblioteca. |
 | Backend | Node 22 + Hono num processo só: API, SSE, login, execução das Sessões e arquivos estáticos. |
 | Interface | SPA com React + Vite + Tailwind + shadcn/ui. |
