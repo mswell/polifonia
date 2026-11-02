@@ -5,12 +5,20 @@ Uma pessoa monta uma mesa de personas, leva um tema, as personas discutem em rod
 ## Linguagem
 
 **Persona**:
-Um ponto de vista com papel, valores, desconfianças e tom, como "CFO cético".
+Um ponto de vista com nome, papel e Interesse, e opcionalmente valores, desconfianças e tom, como "CFO cético". Cada Persona fala por um modelo.
 _Evitar_: agente, conselheiro, bot
 
+**Interesse**:
+O que uma Persona ganha ou perde com a decisão em jogo. É o que a faz defender uma posição em vez de concordar.
+_Evitar_: conflito de interesse, motivação, agenda
+
 **Mesa**:
-Um conjunto de personas montado para discutir temas.
+Um conjunto de 2 a 6 Personas montado para discutir temas. Uma Persona pode estar em várias Mesas.
 _Evitar_: painel, board, conselho
+
+**Mesa pronta**:
+Uma Mesa que vem com a Polifonia e não pode ser editada. Para mudá-la, a pessoa duplica a Mesa e passa a ter a sua.
+_Evitar_: template, modelo de mesa
 
 **Tema**:
 A pergunta ou situação que a pessoa leva para a mesa.
