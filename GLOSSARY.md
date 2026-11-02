@@ -20,6 +20,10 @@ _Evitar_: painel, board, conselho
 Uma Mesa que vem com a Polifonia e não pode ser editada. Para mudá-la, a pessoa duplica a Mesa e passa a ter a sua.
 _Evitar_: template, modelo de mesa
 
+**Leitura da Mesa**:
+Uma avaliação de uma Mesa que a pessoa pede: diz se a Mesa está equilibrada ou enviesada e sugere Personas para cobrir o que falta.
+_Evitar_: nota da mesa, análise, diagnóstico
+
 **Tema**:
 A pergunta ou situação que a pessoa leva para a mesa.
 _Evitar_: prompt, tópico, ideia
