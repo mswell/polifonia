@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PROTÓTIPO · direção visual</title>
+<!--
+PROTÓTIPO DESCARTÁVEL: mswell/polifonia#24, "Qual é a cara da Polifonia?"
+Direções visuais aplicadas ao fluxo da variante B (Tema primeiro), alternáveis por ?variant=B|C|D|E|F
+e três telas por ?tela=inicio|sessao|sintese. Barra flutuante embaixo; setas ← → trocam a direção, ↑ ↓ trocam a tela.
+  B · Console        : escuro, denso, técnico. Três colunas; metadados (modelo, custo, Rodada) sempre à vista.
+  C · Ágora          : claro, saturado, arredondado. Personas como formas coloridas em volta da Mesa; a Sessão é um chat em grupo.
+  D · Ágora          : formas e chat da C com o painel de estado da B. Escuro neutro (cinza/preto) e versão clara: ?tema=claro|escuro.
+  E · Palco          : claro e chapado; cada Persona é uma coluna colorida, a Sessão é uma grade Persona × Rodada, a Síntese um mapa de posições.
+  F · Holofote       : escuro e teatral; quem fala ocupa o centro, o resto vira linha do tempo.
+  (A · Partitura saiu na 2ª rodada: "minimalista demais". O código ficou no arquivo.)
+Dados falsos, nada é gravado. Fontes do Google Fonts (precisa de internet).
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..800;1,9..144,300..800&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..600&family=Inter+Tight:wght@400..700&family=JetBrains+Mono:wght@400;600&family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=DM+Sans:opsz,wght@9..40,400..700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0}button,input,textarea{font:inherit;color:inherit}
+details>summary{cursor:pointer;list-style:none}details>summary::-webkit-details-marker{display:none}
+
+/* ---------- A · Partitura ---------- */
+.vA{--paper:#f3ede2;--ink:#1f1b16;--soft:#6d6457;--rule:#d6ccb9;--acc:#b0381e;min-height:100vh;background:var(--paper);color:var(--ink);font:17px/1.6 Newsreader,Georgia,serif;display:grid;grid-template-columns:230px 1fr}
+.vA .side{padding:36px 24px;border-right:1px solid var(--rule);font-size:15px}
+.vA .logo{font:600 22px Fraunces,serif;letter-spacing:-.02em}.vA .logo i{color:var(--acc);font-style:normal}
+.vA .lbl{font:600 11px 'Inter Tight',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--soft)}
+.vA .side a{display:block;padding:8px 0;border-bottom:1px solid var(--rule);color:var(--ink);text-decoration:none;font-style:italic;line-height:1.35}
+.vA .side a.on{color:var(--acc)}
+.vA .side .new{display:inline-block;margin:22px 0 28px;font:600 13px 'Inter Tight',sans-serif;border:1px solid var(--ink);border-radius:999px;padding:7px 14px;background:none}
+.vA main{padding:56px 64px 120px;max-width:880px}
+.vA h1{font:400 64px/1.02 Fraunces,serif;letter-spacing:-.035em;margin:0 0 28px;font-variation-settings:'opsz' 144}
+.vA h1 em{color:var(--acc)}
+.vA textarea{width:100%;border:0;border-bottom:2px solid var(--ink);background:none;font:italic 26px/1.35 Newsreader,serif;padding:6px 0 12px;resize:none;outline:none}
+.vA .btn{font:600 14px 'Inter Tight',sans-serif;background:var(--ink);color:var(--paper);border:0;border-radius:999px;padding:11px 20px;cursor:pointer}
+.vA .btn.ghost{background:none;color:var(--ink);border:1px solid var(--ink)}
+.vA .cast{margin-top:40px;border-top:2px solid var(--ink)}
+.vA .castrow{display:grid;grid-template-columns:180px 1fr 150px;gap:24px;padding:16px 0;border-bottom:1px solid var(--rule);align-items:baseline}
+.vA .who{font:600 13px 'Inter Tight',sans-serif;letter-spacing:.12em;text-transform:uppercase}
+.vA .mono{font:12px 'JetBrains Mono',monospace;color:var(--soft);text-align:right}
+.vA .papel{font-style:italic;color:var(--soft)}
+.vA .rn{font:italic 300 40px Fraunces,serif;margin:44px 0 10px;display:flex;align-items:baseline;gap:14px}
+.vA .rn small{font:600 11px 'Inter Tight',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--soft)}
+.vA .line{display:grid;grid-template-columns:150px 1fr;gap:24px;margin:14px 0}
+.vA .line .who{padding-top:5px;text-align:right}
+.vA .line p{margin:0;font-size:19px}
+.vA .entr{margin:32px 60px;text-align:center;font-style:italic;color:var(--soft);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:14px 0}
+.vA .entr b{font:600 11px 'Inter Tight',sans-serif;letter-spacing:.14em;text-transform:uppercase;display:block;font-style:normal;color:var(--ink);margin-bottom:4px}
+.vA .dots::after{content:'···';animation:aDots 1.2s infinite;letter-spacing:.2em;color:var(--soft)}
+@keyframes aDots{50%{opacity:.2}}
+.vA .top{display:flex;justify-content:space-between;align-items:flex-end;gap:30px;border-bottom:2px solid var(--ink);padding-bottom:16px}
+.vA .top h2{font:400 30px/1.15 Fraunces,serif;margin:0;letter-spacing:-.02em;max-width:560px}
+.vA .meter{width:190px;font:12px 'Inter Tight',sans-serif;color:var(--soft)}
+.vA .meter div{height:3px;background:var(--rule);margin-top:6px}.vA .meter i{display:block;height:3px;background:var(--acc)}
+.vA .rep h3{font:600 11px 'Inter Tight',sans-serif;letter-spacing:.14em;text-transform:uppercase;margin:36px 0 10px;padding-top:10px;border-top:1px solid var(--ink)}
+.vA .rep p,.vA .rep li{font-size:19px}.vA .rep ol{padding-left:22px}
+.vA sup{font:600 10px 'Inter Tight',sans-serif;color:var(--acc);margin-left:3px;cursor:pointer}
+.vA .duel{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:8px 0 18px}
+.vA .duel div{padding:4px 22px 4px 0}.vA .duel div+div{padding:4px 0 4px 22px;border-left:1px solid var(--rule)}
+.vA .lede{font:italic 400 26px/1.35 Fraunces,serif;margin:24px 0}
+.vA .colophon{font:12px 'Inter Tight',sans-serif;color:var(--soft);margin-top:10px;line-height:1.7}
+
+/* ---------- B · Console ---------- */
+.vB{--bg:#0d0f12;--p1:#14171c;--p2:#1b1f26;--bd:#262b33;--tx:#d9dde3;--mu:#7a8391;--acc:#7cf0b8;min-height:100vh;background:var(--bg);color:var(--tx);font:13.5px/1.5 'Inter Tight',system-ui,sans-serif;display:grid;grid-template-columns:240px 1fr 300px}
+.vB .mono{font-family:'JetBrains Mono',monospace;font-size:11.5px}
+.vB .mu{color:var(--mu)}
+.vB .side{background:var(--p1);border-right:1px solid var(--bd);padding:14px 10px;display:flex;flex-direction:column;gap:2px}
+.vB .logo{font-weight:700;letter-spacing:-.01em;padding:4px 8px 14px;display:flex;gap:8px;align-items:center}
+.vB .logo span{width:14px;height:14px;border-radius:3px;background:conic-gradient(#ff6b6b,#4cc9f0,#ffd166,#7cf0b8,#ff6b6b)}
+.vB .side a{padding:6px 8px;border-radius:6px;color:var(--tx);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.vB .side a.on{background:var(--p2);box-shadow:inset 2px 0 var(--acc)}
+.vB .side a:hover{background:var(--p2)}
+.vB .grp{font:600 10.5px 'JetBrains Mono',monospace;color:var(--mu);text-transform:uppercase;letter-spacing:.08em;padding:14px 8px 4px}
+.vB .center{padding:22px 28px 110px;min-width:0}
+.vB .right{background:var(--p1);border-left:1px solid var(--bd);padding:18px 16px}
+.vB h1{font-size:22px;font-weight:600;letter-spacing:-.015em;margin:60px 0 14px}
+.vB .cmd{background:var(--p2);border:1px solid var(--bd);border-radius:10px;padding:14px 16px;box-shadow:0 0 0 4px rgba(124,240,184,.06)}
+.vB .cmd textarea{width:100%;background:none;border:0;outline:none;resize:none;font-size:16px}
+.vB .cmd .bar{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+.vB kbd{font:11px 'JetBrains Mono',monospace;border:1px solid var(--bd);border-bottom-width:2px;border-radius:4px;padding:1px 5px;color:var(--mu)}
+.vB .btn{background:var(--acc);color:#06140d;border:0;border-radius:6px;padding:6px 12px;font-weight:600;cursor:pointer}
+.vB .btn.ghost{background:var(--p2);color:var(--tx);border:1px solid var(--bd)}
+.vB table{width:100%;border-collapse:collapse;margin-top:16px}
+.vB td,.vB th{padding:9px 8px;border-bottom:1px solid var(--bd);text-align:left;vertical-align:top}
+.vB th{font:600 10.5px 'JetBrains Mono',monospace;color:var(--mu);text-transform:uppercase;letter-spacing:.06em}
+.vB .sq{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:5px;font:700 10px 'JetBrains Mono',monospace;color:#0d0f12;vertical-align:middle}
+.vB .chip{display:inline-block;background:var(--p2);border:1px solid var(--bd);border-radius:4px;padding:0 6px;font:11px 'JetBrains Mono',monospace;color:var(--mu)}
+.vB .hd{display:flex;justify-content:space-between;gap:20px;align-items:center;padding-bottom:12px;border-bottom:1px solid var(--bd);position:sticky;top:0;background:var(--bg);z-index:2;padding-top:4px}
+.vB .hd b{font-size:15px;font-weight:600}
+.vB .rsep{display:flex;align-items:center;gap:10px;margin:18px 0 8px;font:600 10.5px 'JetBrains Mono',monospace;color:var(--mu);text-transform:uppercase;letter-spacing:.08em}
+.vB .rsep::after{content:'';flex:1;height:1px;background:var(--bd)}
+.vB .msg{border-left:2px solid var(--c);background:var(--p1);padding:8px 12px;margin:6px 0;border-radius:0 6px 6px 0}
+.vB .msg .meta{display:flex;gap:10px;align-items:center;margin-bottom:2px}
+.vB .msg .meta b{color:var(--c);font-weight:600}
+.vB .mod{border:1px dashed var(--bd);border-radius:6px;padding:8px 12px;margin:10px 0;font-size:12.5px}
+.vB .mod .k{color:var(--acc)}
+.vB .typing{color:var(--mu)}.vB .typing::after{content:'▍';animation:bBlink 1s steps(1) infinite;color:var(--c)}
+@keyframes bBlink{50%{opacity:0}}
+.vB .stat{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--bd)}
+.vB .gauge{height:6px;background:var(--p2);border-radius:3px;overflow:hidden;margin:8px 0 4px}.vB .gauge i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),#ffd166)}
+.vB .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c);margin-right:6px}
+.vB .dot.live{box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 30%,transparent);animation:bPulse 1.2s infinite}
+@keyframes bPulse{50%{box-shadow:0 0 0 6px transparent}}
+.vB .cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.vB .card{background:var(--p1);border:1px solid var(--bd);border-radius:8px;padding:12px 14px}
+.vB .card.wide{grid-column:1/-1}
+.vB .card h4{margin:0 0 8px;font:600 10.5px 'JetBrains Mono',monospace;color:var(--mu);text-transform:uppercase;letter-spacing:.08em;display:flex;justify-content:space-between}
+.vB .card ul{margin:0;padding-left:16px}.vB .card li{margin:4px 0}
+.vB .src{font:10.5px 'JetBrains Mono',monospace;border-radius:3px;padding:0 4px;margin-left:4px;color:#0d0f12;background:var(--c);cursor:pointer}
+.vB .vs{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;margin:6px 0 12px}
+.vB .vs .x{font:600 11px 'JetBrains Mono',monospace;color:var(--mu)}
+.vB .vs div:not(.x){background:var(--p2);border-radius:6px;padding:8px 10px;border-top:2px solid var(--c)}
+
+/* ---------- C · Ágora ---------- */
+.vC{--bg:#f7f4ee;--card:#fff;--tx:#18142b;--mu:#6f6a80;--vio:#4b2ee8;min-height:100vh;background:var(--bg);color:var(--tx);font:15.5px/1.55 'DM Sans',system-ui,sans-serif;display:grid;grid-template-columns:270px 1fr;gap:18px;padding:18px}
+.vC .side{background:var(--card);border-radius:24px;padding:18px;display:flex;flex-direction:column;gap:4px;box-shadow:0 1px 0 rgba(0,0,0,.04)}
+.vC .logo{font:800 24px 'Bricolage Grotesque',sans-serif;letter-spacing:-.03em;display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.vC .new{background:var(--vio);color:#fff;border:0;border-radius:14px;padding:12px;font-weight:700;cursor:pointer;margin-bottom:12px}
+.vC .side a{padding:10px 12px;border-radius:14px;color:var(--tx);text-decoration:none;font-size:14px;line-height:1.35}
+.vC .side a.on{background:#efeaff;color:var(--vio);font-weight:600}
+.vC .side .mu{color:var(--mu);font-size:12px}
+.vC main{padding:30px 40px 120px;min-width:0}
+.vC h1{font:800 54px/1 'Bricolage Grotesque',sans-serif;letter-spacing:-.04em;margin:30px 0 22px}
+.vC h1 span{background:linear-gradient(90deg,#ff5a4e,#ffb800,#22c3a6,#4b2ee8);-webkit-background-clip:text;background-clip:text;color:transparent}
+.vC .ask{background:var(--card);border-radius:28px;padding:22px 24px;box-shadow:0 18px 40px -22px rgba(75,46,232,.45);border:2px solid #e6e0ff}
+.vC .ask textarea{width:100%;border:0;outline:none;resize:none;font:500 21px/1.4 'DM Sans',sans-serif;background:none}
+.vC .btn{background:var(--tx);color:#fff;border:0;border-radius:999px;padding:11px 20px;font-weight:700;cursor:pointer}
+.vC .btn.v{background:var(--vio)}
+.vC .btn.ghost{background:#efeaff;color:var(--vio)}
+.vC .glyph{display:inline-grid;place-items:center;border-radius:50%;background:var(--c);color:#fff;flex:none}
+.vC .ring{position:relative;height:330px;margin:26px 0 8px}
+.vC .tablet{position:absolute;left:50%;top:50%;width:300px;height:150px;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(#fff,#f0ebe0);border:2px dashed #ddd3c2;display:grid;place-items:center;text-align:center;color:var(--mu);font-size:13px}
+.vC .seat{position:absolute;width:170px;text-align:center;transform:translate(-50%,-50%)}
+.vC .seat b{display:block;margin-top:6px;font:700 15px 'Bricolage Grotesque',sans-serif}
+.vC .seat small{display:block;color:var(--mu);font-size:12px;line-height:1.3}
+.vC .pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;background:#efeaff;color:var(--vio)}
+.vC .chat{max-width:780px}
+.vC .bub{display:flex;gap:12px;margin:14px 0;align-items:flex-end}
+.vC .bub .body{background:var(--card);border-radius:22px 22px 22px 6px;padding:12px 16px;box-shadow:0 1px 0 rgba(0,0,0,.05);max-width:600px}
+.vC .bub .body b{color:var(--c);font:700 14px 'Bricolage Grotesque',sans-serif}
+.vC .bub .body .mu{color:var(--mu);font-size:12px}
+.vC .modband{margin:22px auto;max-width:640px;background:var(--tx);color:#fff;border-radius:20px;padding:14px 18px;font-size:14px}
+.vC .modband b{font-family:'Bricolage Grotesque',sans-serif}
+.vC .rlabel{text-align:center;margin:26px 0 6px}
+.vC .typing span{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c);margin-right:4px;animation:cHop 1s infinite}
+.vC .typing span:nth-child(2){animation-delay:.15s}.vC .typing span:nth-child(3){animation-delay:.3s}
+@keyframes cHop{30%{transform:translateY(-5px)}}
+.vC .hd{display:flex;justify-content:space-between;align-items:center;gap:20px;background:var(--card);border-radius:22px;padding:14px 18px;position:sticky;top:0;z-index:2}
+.vC .hd h2{margin:0;font:700 19px/1.25 'Bricolage Grotesque',sans-serif;letter-spacing:-.01em}
+.vC .donut{width:46px;height:46px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:11px;font-weight:700}
+.vC .sec{background:var(--card);border-radius:24px;padding:20px 24px;margin:14px 0}
+.vC .sec h3{margin:0 0 10px;font:800 22px 'Bricolage Grotesque',sans-serif;letter-spacing:-.02em;display:flex;gap:10px;align-items:center}
+.vC .sec h3 i{width:12px;height:12px;border-radius:4px;background:var(--c)}
+.vC .item{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid #f0ece4;align-items:center}
+.vC .faces{display:flex}.vC .faces .glyph{margin-left:-6px;border:2px solid #fff}
+.vC .face2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:8px 0 14px}
+.vC .face2 div{border-radius:18px;padding:12px 14px;background:color-mix(in srgb,var(--c) 12%,#fff)}
+.vC .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+
+/* ---------- D · Ágora noturna (C + painel da B) ---------- */
+.vD{--bg:#0b0b0c;--card:#151517;--card2:#1f1f22;--bd:#2a2a2e;--tx:#ededee;--mu:#8e8e95;--vio:#f2f2f2;--grad:linear-gradient(90deg,#ff7a6e,#ffcf4a,#3fe0c0,#4cc3ff);--glow:.45;min-height:100vh;background:radial-gradient(1200px 600px at 60% -10%,#1d1d20 0,transparent 60%),var(--bg);color:var(--tx);font:15px/1.55 'DM Sans',system-ui,sans-serif;display:grid;grid-template-columns:250px 1fr 290px;gap:14px;padding:14px}
+.vD .side,.vD .right{background:var(--card);border:1px solid var(--bd);border-radius:22px;padding:16px;display:flex;flex-direction:column;gap:4px}
+.vD .logo{font:800 22px 'Bricolage Grotesque',sans-serif;letter-spacing:-.03em;margin-bottom:12px}
+.vD .new{background:var(--vio);color:var(--bg);border:0;border-radius:14px;padding:11px;font-weight:700;cursor:pointer;margin-bottom:10px}
+.vD .side a{padding:9px 11px;border-radius:12px;color:var(--tx);font-size:13.5px;line-height:1.35}
+.vD .side a.on{background:var(--card2);box-shadow:inset 3px 0 var(--vio)}
+.vD .mu{color:var(--mu)}.vD .mono{font:11.5px 'JetBrains Mono',monospace}
+.vD main{padding:16px 10px 120px;min-width:0}
+.vD h1{font:800 50px/1 'Bricolage Grotesque',sans-serif;letter-spacing:-.04em;margin:34px 0 20px}
+.vD h1 span{background:linear-gradient(90deg,#000,#000);background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.vD .ask{border-radius:24px;padding:2px;background:var(--grad)}
+.vD .ask>div{background:var(--card);border-radius:22px;padding:18px 20px}
+.vD .ask textarea{width:100%;background:none;border:0;outline:none;resize:none;font:500 20px/1.4 'DM Sans',sans-serif}
+.vD .btn{background:var(--vio);color:var(--bg);border:0;border-radius:999px;padding:9px 16px;font-weight:700;cursor:pointer}
+.vD .btn.ghost{background:var(--card2);color:var(--tx);border:1px solid var(--bd)}
+.vD .glyph{display:inline-grid;place-items:center;border-radius:50%;background:var(--c);color:#111;flex:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 18%,transparent),0 0 24px color-mix(in srgb,var(--c) calc(var(--glow)*100%),transparent)}
+.vD .seats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:22px}
+.vD .seat{background:var(--card);border:1px solid var(--bd);border-radius:20px;padding:16px;border-top:3px solid var(--c)}
+.vD .seat b{display:block;margin:10px 0 2px;font:700 16px 'Bricolage Grotesque',sans-serif}
+.vD .seat small{display:block;color:var(--mu);font-size:12.5px;line-height:1.4}
+.vD .hd{display:flex;justify-content:space-between;gap:16px;align-items:center;background:var(--card);border:1px solid var(--bd);border-radius:20px;padding:14px 18px;position:sticky;top:0;z-index:2}
+.vD .hd h2{margin:0;font:700 18px/1.25 'Bricolage Grotesque',sans-serif}
+.vD .pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;background:var(--card2);color:var(--vio)}
+.vD .bub{display:flex;gap:12px;margin:14px 0;align-items:flex-end}
+.vD .bub .body{background:var(--card);border:1px solid var(--bd);border-radius:20px 20px 20px 6px;padding:11px 15px;max-width:620px}
+.vD .bub .body b{color:var(--c);font:700 14px 'Bricolage Grotesque',sans-serif}
+.vD .modband{margin:20px auto;max-width:620px;border:1px dashed var(--vio);color:var(--tx);border-radius:18px;padding:12px 16px;font-size:14px;background:color-mix(in srgb,var(--vio) 5%,transparent)}
+.vD .rlabel{text-align:center;margin:24px 0 6px}
+.vD .typing span{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c);margin-right:4px;animation:cHop 1s infinite}
+.vD .typing span:nth-child(2){animation-delay:.15s}.vD .typing span:nth-child(3){animation-delay:.3s}
+.vD .stat{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--bd);gap:8px}
+.vD .h{font:700 12px 'Bricolage Grotesque',sans-serif;text-transform:uppercase;letter-spacing:.08em;color:var(--mu);margin:14px 0 4px}
+.vD .gauge{height:8px;background:var(--card2);border-radius:4px;overflow:hidden;margin:8px 0 4px}.vD .gauge i{display:block;height:100%;background:var(--grad)}
+.vD .sec{background:var(--card);border:1px solid var(--bd);border-radius:22px;padding:18px 22px;margin:12px 0}
+.vD .sec h3{margin:0 0 8px;font:800 20px 'Bricolage Grotesque',sans-serif;display:flex;gap:10px;align-items:center}
+.vD .sec h3 i{width:12px;height:12px;border-radius:4px;background:var(--c)}
+.vD .item{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-top:1px solid var(--bd);align-items:center}
+.vD .faces{display:flex}.vD .faces .glyph{margin-left:-6px;box-shadow:0 0 0 2px var(--card)}
+.vD .face2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 12px}
+.vD .face2 div{border-radius:16px;padding:11px 13px;background:color-mix(in srgb,var(--c) 14%,var(--card));border:1px solid color-mix(in srgb,var(--c) 40%,transparent)}
+
+/* D claro */
+.vD.light{--bg:#f3f3f1;--card:#fff;--card2:#eeeeeb;--bd:#e2e2de;--tx:#141416;--mu:#6c6c72;--vio:#141416;--grad:linear-gradient(90deg,#ff5a4e,#f5a400,#14b89a,#1f8ff0);--glow:.25;background:var(--bg)}
+.vD.light .side,.vD.light .right,.vD.light .hd,.vD.light .sec,.vD.light .seat,.vD.light .bub .body{box-shadow:0 1px 2px rgba(0,0,0,.04)}
+/* ---------- E · Palco (colunas por Persona) ---------- */
+.vE{--bg:#fbf8f2;--ink:#16131f;--mu:#6c6779;min-height:100vh;background:var(--bg);color:var(--ink);font:14.5px/1.5 'DM Sans',system-ui,sans-serif;display:grid;grid-template-columns:72px 1fr}
+.vE .rail{background:var(--ink);color:#fff;display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 0}
+.vE .rail .r{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:#2a2636;font-size:13px;font-weight:700;cursor:pointer}
+.vE .rail .r.on{background:#fff;color:var(--ink)}
+.vE .rail .plus{background:#ffcf4a;color:var(--ink);font-size:22px}
+.vE main{padding:26px 32px 120px;min-width:0}
+.vE .top{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:18px}
+.vE .top h2{margin:0;font:800 26px/1.15 'Bricolage Grotesque',sans-serif;letter-spacing:-.025em;max-width:720px}
+.vE .btn{background:var(--ink);color:#fff;border:0;border-radius:12px;padding:10px 16px;font-weight:700;cursor:pointer}
+.vE .btn.ghost{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+.vE .big{font:800 72px/.95 'Bricolage Grotesque',sans-serif;letter-spacing:-.05em;margin:10px 0 18px}
+.vE .ask{display:flex;gap:12px;align-items:stretch}
+.vE .ask textarea{flex:1;border:0;border-radius:18px;background:#fff;box-shadow:inset 0 0 0 3px var(--ink);padding:16px 18px;font:600 20px/1.4 'DM Sans',sans-serif;resize:none;outline:none}
+.vE .ask .btn{border-radius:18px;padding:0 26px;font-size:16px;background:#ff5a4e}
+.vE .lanes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.vE .tile{border-radius:22px;padding:18px;background:var(--c);color:var(--ink);min-height:250px;display:flex;flex-direction:column;position:relative;overflow:hidden}
+.vE .tile .shape{position:absolute;right:-18px;bottom:-30px;font-size:150px;line-height:1;opacity:.18}
+.vE .tile b{font:800 24px/1.05 'Bricolage Grotesque',sans-serif;letter-spacing:-.02em}
+.vE .tile .int{font:600 17px/1.3 'Bricolage Grotesque',sans-serif;margin-top:auto}
+.vE .tag{display:inline-block;background:rgba(0,0,0,.12);border-radius:8px;padding:1px 8px;font:11px 'JetBrains Mono',monospace;margin-top:8px}
+.vE .lh{border-radius:16px;padding:10px 12px;background:var(--c);display:flex;gap:8px;align-items:center;position:sticky;top:0;z-index:2}
+.vE .lh b{font:800 15px 'Bricolage Grotesque',sans-serif}
+.vE .cell{background:#fff;border-radius:14px;padding:10px 12px;border-left:5px solid var(--c);font-size:14px;height:100%}
+.vE .cell.wait{display:grid;place-items:center;background:repeating-linear-gradient(45deg,#fff 0 10px,color-mix(in srgb,var(--c) 12%,#fff) 10px 20px);color:var(--mu);font-weight:600;min-height:80px}
+.vE .rowlbl{grid-column:1/-1;font:800 13px 'Bricolage Grotesque',sans-serif;text-transform:uppercase;letter-spacing:.08em;color:var(--mu);margin:14px 0 2px}
+.vE .modrow{grid-column:1/-1;background:var(--ink);color:#fff;border-radius:16px;padding:11px 16px;font-size:13.5px;margin:6px 0}
+.vE .cost{display:flex;align-items:center;gap:10px;font-weight:700}
+.vE .cost .bar{width:160px;height:12px;border-radius:6px;background:#e9e3d6;overflow:hidden}.vE .cost i{display:block;height:100%;background:#ff5a4e}
+.vE .hero{background:#ffcf4a;border-radius:26px;padding:22px 26px;margin-bottom:14px}
+.vE .hero h3{margin:0 0 8px;font:800 14px 'Bricolage Grotesque',sans-serif;text-transform:uppercase;letter-spacing:.08em}
+.vE .hero div{font:800 22px/1.3 'Bricolage Grotesque',sans-serif;letter-spacing:-.015em}
+.vE table{width:100%;border-collapse:separate;border-spacing:0 6px}
+.vE td,.vE th{padding:10px 12px;background:#fff;text-align:left}
+.vE th{background:none;font:800 13px 'Bricolage Grotesque',sans-serif;text-align:center}
+.vE td:first-child{border-radius:14px 0 0 14px}.vE td:last-child{border-radius:0 14px 14px 0}
+.vE td.m{text-align:center;width:90px}
+.vE .yes,.vE .no{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:9px;background:var(--c);font-weight:800}
+.vE .no{background:#fff;box-shadow:inset 0 0 0 2px var(--c);color:var(--c)}
+.vE .kind{font:700 11px 'JetBrains Mono',monospace;text-transform:uppercase;border-radius:6px;padding:1px 6px;margin-right:6px}
+.vE .cols3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+.vE .box{background:#fff;border-radius:20px;padding:16px 18px}
+.vE .box h4{margin:0 0 6px;font:800 16px 'Bricolage Grotesque',sans-serif}
+
+/* ---------- F · Holofote ---------- */
+.vF{--bg:#07070b;--tx:#f2f0f7;--mu:#8c8899;min-height:100vh;background:var(--bg);color:var(--tx);font:15px/1.55 'Inter Tight',system-ui,sans-serif;position:relative;overflow-x:hidden}
+.vF::before{content:'';position:fixed;inset:0;background:radial-gradient(700px 420px at 50% 20%,color-mix(in srgb,var(--spot) 30%,transparent),transparent 70%);pointer-events:none}
+.vF .top{position:relative;display:flex;justify-content:space-between;align-items:center;padding:16px 28px}
+.vF .logo{font:800 20px 'Bricolage Grotesque',sans-serif;letter-spacing:-.03em}
+.vF .hist{display:flex;gap:8px}.vF .hist a{border:1px solid #26242f;border-radius:999px;padding:5px 12px;font-size:12.5px;color:var(--mu);max-width:230px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vF .hist a.on{color:var(--tx);border-color:#555}
+.vF .stage{position:relative;max-width:900px;margin:0 auto;padding:10px 28px 140px}
+.vF .orb{display:inline-grid;place-items:center;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff8,transparent 45%),var(--c);color:#07070b;flex:none}
+.vF .orb.lit{box-shadow:0 0 0 6px color-mix(in srgb,var(--c) 25%,transparent),0 0 60px var(--c)}
+.vF .orb.dim{filter:saturate(.3) brightness(.55)}
+.vF h1{font:800 60px/1 'Bricolage Grotesque',sans-serif;letter-spacing:-.045em;text-align:center;margin:40px 0 22px}
+.vF textarea{width:100%;background:#111019;border:1px solid #2a2834;border-radius:20px;padding:20px 22px;color:var(--tx);font:500 22px/1.4 'Inter Tight',sans-serif;resize:none;outline:none;text-align:center}
+.vF .btn{background:var(--tx);color:#07070b;border:0;border-radius:999px;padding:12px 22px;font-weight:700;cursor:pointer}
+.vF .btn.ghost{background:#16151d;color:var(--tx);border:1px solid #2a2834}
+.vF .circle{display:flex;justify-content:center;gap:34px;margin:44px 0 20px}
+.vF .circle div{text-align:center;width:150px}
+.vF .circle b{display:block;margin-top:12px;font:700 16px 'Bricolage Grotesque',sans-serif}
+.vF .circle small{display:block;color:var(--mu);font-size:12.5px;line-height:1.35;margin-top:2px}
+.vF .now{text-align:center;margin-top:16px}
+.vF .now .who{font:700 13px 'JetBrains Mono',monospace;color:var(--c);text-transform:uppercase;letter-spacing:.1em;margin-top:14px}
+.vF .now p{font:500 30px/1.3 'Bricolage Grotesque',sans-serif;letter-spacing:-.02em;margin:10px auto 0;max-width:760px}
+.vF .now p::after{content:'▍';color:var(--c);animation:bBlink 1s steps(1) infinite}
+.vF .wave{display:flex;gap:4px;justify-content:center;align-items:center;height:30px;margin-top:10px}
+.vF .wave i{width:4px;border-radius:2px;background:var(--c);animation:fWave .9s ease-in-out infinite}
+@keyframes fWave{0%,100%{height:6px}50%{height:28px}}
+.vF .bench{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);display:flex;gap:14px;background:#111019cc;backdrop-filter:blur(10px);border:1px solid #26242f;border-radius:999px;padding:8px 16px;align-items:center;z-index:5}
+.vF .bench span.n{font-size:11px;color:var(--mu)}
+.vF .tl{margin-top:44px;border-left:1px solid #26242f;padding-left:22px}
+.vF .tl .e{position:relative;margin:0 0 16px;color:#c9c6d3}
+.vF .tl .e::before{content:'';position:absolute;left:-28px;top:6px;width:11px;height:11px;border-radius:50%;background:var(--c)}
+.vF .tl .e b{color:var(--c);font-weight:600;margin-right:6px}
+.vF .tl .mod{color:var(--mu);font-style:italic}
+.vF .tl .mod::before{background:#555}
+.vF .lbl{font:700 11px 'JetBrains Mono',monospace;color:var(--mu);text-transform:uppercase;letter-spacing:.1em}
+.vF .rec{font:700 34px/1.2 'Bricolage Grotesque',sans-serif;letter-spacing:-.025em;margin:12px 0 30px}
+.vF .rec li{margin:6px 0}
+.vF .panel{background:#111019;border:1px solid #26242f;border-radius:22px;padding:20px 22px;margin:12px 0}
+.vF .panel h3{margin:0 0 10px;font:800 20px 'Bricolage Grotesque',sans-serif}
+.vF .pos{display:flex;gap:14px;align-items:flex-start;padding:10px 0;border-top:1px solid #1f1d27}
+.vF .vs{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.vF .vs div{border-radius:16px;padding:14px;background:color-mix(in srgb,var(--c) 14%,#111019);border:1px solid color-mix(in srgb,var(--c) 45%,transparent)}
+
+/* ---------- barra do protótipo (não faz parte do design) ---------- */
+#sw{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:6px;align-items:center;background:#111;color:#fff;border-radius:999px;padding:6px 8px;font:12px system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.35);z-index:99}
+#sw button{background:#2a2a2a;color:#fff;border:0;border-radius:999px;padding:6px 10px;cursor:pointer}
+#sw button.on{background:#fff;color:#111}
+#sw .lab{padding:0 8px;min-width:120px;text-align:center;font-weight:600}
+#sw .sep{width:1px;height:18px;background:#444;margin:0 4px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const P = [
+  {id:'red',ini:'RT',nome:'Red team',papel:'Atacante profissional',interesse:'Ganha orçamento e prestígio quando a empresa testa mais',modelo:'Claude Opus 5.5',forn:'Anthropic',preco:'$$$'},
+  {id:'blue',ini:'BT',nome:'Blue team',papel:'Detecção e resposta, time pequeno',interesse:'Toda iniciativa nova vira fila no time dele',modelo:'GPT-5.6 Sol',forn:'OpenAI',preco:'$$$'},
+  {id:'grc',ini:'GR',nome:'GRC',papel:'Governança, risco e compliance',interesse:'Responde ao auditor e ao questionário enterprise',modelo:'Gemini 4 Argon',forn:'Google',preco:'$$'},
+  {id:'dono',ini:'DN',nome:'Dono do negócio',papel:'Resultado do produto e caixa',interesse:'Cada real em segurança sai da meta do trimestre',modelo:'DeepSeek V4 Pro',forn:'DeepSeek',preco:'$'},
+];
+const EXTRA = {id:'cx',ini:'CX',nome:'Head de CX',papel:'Experiência do cliente',interesse:'Perde clientes se um incidente virar notícia',modelo:'Llama 5 70B',forn:'local',preco:'local'};
+const MESAS = [
+  {id:'seg',nome:'Time de segurança',pronta:true,ps:['red','blue','grc','dono'],desc:'Red, Blue, GRC e dono do negócio'},
+  {id:'board',nome:'Board executivo',pronta:true,ps:['dono','grc'],desc:'CEO, CFO, COO, Jurídico e advogado do diabo'},
+  {id:'carreira',nome:'Dia a dia',pronta:true,ps:['dono'],desc:'Mentor, financeiro e amigo sincero'},
+  {id:'minha',nome:'Minha mesa de produto',pronta:false,ps:['dono','grc','cx'],desc:'Criada por você'},
+];
+const TEMA = 'Devemos abrir um bug bounty público agora? Somos um SaaS B2B com 40 clientes.';
+const SESSOES = [
+  {id:'s1',tema:TEMA,mesa:'Time de segurança',data:'hoje',custo:'US$ 0,34',st:'Síntese pronta'},
+  {id:'s2',tema:'Passkeys agora ou esperar o próximo trimestre?',mesa:'Time de segurança',data:'ontem',custo:'US$ 0,41',st:'Síntese pronta'},
+  {id:'s3',tema:'Contratar um CFO fracionado?',mesa:'Board executivo',data:'28/10',custo:'US$ 0,22 + desconhecido',st:'Parou pelo limite'},
+];
+const FALAS = {
+ 1:{red:'Abrir já. Atacantes testam vocês hoje de graça; um bounty só muda quem chega primeiro.',
+    blue:'Agora não. Somos 2 na triagem; programa público gera centenas de duplicados na primeira semana.',
+    grc:'Prefiro VDP com security.txt e pentest anual: é o que auditor e questionário enterprise aceitam.',
+    dono:'Só pago se alguém mostrar o risco em dinheiro. R$ 15 mil de bounty saem da meta do trimestre.'},
+ 2:{red:'Privado com 10 pesquisadores convidados resolve. O que importa é alguém testando isolamento entre tenants.',
+    blue:'Aguento 2 h por semana. Com a plataforma fazendo a triagem inicial, um piloto privado de 60 dias cabe.',
+    grc:'Piloto só via plataforma: pagar pessoa física direto traz problema fiscal e de LGPD.',
+    dono:'Aceito piloto até R$ 12 mil, parando se em 60 dias não achar nada sério.'},
+ 3:{red:'R$ 12 mil é pouco para atrair quem testa multi-tenant. Fico com R$ 15 mil.',
+    blue:'Concordo com o piloto nas condições já ditas.',
+    grc:'Mantenho R$ 15 mil e pentest anual; sem laudo a venda trava.',
+    dono:'Mantenho R$ 12 mil.'},
+};
+const MOD = {
+ 1:{choques:['Red × Blue: capacidade de triagem','GRC × Red: papel aceito vs. falha real'],novos:4,prov:'Blue, quanto vocês aguentam por semana? Red, um programa privado resolve seu ponto?'},
+ 2:{choques:['Dono × GRC e Red: teto de R$ 12 mil vs. R$ 15 mil'],novos:3,prov:'O teto muda quem aceita participar?'},
+ 3:{choques:['Dono × GRC e Red: teto (sem mudança)'],novos:0,prov:''},
+};
+const CUSTO_FALA = {red:.045,blue:.04,grc:.025,dono:.01}, CUSTO_MOD=.006, EST_SINTESE=.06;
+const SINT = {
+ consensos:[['Não abrir bounty público agora.',[['red',2],['blue',1],['grc',1],['dono',1]]],
+            ['Piloto privado de 60 dias com cerca de 10 pesquisadores, via plataforma.',[['red',2],['blue',2],['grc',2],['dono',2]]]],
+ div:[{sobre:'Teto do piloto',lados:[['R$ 12 mil: o resto sai da meta','dono',3],['R$ 15 mil: abaixo disso ninguém bom testa multi-tenant','red',3]]},
+      {sobre:'Pentest anual',lados:[['Obrigatório: sem laudo a venda trava','grc',3],['Retrato que não pega falhas entre releases','red',1]]}],
+ riscos:[['Divulgação pública por pesquisador sem resposta.',[['blue',1]]],['Problema fiscal e de LGPD ao pagar pessoa física.',[['grc',2]]]],
+ perguntas:['Existe pentest válido dos últimos 12 meses?','Quanto a triagem da plataforma reduz das 2 h internas?'],
+ naover:['"Programa público gera centenas de duplicados na primeira semana" (Blue): estimativa, não dado.'],
+ rec:{agora:['Publicar VDP com security.txt.','Piloto privado via plataforma, 60 dias, teto R$ 15 mil.','Triagem de 2 h/semana.'],muda:['Se nenhuma plataforma couber no teto: só VDP + pentest focado em multi-tenancy.']},
+};
+// ---------- helpers ----------
+const pn = id => P.find(p=>p.id===id);
+const ROM = ['','I','II','III','IV'];
+// Sessão ao vivo: Rodada 1 completa, resumo do Moderador, Rodada 2 com duas falas e duas digitando
+const LIVE = {r1:P.map(p=>p.id), r2:['blue','red'], digitando:['grc','dono']};
+const custoLive = () => P.reduce((s,p)=>s+CUSTO_FALA[p.id],0) + CUSTO_MOD + CUSTO_FALA.blue + CUSTO_FALA.red;
+const us = v => 'US$ ' + v.toFixed(2).replace('.',',');
+const LIM = .5;
+const SINT_FONTES = SINT.consensos.flatMap(c=>c[1]).length;
+
+// ---------- A · Partitura ----------
+const COR_A = {red:'#b0381e',blue:'#2c5d6b',grc:'#7a4f86',dono:'#8a6a12'};
+const A = {
+  nome:'Partitura',
+  shell(tela,body){return `<div class="vA"><aside class="side"><div class="logo">Polifoni<i>a</i></div>
+    <button class="new">+ Novo Tema</button><div class="lbl" style="margin-bottom:6px">Sessões</div>
+    ${SESSOES.map((s,i)=>`<a class="${tela!=='inicio'&&i===0?'on':''}">${s.tema}</a>`).join('')}
+    <div class="lbl" style="margin-top:34px;line-height:2.2">Personas<br>Mesas<br>Admin</div></aside><main>${body}</main></div>`},
+  inicio(){return `<div class="lbl">Nova Sessão</div><h1 style="margin-top:14px">Qual é o <em>Tema</em>?</h1>
+    <textarea rows="2">${TEMA}</textarea>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:44px">
+      <div><div class="lbl">A Mesa sugerida</div><div class="lede" style="margin:6px 0 0;font-size:22px">Quatro vozes para este Tema.</div></div>
+      <span><button class="btn ghost">Ler a Mesa</button> <button class="btn ghost">+ Adicionar</button></span></div>
+    <div class="cast">${P.map(p=>`<div class="castrow"><div class="who" style="color:${COR_A[p.id]}">${p.nome}</div>
+      <div><span class="papel">${p.papel}.</span> ${p.interesse}.</div><div class="mono">${p.modelo}<br>${p.preco}</div></div>`).join('')}</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:30px">
+      <span class="colophon">Limite de gasto ${us(LIM)} · até 4 Rodadas · Moderador em GPT-5.6 Mini</span><button class="btn">Começar a Sessão →</button></div>`},
+  fala(id,r){const p=pn(id);return `<div class="line"><div class="who" style="color:${COR_A[id]}">${p.nome}</div><p>${FALAS[r][id]}</p></div>`},
+  sessao(){const c=custoLive();return `<div class="top"><div><div class="lbl">Sessão ao vivo · Time de segurança</div><h2 style="margin-top:6px">${TEMA}</h2></div>
+    <div class="meter">${us(c)} de ${us(LIM)}<div><i style="width:${c/LIM*100}%"></i></div></div></div>
+    <div class="rn">Abertura <small>cada voz sem ouvir as outras</small></div>${LIVE.r1.map(id=>A.fala(id,1)).join('')}
+    <div class="entr"><b>O Moderador</b>${MOD[1].choques.join('; ')}.<br>“${MOD[1].prov}”</div>
+    <div class="rn">Rodada ${ROM[2]} <small>crítica</small></div>${LIVE.r2.map(id=>A.fala(id,2)).join('')}
+    ${LIVE.digitando.map(id=>`<div class="line"><div class="who" style="color:${COR_A[id]}">${pn(id).nome}</div><p class="dots"></p></div>`).join('')}`},
+  fonte(f){const p=pn(f[0]);return `<sup title="${p.nome}, Rodada ${f[1]}">${p.ini}·${f[1]}</sup>`},
+  sintese(){const F=A.fonte;return `<div class="top"><div><div class="lbl">Síntese · Time de segurança · 3 Rodadas · encerrada sem argumento novo</div><h2 style="margin-top:6px">${TEMA}</h2></div>
+    <div style="display:flex;gap:8px"><button class="btn ghost">Markdown</button><button class="btn ghost">PDF</button></div></div>
+    <div class="rep"><p class="lede">Recomendação: ${SINT.rec.agora.join(' ')}</p>
+    <h3>Consensos</h3><ol>${SINT.consensos.map(c=>`<li>${c[0]}${c[1].map(F).join('')}</li>`).join('')}</ol>
+    <h3>Divergências</h3>${SINT.div.map(d=>`<p style="margin:14px 0 4px"><i>${d.sobre}</i></p><div class="duel">${d.lados.map(l=>`<div><span class="who" style="color:${COR_A[l[1]]};font-size:11px">${pn(l[1]).nome}</span><br>${l[0]}${F([l[1],l[2]])}</div>`).join('')}</div>`).join('')}
+    <h3>Riscos</h3><ul>${SINT.riscos.map(r=>`<li>${r[0]}${r[1].map(F).join('')}</li>`).join('')}</ul>
+    <h3>Perguntas em aberto</h3><ul>${SINT.perguntas.map(q=>`<li>${q}</li>`).join('')}</ul>
+    <h3>Não verificado</h3><ul>${SINT.naover.map(q=>`<li><i>${q}</i></li>`).join('')}</ul>
+    <h3>O que mudaria a decisão</h3><p>${SINT.rec.muda.join(' ')}</p>
+    <div class="colophon">${P.map(p=>`${p.nome} (${p.modelo})`).join(' · ')}<br>Custo US$ 0,34 · Síntese em Claude Opus 5.5</div>
+    <details style="margin-top:36px"><summary class="lbl">▸ Transcrição completa · 12 falas</summary></details></div>`},
+};
+
+// ---------- B · Console ----------
+const COR_B = {red:'#ff6b6b',blue:'#4cc9f0',grc:'#c792ea',dono:'#ffd166'};
+const B = {
+  nome:'Console',
+  shell(tela,body,right){return `<div class="vB"><aside class="side"><div class="logo"><span></span>Polifonia</div>
+    <button class="btn ghost" style="text-align:left;margin-bottom:6px">+ Novo Tema <kbd style="float:right">N</kbd></button>
+    <div class="grp">Sessões</div>${SESSOES.map((s,i)=>`<a class="${tela!=='inicio'&&i===0?'on':''}" title="${s.tema}">${s.tema}</a>`).join('')}
+    <div class="grp">Biblioteca</div><a>Personas</a><a>Mesas</a><a>Admin</a></aside>
+    <section class="center">${body}</section><aside class="right">${right}</aside></div>`},
+  sq(p,s=22){return `<span class="sq" style="background:${COR_B[p.id]};width:${s}px;height:${s}px">${p.ini}</span>`},
+  inicio(){return B.shell('inicio',`<h1>Qual é o Tema?</h1>
+    <div class="cmd"><textarea rows="2">${TEMA}</textarea><div class="bar"><span class="mu mono">pt-BR detectado · Mesa sugerida abaixo</span><span><kbd>⌘</kbd> <kbd>↵</kbd> <button class="btn" style="margin-left:6px">Começar</button></span></div></div>
+    <table><tr><th></th><th>Persona</th><th>Interesse</th><th>Modelo</th><th></th></tr>
+    ${P.map(p=>`<tr><td>${B.sq(p)}</td><td><b>${p.nome}</b><div class="mu">${p.papel}</div></td><td>${p.interesse}</td><td><span class="chip">${p.modelo}</span></td><td class="mono mu">${p.preco}</td></tr>`).join('')}</table>
+    <div style="display:flex;gap:6px;margin-top:12px"><button class="btn ghost">↻ Trocar</button><button class="btn ghost">+ Adicionar</button><button class="btn ghost">Ler a Mesa</button></div>`,
+    `<div class="grp" style="padding-left:0">Mesa</div><div class="stat"><span class="mu">Personas</span><span>4 / 6</span></div><div class="stat"><span class="mu">Moderador</span><span class="mono">gpt-5.6-mini</span></div><div class="stat"><span class="mu">Síntese</span><span class="mono">claude-opus-5.5</span></div><div class="stat"><span class="mu">Rodadas</span><span>até 4</span></div>
+    <div class="grp" style="padding-left:0;margin-top:14px">Limite de gasto</div><div style="font-size:20px;font-weight:600">${us(LIM)}</div><div class="mu">estimativa ~ US$ 0,30</div>
+    <div class="grp" style="padding-left:0;margin-top:14px">Fornecedores</div><div>${P.map(p=>`<span class="chip" style="margin:2px">${p.forn}</span>`).join('')}</div>`)},
+  msg(id,r){const p=pn(id);return `<div class="msg" style="--c:${COR_B[id]}"><div class="meta">${B.sq(p,18)}<b>${p.nome}</b><span class="mono mu">${p.modelo} · R${r} · ${us(CUSTO_FALA[id])}</span></div>${FALAS[r][id]}</div>`},
+  painelLive(){const c=custoLive();return `<div class="grp" style="padding-left:0">Estado</div>
+    <div style="margin:6px 0 14px"><span class="dot live" style="--c:var(--acc)"></span>Rodada 2 de até 4</div>
+    ${P.map(p=>{const fala=LIVE.r2.includes(p.id);return `<div class="stat" style="--c:${COR_B[p.id]}"><span><span class="dot ${fala?'':'live'}"></span>${p.nome}</span><span class="mono mu">${fala?'falou':'escrevendo'}</span></div>`}).join('')}
+    <div class="grp" style="padding-left:0;margin-top:16px">Gasto</div><div style="font-size:20px;font-weight:600">${us(c)} <span class="mu" style="font-size:13px">/ ${us(LIM)}</span></div>
+    <div class="gauge"><i style="width:${c/LIM*100}%"></i></div><div class="mu mono">próxima Rodada + Síntese ≈ ${us(.18+EST_SINTESE)}</div>
+    <div style="margin-top:16px"><button class="btn ghost" style="width:100%">Encerrar e sintetizar</button></div>`},
+  sessao(){return B.shell('sessao',`<div class="hd"><div><b>${TEMA}</b><div class="mu mono">Time de segurança · ao vivo</div></div><span class="chip">● SSE</span></div>
+    <div class="rsep">R1 · Abertura</div>${LIVE.r1.map(id=>B.msg(id,1)).join('')}
+    <div class="mod"><span class="k mono">moderador</span> <span class="mono mu">R1 · novos=${MOD[1].novos} · continuar=true</span><br>${MOD[1].choques.map(c=>'› '+c).join('<br>')}<br><span class="k">provocação</span> ${MOD[1].prov}</div>
+    <div class="rsep">R2 · Crítica</div>${LIVE.r2.map(id=>B.msg(id,2)).join('')}
+    ${LIVE.digitando.map(id=>{const p=pn(id);return `<div class="msg" style="--c:${COR_B[id]}"><div class="meta">${B.sq(p,18)}<b>${p.nome}</b><span class="mono mu">${p.modelo} · R2</span></div><span class="typing"></span></div>`}).join('')}`,B.painelLive())},
+  src(f){return `<span class="src" style="--c:${COR_B[f[0]]}" title="${pn(f[0]).nome}, Rodada ${f[1]}">${pn(f[0]).ini}·R${f[1]}</span>`},
+  sintese(){const s=B.src;return B.shell('sintese',`<div class="hd"><div><b>${TEMA}</b><div class="mu mono">Síntese · 3 Rodadas · sem argumento novo · US$ 0,34</div></div><span style="display:flex;gap:6px"><button class="btn ghost">.md</button><button class="btn ghost">PDF</button></span></div>
+    <div class="cards">
+      <div class="card wide" style="border-color:#2f5e49"><h4>Recomendação <span>fazer agora</span></h4><ul>${SINT.rec.agora.map(q=>`<li>${q}</li>`).join('')}</ul><div class="mu" style="margin-top:6px">Mudaria a decisão: ${SINT.rec.muda[0]}</div></div>
+      <div class="card"><h4>Consensos <span>${SINT.consensos.length}</span></h4><ul>${SINT.consensos.map(c=>`<li>${c[0]}${c[1].map(s).join('')}</li>`).join('')}</ul></div>
+      <div class="card"><h4>Riscos <span>${SINT.riscos.length}</span></h4><ul>${SINT.riscos.map(r=>`<li>${r[0]}${r[1].map(s).join('')}</li>`).join('')}</ul></div>
+      <div class="card wide"><h4>Divergências <span>${SINT.div.length}</span></h4>${SINT.div.map(d=>`<div class="mu" style="margin-top:4px">${d.sobre}</div><div class="vs"><div style="--c:${COR_B[d.lados[0][1]]}">${d.lados[0][0]}${s([d.lados[0][1],d.lados[0][2]])}</div><span class="x">vs</span><div style="--c:${COR_B[d.lados[1][1]]}">${d.lados[1][0]}${s([d.lados[1][1],d.lados[1][2]])}</div></div>`).join('')}</div>
+      <div class="card"><h4>Perguntas em aberto</h4><ul>${SINT.perguntas.map(q=>`<li>${q}</li>`).join('')}</ul></div>
+      <div class="card"><h4>Não verificado</h4><ul>${SINT.naover.map(q=>`<li class="mu">${q}</li>`).join('')}</ul></div>
+    </div><details class="card" style="margin-top:10px"><summary class="mono mu">▸ transcrição · 12 falas · 3 resumos do Moderador</summary></details>`,
+    `<div class="grp" style="padding-left:0">Mesa</div>${P.map(p=>`<div class="stat"><span>${B.sq(p,18)} ${p.nome}</span><span class="mono mu">${p.preco}</span></div>`).join('')}
+    <div class="grp" style="padding-left:0;margin-top:16px">Custo</div><div style="font-size:20px;font-weight:600">US$ 0,34</div><div class="gauge"><i style="width:68%"></i></div><div class="mu mono">Personas 0,24 · Moderador 0,02 · Síntese 0,08</div>
+    <div class="grp" style="padding-left:0;margin-top:16px">Fontes</div><div class="mu">${SINT_FONTES} citações conferidas pelo app</div>`)},
+};
+
+// ---------- C · Ágora ----------
+const COR_C = {red:'#ff5a4e',blue:'#1fa4f0',grc:'#8b5cf6',dono:'#f5a400'};
+const FORMA = {red:'▲',blue:'●',grc:'◆',dono:'■'};
+const C = {
+  nome:'Ágora',
+  g(id,s=44){return `<span class="glyph" style="--c:${COR_C[id]};width:${s}px;height:${s}px;font-size:${s*.42}px">${FORMA[id]}</span>`},
+  shell(tela,body){return `<div class="vC"><aside class="side"><div class="logo">${['red','blue','grc','dono'].map(id=>`<span style="color:${COR_C[id]};font-size:14px;margin-right:-6px">${FORMA[id]}</span>`).join('')}<span style="margin-left:8px">polifonia</span></div>
+    <button class="new">+ Novo Tema</button><div class="mu" style="padding:4px 12px">Sessões</div>
+    ${SESSOES.map((s,i)=>`<a class="${tela!=='inicio'&&i===0?'on':''}">${s.tema}<div class="mu">${s.mesa} · ${s.data}</div></a>`).join('')}
+    <div style="margin-top:auto;padding:12px;color:var(--mu);font-size:14px;line-height:2">Personas · Mesas · Admin</div></aside><main>${body}</main></div>`},
+  inicio(){const pos=[[50,9],[90,50],[50,91],[10,50]];return `<h1>Qual é o <span>Tema</span>?</h1>
+    <div class="ask"><textarea rows="2">${TEMA}</textarea><div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px"><span class="pill">Time de segurança, sugerido pelo Tema</span><button class="btn v">Começar a Sessão</button></div></div>
+    <div class="ring"><div class="tablet">Limite de gasto ${us(LIM)}<br>até 4 Rodadas</div>
+    ${P.map((p,i)=>`<div class="seat" style="left:${pos[i][0]}%;top:${pos[i][1]}%">${C.g(p.id,54)}<b>${p.nome}</b><small>${p.interesse}</small><small style="margin-top:3px"><span class="pill" style="background:#f3f0e9;color:var(--mu)">${p.modelo} · ${p.preco}</span></small></div>`).join('')}</div>
+    <div style="display:flex;gap:8px;justify-content:center"><button class="btn ghost">↻ Trocar uma</button><button class="btn ghost">+ Adicionar</button><button class="btn ghost">Ler a Mesa</button></div>`},
+  bub(id,r){const p=pn(id);return `<div class="bub" style="--c:${COR_C[id]}">${C.g(id,40)}<div class="body"><b>${p.nome}</b> <span class="mu">${p.modelo}</span><div>${FALAS[r][id]}</div></div></div>`},
+  donut(v){return `<div class="donut" style="background:conic-gradient(var(--vio) ${v*360}deg,#ece6ff 0)"><span style="background:#fff;border-radius:50%;width:34px;height:34px;display:grid;place-items:center">${Math.round(v*100)}%</span></div>`},
+  sessao(){const c=custoLive();return `<div class="hd"><div><div class="pill" style="margin-bottom:4px">● ao vivo · Rodada 2</div><h2>${TEMA}</h2></div><div style="display:flex;align-items:center;gap:10px"><div style="text-align:right;font-size:13px;color:var(--mu)">${us(c)}<br>de ${us(LIM)}</div>${C.donut(c/LIM)}</div></div>
+    <div class="chat"><div class="rlabel"><span class="pill">Abertura · cada um sem ver os outros</span></div>${LIVE.r1.map(id=>C.bub(id,1)).join('')}
+    <div class="modband"><b>Moderador</b> · ${MOD[1].choques.join(' · ')}<br><span style="opacity:.8">“${MOD[1].prov}”</span></div>
+    <div class="rlabel"><span class="pill">Rodada 2 · crítica</span></div>${LIVE.r2.map(id=>C.bub(id,2)).join('')}
+    ${LIVE.digitando.map(id=>`<div class="bub" style="--c:${COR_C[id]}">${C.g(id,40)}<div class="body typing"><span></span><span></span><span></span></div></div>`).join('')}</div>`},
+  faces(fs){return `<span class="faces">${[...new Set(fs.map(f=>f[0]))].map(id=>`<span title="${pn(id).nome}">${C.g(id,28)}</span>`).join('')}</span>`},
+  sintese(){return `<div class="hd"><div><div class="pill" style="margin-bottom:4px">Síntese · 3 Rodadas · US$ 0,34</div><h2>${TEMA}</h2></div><div style="display:flex;gap:8px"><button class="btn ghost">Markdown</button><button class="btn ghost">PDF</button></div></div>
+    <div class="sec" style="background:var(--tx);color:#fff"><h3 style="--c:#7cf0b8"><i></i>O que fazer agora</h3>${SINT.rec.agora.map((q,i)=>`<div style="font:600 19px/1.4 'Bricolage Grotesque',sans-serif;margin:6px 0">${i+1}. ${q}</div>`).join('')}<div style="opacity:.7;margin-top:8px;font-size:14px">Mudaria a decisão: ${SINT.rec.muda[0]}</div></div>
+    <div class="sec" style="--c:#22c3a6"><h3><i></i>Todo mundo concorda</h3>${SINT.consensos.map(c=>`<div class="item"><span>${c[0]}</span>${C.faces(c[1])}</div>`).join('')}</div>
+    <div class="sec" style="--c:#ff5a4e"><h3><i></i>Onde discordam</h3>${SINT.div.map(d=>`<div style="font-weight:700;margin-top:6px">${d.sobre}</div><div class="face2">${d.lados.map(l=>`<div style="--c:${COR_C[l[1]]}"><div style="display:flex;gap:8px;align-items:center;margin-bottom:4px">${C.g(l[1],24)}<b>${pn(l[1]).nome}</b><span class="mu" style="font-size:12px">Rodada ${l[2]}</span></div>${l[0]}</div>`).join('')}</div>`).join('')}</div>
+    <div class="grid2"><div class="sec" style="--c:#f5a400;margin:0"><h3><i></i>Riscos</h3>${SINT.riscos.map(r=>`<div class="item"><span>${r[0]}</span>${C.faces(r[1])}</div>`).join('')}</div>
+    <div class="sec" style="--c:#8b5cf6;margin:0"><h3><i></i>Em aberto</h3>${SINT.perguntas.map(q=>`<div class="item">${q}</div>`).join('')}<div class="item" style="color:var(--mu);font-style:italic">Não verificado: ${SINT.naover[0]}</div></div></div>
+    <details class="sec"><summary style="font-weight:700">▸ Ver a conversa inteira (12 falas)</summary></details>`},
+};
+
+// ---------- D · Ágora noturna: formas e chat da C, escuro, com o painel de estado da B ----------
+const COR_D = {red:'#ff7a6e',blue:'#4cc3ff',grc:'#b49bff',dono:'#ffcf4a'};
+const COR_DL = {red:'#ff5a4e',blue:'#1f9cf0',grc:'#8b5cf6',dono:'#f5a400'};
+const claro = () => new URLSearchParams(location.search).get('tema')==='claro';
+const CD = () => claro()?COR_DL:COR_D;
+const D = {
+  nome:'Ágora', own:true,
+  g(id,s=40){return `<span class="glyph" style="--c:${CD()[id]};width:${s}px;height:${s}px;font-size:${s*.42}px">${FORMA[id]}</span>`},
+  shell(tela,body,right){return `<div class="vD ${claro()?'light':''}"><aside class="side"><div class="logo">polifonia</div><button class="new">+ Novo Tema</button><div class="mu" style="padding:4px 11px;font-size:12px">Sessões</div>
+    ${SESSOES.map((s,i)=>`<a class="${tela!=='inicio'&&i===0?'on':''}">${s.tema}<div class="mu" style="font-size:12px">${s.mesa} · ${s.data}</div></a>`).join('')}
+    <div style="margin-top:auto;padding:11px;color:var(--mu);font-size:13.5px">Personas · Mesas · Admin</div></aside><main>${body}</main><aside class="right">${right}</aside></div>`},
+  inicio(){return D.shell('inicio',`<h1>Qual é o <span>Tema</span>?</h1>
+    <div class="ask"><div><textarea rows="2">${TEMA}</textarea><div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px"><span class="pill">Mesa sugerida pelo Tema</span><button class="btn">Começar a Sessão</button></div></div></div>
+    <div class="seats">${P.map(p=>`<div class="seat" style="--c:${CD()[p.id]}">${D.g(p.id,46)}<b>${p.nome}</b><small>${p.interesse}</small><div class="mono mu" style="margin-top:10px">${p.modelo} · ${p.preco}</div></div>`).join('')}</div>
+    <div style="display:flex;gap:8px;margin-top:14px"><button class="btn ghost">↻ Trocar uma</button><button class="btn ghost">+ Adicionar</button><button class="btn ghost">Ler a Mesa</button></div>`,
+    `<div class="h" style="margin-top:0">Mesa</div><div class="stat"><span class="mu">Personas</span><span>4 de 6</span></div><div class="stat"><span class="mu">Moderador</span><span class="mono">GPT-5.6 Mini</span></div><div class="stat"><span class="mu">Síntese</span><span class="mono">Claude Opus 5.5</span></div>
+    <div class="h">Limite de gasto</div><div style="font:800 26px 'Bricolage Grotesque',sans-serif">${us(LIM)}</div><div class="mu" style="font-size:13px">estimativa ~ US$ 0,30</div>
+    <div class="h">Equilíbrio</div><div class="mu" style="font-size:13px">4 fornecedores diferentes. Peça a Leitura da Mesa para ver o que falta.</div>`)},
+  bub(id,r){const p=pn(id);return `<div class="bub" style="--c:${CD()[id]}">${D.g(id)}<div class="body"><b>${p.nome}</b> <span class="mu mono">${p.modelo} · ${us(CUSTO_FALA[id])}</span><div>${FALAS[r][id]}</div></div></div>`},
+  painel(){const c=custoLive();return `<div class="h" style="margin-top:0">Agora</div><div><span class="pill">● Rodada 2 de até 4</span></div>
+    ${P.map(p=>{const ok=LIVE.r2.includes(p.id);return `<div class="stat"><span style="display:flex;gap:8px;align-items:center">${D.g(p.id,22)}${p.nome}</span><span class="mu" style="font-size:12px">${ok?'falou':'digitando…'}</span></div>`}).join('')}
+    <div class="h">Gasto</div><div style="font:800 26px 'Bricolage Grotesque',sans-serif">${us(c)} <span class="mu" style="font:500 13px 'DM Sans'">de ${us(LIM)}</span></div><div class="gauge"><i style="width:${c/LIM*100}%"></i></div>
+    <div class="mu" style="font-size:12.5px">Próxima Rodada + Síntese ≈ ${us(.18+EST_SINTESE)}</div>
+    <div class="h">Moderador</div><div style="font-size:13.5px">${MOD[1].choques.map(x=>'• '+x).join('<br>')}</div>
+    <button class="btn ghost" style="margin-top:auto">Encerrar e sintetizar</button>`},
+  sessao(){return D.shell('sessao',`<div class="hd"><div><span class="pill">● ao vivo</span><h2 style="margin-top:4px">${TEMA}</h2></div></div>
+    <div class="rlabel"><span class="pill">Abertura · cada um sem ver os outros</span></div>${LIVE.r1.map(id=>D.bub(id,1)).join('')}
+    <div class="modband"><b>Moderador:</b> “${MOD[1].prov}”</div>
+    <div class="rlabel"><span class="pill">Rodada 2 · crítica</span></div>${LIVE.r2.map(id=>D.bub(id,2)).join('')}
+    ${LIVE.digitando.map(id=>`<div class="bub" style="--c:${CD()[id]}">${D.g(id)}<div class="body typing"><span></span><span></span><span></span></div></div>`).join('')}`,D.painel())},
+  faces(fs){return `<span class="faces">${[...new Set(fs.map(f=>f[0]))].map(id=>`<span title="${pn(id).nome}">${D.g(id,26)}</span>`).join('')}</span>`},
+  sintese(){return D.shell('sintese',`<div class="hd"><div><span class="pill">Síntese · 3 Rodadas</span><h2 style="margin-top:4px">${TEMA}</h2></div><div style="display:flex;gap:8px"><button class="btn ghost">Markdown</button><button class="btn ghost">PDF</button></div></div>
+    <div class="sec" style="--c:#3fe0c0;background:color-mix(in srgb,#3fe0c0 14%,var(--card))"><h3><i></i>O que fazer agora</h3>${SINT.rec.agora.map((q,i)=>`<div style="font:700 18px/1.4 'Bricolage Grotesque',sans-serif;margin:5px 0">${i+1}. ${q}</div>`).join('')}<div class="mu" style="margin-top:8px;font-size:13.5px">Mudaria a decisão: ${SINT.rec.muda[0]}</div></div>
+    <div class="sec" style="--c:#3fe0c0"><h3><i></i>Todo mundo concorda</h3>${SINT.consensos.map(c=>`<div class="item"><span>${c[0]}</span>${D.faces(c[1])}</div>`).join('')}</div>
+    <div class="sec" style="--c:#ff7a6e"><h3><i></i>Onde discordam</h3>${SINT.div.map(d=>`<div style="font-weight:700;margin-top:6px">${d.sobre}</div><div class="face2">${d.lados.map(l=>`<div style="--c:${CD()[l[1]]}"><div style="display:flex;gap:8px;align-items:center;margin-bottom:4px">${D.g(l[1],22)}<b>${pn(l[1]).nome}</b><span class="mu" style="font-size:12px">Rodada ${l[2]}</span></div>${l[0]}</div>`).join('')}</div>`).join('')}</div>
+    <details class="sec"><summary style="font-weight:700">▸ Ver a conversa inteira (12 falas)</summary></details>`,
+    `<div class="h" style="margin-top:0">Riscos</div>${SINT.riscos.map(r=>`<div class="stat" style="align-items:flex-start"><span style="font-size:13.5px">${r[0]}</span>${D.faces(r[1])}</div>`).join('')}
+    <div class="h">Em aberto</div>${SINT.perguntas.map(q=>`<div class="stat" style="font-size:13.5px">${q}</div>`).join('')}
+    <div class="h">Não verificado</div><div class="mu" style="font-size:13px;font-style:italic">${SINT.naover[0]}</div>
+    <div class="h">Custo</div><div style="font:800 22px 'Bricolage Grotesque',sans-serif">US$ 0,34</div><div class="mono mu">Personas 0,24 · Mod 0,02 · Síntese 0,08</div>`)},
+};
+
+// ---------- E · Palco: cada Persona é uma coluna colorida; a Sessão é uma grade Persona × Rodada ----------
+const COR_E = {red:'#ff8a7a',blue:'#7cc8ff',grc:'#c4adff',dono:'#ffd25e'};
+const E = {
+  nome:'Palco',
+  shell(tela,body){return `<div class="vE"><nav class="rail"><div class="r plus">+</div>${SESSOES.map((s,i)=>`<div class="r ${tela!=='inicio'&&i===0?'on':''}" title="${s.tema}">${s.tema.split(' ').slice(0,2).map(w=>w[0]).join('').toUpperCase()}</div>`).join('')}
+    <div style="margin-top:auto;font-size:11px;opacity:.6;text-align:center;line-height:1.8">Personas<br>Mesas<br>Admin</div></nav><main>${body}</main></div>`},
+  inicio(){return `<div class="big">Qual é o Tema?</div><div class="ask"><textarea rows="2">${TEMA}</textarea><button class="btn">Começar →</button></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:26px 0 10px"><b style="font:800 18px 'Bricolage Grotesque',sans-serif">Quem senta à Mesa</b><span style="display:flex;gap:8px"><button class="btn ghost">↻ Trocar</button><button class="btn ghost">+ Adicionar</button><button class="btn ghost">Ler a Mesa</button></span></div>
+    <div class="lanes">${P.map(p=>`<div class="tile" style="--c:${COR_E[p.id]}"><span class="shape">${FORMA[p.id]}</span><b>${p.nome}</b><span style="font-size:13px;opacity:.75">${p.papel}</span><div class="int">“${p.interesse}”</div><span class="tag">${p.modelo} · ${p.preco}</span></div>`).join('')}</div>
+    <div style="margin-top:12px;color:var(--mu);font-size:13px">Limite de gasto ${us(LIM)} · até 4 Rodadas · Moderador em GPT-5.6 Mini</div>`},
+  sessao(){const c=custoLive(),cell=(id,r)=>`<div class="cell" style="--c:${COR_E[id]}">${FALAS[r][id]}</div>`;
+    return `<div class="top"><h2>${TEMA}</h2><div class="cost">${us(c)}<span class="bar"><i style="width:${c/LIM*100}%"></i></span><span style="color:var(--mu);font-weight:500">${us(LIM)}</span></div></div>
+    <div class="lanes">${P.map(p=>`<div class="lh" style="--c:${COR_E[p.id]}"><span style="font-size:18px">${FORMA[p.id]}</span><div><b>${p.nome}</b><div style="font:11px 'JetBrains Mono',monospace;opacity:.7">${p.modelo}</div></div></div>`).join('')}
+    <div class="rowlbl">Abertura</div>${P.map(p=>cell(p.id,1)).join('')}
+    <div class="modrow"><b>Moderador</b> · ${MOD[1].choques.join(' · ')} — <i>“${MOD[1].prov}”</i></div>
+    <div class="rowlbl">Rodada 2 · crítica</div>${P.map(p=>LIVE.r2.includes(p.id)?cell(p.id,2):`<div class="cell wait" style="--c:${COR_E[p.id]}">escrevendo…</div>`).join('')}</div>`},
+  sintese(){const ids=P.map(p=>p.id),head=`<tr><th style="text-align:left">Posição</th>${P.map(p=>`<th><span style="font-size:18px">${FORMA[p.id]}</span><br>${p.nome}</th>`).join('')}</tr>`;
+    const rowC=c=>{const s=new Set(c[1].map(f=>f[0]));return `<tr><td><span class="kind" style="background:#c9f2e4">consenso</span>${c[0]}</td>${ids.map(id=>`<td class="m">${s.has(id)?`<span class="yes" style="--c:${COR_E[id]}">✓</span>`:'—'}</td>`).join('')}</tr>`};
+    const rowD=d=>`<tr><td><span class="kind" style="background:#ffd9d4">divergência</span>${d.sobre}</td>${ids.map(id=>{const l=d.lados.find(l=>l[1]===id);return `<td class="m" style="font-size:12px;font-weight:700">${l?`<span style="background:${COR_E[id]};border-radius:8px;padding:3px 6px">${l[0].includes(':')?l[0].split(':')[0]:l[0].split(' ').slice(0,2).join(' ')+'…'}</span>`:'—'}</td>`}).join('')}</tr>`;
+    return `<div class="top"><h2>${TEMA}</h2><span style="display:flex;gap:8px"><button class="btn ghost">Markdown</button><button class="btn ghost">PDF</button></span></div>
+    <div class="hero"><h3>Recomendação</h3><div>${SINT.rec.agora.join(' ')}</div><div style="font:500 14px 'DM Sans';margin-top:8px">Mudaria a decisão: ${SINT.rec.muda[0]}</div></div>
+    <b style="font:800 18px 'Bricolage Grotesque',sans-serif">Mapa de posições</b><table>${head}${SINT.consensos.map(rowC).join('')}${SINT.div.map(rowD).join('')}</table>
+    <div class="cols3"><div class="box"><h4>Riscos</h4>${SINT.riscos.map(r=>`<div style="margin:6px 0">${r[0]}</div>`).join('')}</div><div class="box"><h4>Em aberto</h4>${SINT.perguntas.map(q=>`<div style="margin:6px 0">${q}</div>`).join('')}</div><div class="box"><h4>Não verificado</h4><div style="color:var(--mu)">${SINT.naover[0]}</div></div></div>
+    <details class="box" style="margin-top:10px"><summary style="font-weight:700">▸ Transcrição em grade (3 Rodadas)</summary></details>`},
+};
+
+// ---------- F · Holofote: escuro, uma Persona por vez em destaque; o resto vira linha do tempo ----------
+const F = {
+  nome:'Holofote', spot:'#b49bff',
+  orb(id,s,cls=''){return `<span class="orb ${cls}" style="--c:${COR_D[id]};width:${s}px;height:${s}px;font-size:${s*.4}px">${FORMA[id]}</span>`},
+  shell(tela,body,spot='#9a86ff'){return `<div class="vF" style="--spot:${spot}"><div class="top"><span class="logo">polifonia</span><div class="hist"><a>+ Novo Tema</a>${SESSOES.map((s,i)=>`<a class="${tela!=='inicio'&&i===0?'on':''}">${s.tema}</a>`).join('')}</div><span style="color:var(--mu);font-size:13px">Personas · Mesas · Admin</span></div><div class="stage">${body}</div></div>`},
+  inicio(){return `<h1>Qual é o Tema?</h1><textarea rows="2">${TEMA}</textarea>
+    <div class="circle">${P.map(p=>`<div>${F.orb(p.id,78,'lit')}<b>${p.nome}</b><small>${p.interesse}</small><small style="font:11px 'JetBrains Mono',monospace;margin-top:6px">${p.modelo} · ${p.preco}</small></div>`).join('')}</div>
+    <div style="display:flex;gap:8px;justify-content:center"><button class="btn ghost">↻ Trocar</button><button class="btn ghost">+ Adicionar</button><button class="btn ghost">Ler a Mesa</button><button class="btn">Começar a Sessão</button></div>
+    <div style="text-align:center;color:var(--mu);font-size:13px;margin-top:14px">Limite de gasto ${us(LIM)} · até 4 Rodadas</div>`},
+  sessao(){const cur='grc',p=pn(cur),c=custoLive();
+    return F.shell('sessao',`<div style="text-align:center"><span class="lbl">Rodada 2 · crítica · ${us(c)} de ${us(LIM)}</span></div>
+    <div class="now" style="--c:${COR_D[cur]}">${F.orb(cur,110,'lit')}<div class="who">${p.nome} · ${p.modelo}</div><div class="wave">${[...Array(9)].map((_,i)=>`<i style="animation-delay:${i*.08}s"></i>`).join('')}</div>
+    <p>Piloto só via plataforma: pagar pessoa física direto traz</p></div>
+    <div class="tl">${LIVE.r2.slice().reverse().map(id=>`<div class="e" style="--c:${COR_D[id]}"><b>${pn(id).nome}</b>${FALAS[2][id]}</div>`).join('')}
+    <div class="e mod"><b style="color:var(--mu)">Moderador</b>${MOD[1].prov}</div>
+    ${LIVE.r1.map(id=>`<div class="e" style="--c:${COR_D[id]};opacity:.65"><b>${pn(id).nome}</b>${FALAS[1][id]}</div>`).join('')}</div>
+    <div class="bench">${P.map(x=>F.orb(x.id,34,x.id===cur?'lit':LIVE.r2.includes(x.id)?'':'dim')).join('')}<span class="n">falou · falando · na fila</span></div>`,COR_D[cur])},
+  sintese(){return F.shell('sintese',`<span class="lbl">Síntese · 3 Rodadas · US$ 0,34</span><div style="color:var(--mu);margin-top:6px">${TEMA}</div>
+    <ol class="rec">${SINT.rec.agora.map(q=>`<li>${q}</li>`).join('')}</ol>
+    <div class="panel"><h3>Concordam</h3>${SINT.consensos.map(c=>`<div class="pos"><span style="display:flex;gap:4px">${[...new Set(c[1].map(f=>f[0]))].map(id=>F.orb(id,24)).join('')}</span><span>${c[0]}</span></div>`).join('')}</div>
+    <div class="panel"><h3>Discordam</h3>${SINT.div.map(d=>`<div class="lbl" style="margin:10px 0 6px">${d.sobre}</div><div class="vs">${d.lados.map(l=>`<div style="--c:${COR_D[l[1]]}"><div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">${F.orb(l[1],22)}<b>${pn(l[1]).nome}</b></div>${l[0]}</div>`).join('')}</div>`).join('')}</div>
+    <div class="panel"><h3>Riscos, perguntas e o que não foi verificado</h3>${SINT.riscos.map(r=>`<div class="pos">⚠ ${r[0]}</div>`).join('')}${SINT.perguntas.map(q=>`<div class="pos">? ${q}</div>`).join('')}<div class="pos" style="color:var(--mu)">≈ ${SINT.naover[0]}</div></div>
+    <div style="display:flex;gap:8px"><button class="btn">Markdown</button><button class="btn ghost">PDF</button><button class="btn ghost">Ver a conversa</button></div>`,'#3fe0c0')},
+};
+F.inicio_=F.inicio; F.inicio=()=>F.shell('inicio',F.inicio_());
+
+// ---------- switcher (só do protótipo) ----------
+// ponytail: A (Partitura) saiu do seletor na 2ª rodada ("minimalista demais"); o código fica para referência
+const V = {B,C,D,E,F}, TELAS = [['inicio','Início'],['sessao','Sessão ao vivo'],['sintese','Síntese']];
+function render(){
+  const q=new URLSearchParams(location.search), v=V[q.get('variant')]?q.get('variant'):'D', t=TELAS.find(x=>x[0]===q.get('tela'))?q.get('tela'):'inicio', X=V[v];
+  const body=X[t]();
+  document.getElementById('app').innerHTML=(['B','D','F'].includes(v)?body:X.shell(t,body)) +
+    `<div id="sw"><button data-v="-1">←</button><span class="lab">${v} · ${X.nome}</span><button data-v="1">→</button><span class="sep"></span>${TELAS.map(([k,n])=>`<button class="${k===t?'on':''}" data-t="${k}">${n}</button>`).join('')}${v==='D'?`<span class="sep"></span><button data-tema="1">${claro()?'☀ claro':'☾ escuro'}</button>`:''}</div>`;
+  document.title=`PROTÓTIPO · ${v} ${X.nome} · ${t}`;
+}
+function go(v,t){const q=new URLSearchParams(location.search);if(v)q.set('variant',v);if(t)q.set('tela',t);history.replaceState(null,'','?'+q);render();window.scrollTo(0,0)}
+const cur=()=>{const q=new URLSearchParams(location.search);return [V[q.get('variant')]?q.get('variant'):'D', TELAS.findIndex(x=>x[0]===q.get('tela'))]};
+const step=(d)=>{const k=Object.keys(V),i=k.indexOf(cur()[0]);go(k[(i+d+k.length)%k.length])};
+const stepT=(d)=>{const i=Math.max(0,cur()[1]);go(null,TELAS[(i+d+3)%3][0])};
+document.addEventListener('click',e=>{const b=e.target.closest('#sw button');if(!b)return;if(b.dataset.v)step(+b.dataset.v);if(b.dataset.t)go(null,b.dataset.t);if(b.dataset.tema){const q=new URLSearchParams(location.search);q.set('tema',claro()?'escuro':'claro');history.replaceState(null,'','?'+q);render()}});
+document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea,[contenteditable]'))return;
+  if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowDown'){e.preventDefault();stepT(1)}if(e.key==='ArrowUp'){e.preventDefault();stepT(-1)}});
+render();
+</script>
+</body>
+</html>
