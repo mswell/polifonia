@@ -36,6 +36,14 @@ _Evitar_: debate (só na linguagem informal), conversa, reunião
 Uma volta de falas dentro de uma sessão, em que cada persona se manifesta.
 _Evitar_: turno, round
 
+**Abertura**:
+A primeira rodada de uma sessão: cada persona dá sua posição só a partir do tema, sem ver as outras.
+_Evitar_: opinião independente, rodada inicial
+
+**Rodada de crítica**:
+Uma rodada depois da abertura. Cada persona recebe o resumo do moderador, ataca o ponto mais fraco de quem discorda dela e responde às críticas.
+_Evitar_: réplica, contra-argumentação, crítica cruzada
+
 **Moderador**:
 O papel que conduz a sessão, resume cada rodada e decide se precisa de mais uma.
 _Evitar_: orquestrador, mediador
