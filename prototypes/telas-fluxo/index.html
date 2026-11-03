@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PROTÓTIPO · fluxo das telas</title>
+<!--
+PROTÓTIPO DESCARTÁVEL: mswell/polifonia#23, "Como alguém vai de abrir a Polifonia até ler uma Síntese?"
+Três variantes do fluxo inteiro, alternáveis por ?variant=A|B|C, pela barra flutuante ou pelas setas ← →:
+  A · Painel        : barra lateral fixa; Sessão ao vivo como chat em grupo; Síntese em página própria.
+  B · Tema primeiro : início é uma caixa "Qual é o Tema?"; histórico à esquerda; Síntese e transcrição na mesma página.
+  C · Mesa redonda  : início é a grade de Mesas; Sessão ao vivo como matriz Persona × Rodada; Síntese em painel lateral.
+Wireframe: sem estilo final (isso é o #24). Dados falsos, nada é gravado.
+-->
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,sans-serif;color:#222;background:#fafafa}
+a{color:inherit}
+button{font:inherit;border:1px solid #999;background:#fff;border-radius:4px;padding:5px 10px;cursor:pointer}
+button.pri{background:#222;color:#fff;border-color:#222}
+button:disabled{opacity:.45;cursor:default}
+input,textarea,select{font:inherit;border:1px solid #aaa;border-radius:4px;padding:6px 8px;background:#fff;width:100%}
+h1{font-size:20px;margin:0 0 12px}h2{font-size:16px;margin:16px 0 8px}h3{font-size:14px;margin:10px 0 4px}
+.box{border:1px solid #bbb;background:#fff;border-radius:6px;padding:12px}
+.muted{color:#777}.small{font-size:12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grid{display:grid;gap:10px}
+.g2{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.g3{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+.tag{display:inline-block;border:1px solid #aaa;border-radius:10px;padding:0 7px;font-size:11px;color:#555;background:#f3f3f3}
+.av{width:28px;height:28px;border-radius:50%;border:1px solid #888;background:#e6e6e6;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;flex:none}
+.warn{border:1px dashed #b80;background:#fff8e6;padding:8px;border-radius:6px}
+.note{border-left:3px solid #888;background:#f1f1f1;padding:8px 10px;border-radius:0 6px 6px 0}
+.bar{height:8px;background:#e3e3e3;border-radius:4px;overflow:hidden}.bar>i{display:block;height:100%;background:#555}
+.tabs{display:flex;gap:4px;border-bottom:1px solid #bbb;margin-bottom:12px}
+.tabs button{border:none;border-bottom:2px solid transparent;border-radius:0;background:none}
+.tabs button.on{border-bottom-color:#222;font-weight:600}
+.link{text-decoration:underline;cursor:pointer;color:#335}
+.fonte{font-size:11px;border:1px solid #99a;border-radius:3px;padding:0 4px;margin-left:4px;cursor:pointer;color:#335;background:#f4f4fa}
+.flash{outline:3px solid #fc0}
+table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:6px;text-align:left;vertical-align:top}
+/* barra do protótipo: propositalmente fora do wireframe */
+#proto{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#d0006f;color:#fff;border-radius:20px;padding:6px 10px;display:flex;gap:10px;align-items:center;box-shadow:0 4px 14px #0005;z-index:99;font-size:13px}
+#proto button{background:#fff2;color:#fff;border:none;border-radius:12px}
+#proto .r{opacity:.8;font-family:monospace}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="proto"></div>
+<script>
+// ---------- dados falsos ----------
+const P = [
+  {id:'red',ini:'RT',nome:'Red team',papel:'Atacante profissional',interesse:'Ganha orçamento e prestígio quando a empresa testa mais',modelo:'Claude Opus 5.5',forn:'Anthropic',preco:'$$$'},
+  {id:'blue',ini:'BT',nome:'Blue team',papel:'Detecção e resposta, time pequeno',interesse:'Toda iniciativa nova vira fila no time dele',modelo:'GPT-5.6 Sol',forn:'OpenAI',preco:'$$$'},
+  {id:'grc',ini:'GR',nome:'GRC',papel:'Governança, risco e compliance',interesse:'Responde ao auditor e ao questionário enterprise',modelo:'Gemini 4 Argon',forn:'Google',preco:'$$'},
+  {id:'dono',ini:'DN',nome:'Dono do negócio',papel:'Resultado do produto e caixa',interesse:'Cada real em segurança sai da meta do trimestre',modelo:'DeepSeek V4 Pro',forn:'DeepSeek',preco:'$'},
+];
+const EXTRA = {id:'cx',ini:'CX',nome:'Head de CX',papel:'Experiência do cliente',interesse:'Perde clientes se um incidente virar notícia',modelo:'Llama 5 70B',forn:'local',preco:'local'};
+const MESAS = [
+  {id:'seg',nome:'Time de segurança',pronta:true,ps:['red','blue','grc','dono'],desc:'Red, Blue, GRC e dono do negócio'},
+  {id:'board',nome:'Board executivo',pronta:true,ps:['dono','grc'],desc:'CEO, CFO, COO, Jurídico e advogado do diabo'},
+  {id:'carreira',nome:'Dia a dia',pronta:true,ps:['dono'],desc:'Mentor, financeiro e amigo sincero'},
+  {id:'minha',nome:'Minha mesa de produto',pronta:false,ps:['dono','grc','cx'],desc:'Criada por você'},
+];
+const TEMA = 'Devemos abrir um bug bounty público agora? Somos um SaaS B2B com 40 clientes.';
+const SESSOES = [
+  {id:'s1',tema:TEMA,mesa:'Time de segurança',data:'hoje',custo:'US$ 0,34',st:'Síntese pronta'},
+  {id:'s2',tema:'Passkeys agora ou esperar o próximo trimestre?',mesa:'Time de segurança',data:'ontem',custo:'US$ 0,41',st:'Síntese pronta'},
+  {id:'s3',tema:'Contratar um CFO fracionado?',mesa:'Board executivo',data:'28/10',custo:'US$ 0,22 + desconhecido',st:'Parou pelo limite'},
+];
+const FALAS = {
+ 1:{red:'Abrir já. Atacantes testam vocês hoje de graça; um bounty só muda quem chega primeiro.',
+    blue:'Agora não. Somos 2 na triagem; programa público gera centenas de duplicados na primeira semana.',
+    grc:'Prefiro VDP com security.txt e pentest anual: é o que auditor e questionário enterprise aceitam.',
+    dono:'Só pago se alguém mostrar o risco em dinheiro. R$ 15 mil de bounty saem da meta do trimestre.'},
+ 2:{red:'Privado com 10 pesquisadores convidados resolve. O que importa é alguém testando isolamento entre tenants.',
+    blue:'Aguento 2 h por semana. Com a plataforma fazendo a triagem inicial, um piloto privado de 60 dias cabe.',
+    grc:'Piloto só via plataforma: pagar pessoa física direto traz problema fiscal e de LGPD.',
+    dono:'Aceito piloto até R$ 12 mil, parando se em 60 dias não achar nada sério.'},
+ 3:{red:'R$ 12 mil é pouco para atrair quem testa multi-tenant. Fico com R$ 15 mil.',
+    blue:'Concordo com o piloto nas condições já ditas.',
+    grc:'Mantenho R$ 15 mil e pentest anual; sem laudo a venda trava.',
+    dono:'Mantenho R$ 12 mil.'},
+};
+const MOD = {
+ 1:{choques:['Red × Blue: capacidade de triagem','GRC × Red: papel aceito vs. falha real'],novos:4,prov:'Blue, quanto vocês aguentam por semana? Red, um programa privado resolve seu ponto?'},
+ 2:{choques:['Dono × GRC e Red: teto de R$ 12 mil vs. R$ 15 mil'],novos:3,prov:'O teto muda quem aceita participar?'},
+ 3:{choques:['Dono × GRC e Red: teto (sem mudança)'],novos:0,prov:''},
+};
+const CUSTO_FALA = {red:.045,blue:.04,grc:.025,dono:.01}, CUSTO_MOD=.006, EST_SINTESE=.06;
+const SINT = {
+ consensos:[['Não abrir bounty público agora.',[['red',2],['blue',1],['grc',1],['dono',1]]],
+            ['Piloto privado de 60 dias com cerca de 10 pesquisadores, via plataforma.',[['red',2],['blue',2],['grc',2],['dono',2]]]],
+ div:[{sobre:'Teto do piloto',lados:[['R$ 12 mil: o resto sai da meta','dono',3],['R$ 15 mil: abaixo disso ninguém bom testa multi-tenant','red',3]]},
+      {sobre:'Pentest anual',lados:[['Obrigatório: sem laudo a venda trava','grc',3],['Retrato que não pega falhas entre releases','red',1]]}],
+ riscos:[['Divulgação pública por pesquisador sem resposta.',[['blue',1]]],['Problema fiscal e de LGPD ao pagar pessoa física.',[['grc',2]]]],
+ perguntas:['Existe pentest válido dos últimos 12 meses?','Quanto a triagem da plataforma reduz das 2 h internas?'],
+ naover:['"Programa público gera centenas de duplicados na primeira semana" (Blue): estimativa, não dado.'],
+ rec:{agora:['Publicar VDP com security.txt.','Piloto privado via plataforma, 60 dias, teto R$ 15 mil.','Triagem de 2 h/semana.'],muda:['Se nenhuma plataforma couber no teto: só VDP + pentest focado em multi-tenancy.']},
+};
+// ponytail: sugestão falsa por palavra-chave; no produto é uma chamada ao modelo com o Tema
+const GERAL = [
+  {id:'cfo',ini:'CF',nome:'CFO cético',papel:'Diretor financeiro',interesse:'Responde pelo caixa; perde o cargo se o runway cair abaixo de 12 meses',modelo:'Claude Opus 5.5',forn:'Anthropic',preco:'$$$'},
+  {id:'ops',ini:'OP',nome:'Head de operações',papel:'Quem executa a decisão',interesse:'Leva a culpa se a execução atrasar',modelo:'GPT-5.6 Sol',forn:'OpenAI',preco:'$$$'},
+  {id:'jur',ini:'JU',nome:'Jurídico',papel:'Contratos, regulação e tributos',interesse:'Responde por multa e passivo',modelo:'Gemini 4 Argon',forn:'Google',preco:'$$'},
+  {id:'com',ini:'CO',nome:'Head comercial',papel:'Receita e clientes',interesse:'Bate meta se a decisão abrir mercado',modelo:'DeepSeek V4 Pro',forn:'DeepSeek',preco:'$'},
+];
+const sugerirPeloTema = t => /bounty|segur|pentest|passkey|ataque|vulnerab/i.test(t||TEMA) ? P.slice() : GERAL.slice();
+const pn = id => (P.find(p=>p.id===id)||GERAL.find(p=>p.id===id)||EXTRA);
+
+// ---------- estado ----------
+const S = {
+  sug:null, leitura:false, persona:null, personaHist:[], adminTab:'prov', sintTab:'sint',
+  limiteBaixo:false, open:{}, novaPasso:1, tema:'', mesaEscolhida:null, temaPedido:false,
+  live:{st:'idle',rodada:0,falas:[],mods:[],custo:0,motivo:'',sintese:false,timers:[]},
+};
+const LIM = () => S.limiteBaixo ? .40 : 1;
+function startLive(){
+  const L=S.live; L.timers.forEach(clearTimeout);
+  Object.assign(L,{st:'rodando',rodada:0,falas:[],mods:[],custo:0,motivo:'',sintese:false,timers:[]});
+  let t=300; const at=(ms,fn)=>{t+=ms;L.timers.push(setTimeout(()=>{fn();render()},t))};
+  let acc=0, prev=0;
+  for(let r=1;r<=3;r++){
+    if(r>1){ // checagem do Limite de gasto antes de cada Rodada de crítica
+      if(acc+prev+EST_SINTESE>LIM()){ at(200,()=>{L.motivo='limite_gasto'}); break; }
+    }
+    const ini=acc;
+    at(400,()=>{L.rodada=r});
+    for(const id of ['grc','dono','blue','red']){ // ordem de chegada
+      acc+=CUSTO_FALA[id]; const c=acc;
+      at(700,()=>{L.falas.push({r,id,txt:FALAS[r][id]});L.custo=c});
+    }
+    acc+=CUSTO_MOD; const c2=acc; prev=acc-ini;
+    at(800,()=>{L.mods.push({r,...MOD[r]});L.custo=c2});
+    if(r===3) at(100,()=>{L.motivo='sem_argumento_novo'});
+  }
+  at(1200,()=>{L.sintese=true;L.st='encerrada';L.custo+=EST_SINTESE});
+}
+const MOTIVO = {limite_gasto:'Parou pelo Limite de gasto',sem_argumento_novo:'Encerrada: a última Rodada não trouxe argumento novo',maximo_rodadas:'Encerrada: máximo de 4 Rodadas'};
+const us = v => 'US$ '+v.toFixed(2).replace('.',',');
+
+// ---------- peças compartilhadas (conteúdo, não layout) ----------
+const pchip = (p,extra='') => `<span class="row" style="gap:6px"><span class="av">${p.ini}</span><b>${p.nome}</b>${extra}</span>`;
+const modelo = p => `<span class="tag">${p.modelo} · ${p.forn} · ${p.preco}</span>`;
+const fonte = f => `<span class="fonte" data-act="fonte" data-f="${f[0]}-${f[1]}">${pn(f[0]).ini}·R${f[1]}</span>`;
+function custoBox(){const L=S.live,pct=Math.min(100,L.custo/LIM()*100);
+  return `<div class="small">Custo <b>${us(L.custo)}</b> de ${us(LIM())}</div><div class="bar"><i style="width:${pct}%"></i></div>`}
+function statusTxt(){const L=S.live;
+  if(L.st==='idle') return 'Não iniciada';
+  if(L.st==='encerrada') return 'Síntese pronta';
+  if(L.motivo) return 'Escrevendo a Síntese…';
+  return `Rodada ${L.rodada} de até 4 ${L.rodada===1?'(Abertura)':'(crítica)'}`}
+function fimBanner(){const L=S.live; if(!L.motivo) return '';
+  return `<div class="${L.motivo==='limite_gasto'?'warn':'note'}">${MOTIVO[L.motivo]}${L.motivo==='limite_gasto'?` (${us(LIM())}). A Síntese sai mesmo assim.`:'.'}</div>`}
+function modCard(m){return `<div class="note small"><b>Moderador · resumo da Rodada ${m.r}</b><br>Choques: ${m.choques.join('; ')}<br>Argumentos novos: ${m.novos}${m.prov?`<br>Provocação: <i>${m.prov}</i>`:'<br><b>Nenhum argumento novo: encerra.</b>'}</div>`}
+function controlesSim(){return `<div class="row small muted">
+  <label><input type="checkbox" style="width:auto" data-act="lim" ${S.limiteBaixo?'checked':''}> simular Limite de gasto de US$ 0,40</label>
+  <button data-act="start">${S.live.st==='idle'?'▶ Começar':'↻ Rodar de novo'}</button></div>`}
+function cabecalhoSintese(){const L=S.live;return `<div class="small muted">${TEMA}<br>Mesa: Time de segurança · ${P.map(p=>p.nome+' ('+p.modelo+')').join(', ')}<br>
+  Rodadas: ${Math.max(L.rodada,1)} · ${MOTIVO[L.motivo]||MOTIVO.sem_argumento_novo} · Custo total ${us(L.custo||.40)}</div>`}
+function sinteseCorpo(){
+  const it=(t,fs)=>`<li>${t}${fs.map(fonte).join('')}</li>`;
+  return `<h3>Consensos</h3><ul>${SINT.consensos.map(c=>it(c[0],c[1])).join('')}</ul>
+  <h3>Divergências</h3>${SINT.div.map(d=>`<div style="margin-bottom:6px"><b>${d.sobre}</b><ul>${d.lados.map(l=>`<li>${pn(l[1]).nome}: ${l[0]}${fonte([l[1],l[2]])}</li>`).join('')}</ul></div>`).join('')}
+  <h3>Riscos</h3><ul>${SINT.riscos.map(c=>it(c[0],c[1])).join('')}</ul>
+  <h3>Perguntas em aberto</h3><ul>${SINT.perguntas.map(q=>`<li>${q}</li>`).join('')}</ul>
+  <h3>Não verificado</h3><ul>${SINT.naover.map(q=>`<li>${q}</li>`).join('')}</ul>
+  <h3>Recomendação</h3><b class="small">Fazer agora</b><ul>${SINT.rec.agora.map(q=>`<li>${q}</li>`).join('')}</ul><b class="small">O que mudaria a decisão</b><ul>${SINT.rec.muda.map(q=>`<li>${q}</li>`).join('')}</ul>`}
+function exportar(){return `<div class="row"><button data-act="x">Baixar Markdown</button><button data-act="x">Copiar</button><button data-act="x">Imprimir / PDF</button><label class="small"><input type="checkbox" style="width:auto"> incluir transcrição</label></div>`}
+function transcricaoLista(){const L=S.live; if(!L.falas.length) return '<p class="muted">Rode a Sessão para ver a transcrição.</p>';
+  let h='';for(let r=1;r<=L.rodada;r++){h+=`<h3>Rodada ${r}${r===1?' · Abertura':' · crítica'}</h3>`;
+   L.falas.filter(f=>f.r===r).forEach(f=>h+=`<div id="f-${f.id}-${r}" style="margin:6px 0">${pchip(pn(f.id))}<div style="margin-left:34px">${f.txt}</div></div>`);
+   const m=L.mods.find(m=>m.r===r); if(m) h+=modCard(m);}
+  return h}
+
+// telas que as três variantes reaproveitam (o lugar delas na navegação muda)
+function telaPersonas(){const p=S.persona;
+  return `<h1>Personas</h1>
+  <div class="box"><b>Criar Persona com uma frase</b><div class="row" style="margin-top:6px"><input id="frase" placeholder='ex.: "um CFO cético, que pensa em caixa"' style="flex:1"><button class="pri" data-act="criarP">${p?'Refinar':'Criar'}</button>${S.personaHist.length?'<button data-act="undoP">Desfazer</button>':''}</div>
+  ${p?`<div class="box" style="margin-top:10px;background:#fcfcfc"><div class="grid g2">
+    <label>Nome<input value="${p.nome}"></label><label>Papel<input value="${p.papel}"></label>
+    <label>Interesse (o que ganha ou perde)<input value="${p.interesse}"></label><label>Modelo<select><option>${p.modelo} · $$$</option><option>Llama 5 70B · local</option></select></label>
+    <label>Desconfia de (opcional)<input value="${p.desc||''}"></label><label>Tom (opcional)<input value="${p.tom||''}"></label></div>
+    <div class="row" style="margin-top:8px"><button class="pri" data-act="x">Salvar na biblioteca</button><span class="small muted">custo da criação: US$ 0,003</span></div></div>`:''}</div>
+  <h2>Biblioteca</h2><div class="grid g3">${[...P,EXTRA].map(p=>`<div class="box">${pchip(p)}<div class="small muted">${p.papel}</div><div class="small">${p.interesse}</div><div style="margin-top:4px">${modelo(p)}</div></div>`).join('')}</div>`}
+function telaMesa(id){const m=MESAS.find(m=>m.id===id)||MESAS[0], ps=m.ps.map(pn);
+  return `<h1>${m.nome} ${m.pronta?'<span class="tag">Mesa pronta · somente leitura</span>':''}</h1>
+  ${m.pronta?'<div class="warn small">Para mudar uma Mesa pronta, duplique. <button data-act="x">Duplicar</button></div>':''}
+  <h2>Personas (${ps.length} de 2 a 6)</h2><div class="grid g2">${ps.map(p=>`<div class="box">${pchip(p)}<div class="small">${p.interesse}</div>${m.pronta?'<span class="tag">modelo distribuído a cada Sessão</span>':modelo(p)}</div>`).join('')}
+   ${m.pronta?'':'<div class="box muted" style="border-style:dashed">+ Adicionar Persona da biblioteca</div>'}</div>
+  <h2>Configuração</h2><div class="grid g3"><label>Moderador<select><option>padrão intermediário (Claude Sonnet 5.5)</option></select></label><label>Síntese<select><option>padrão forte (Claude Opus 5.5)</option></select></label><label>Limite de gasto<input value="US$ 1,00"></label></div>
+  <h2>Leitura da Mesa</h2>${S.leitura?`<div class="note"><b>Mesa enviesada:</b> 3 de 4 pensam em custo ou risco; ninguém olha o cliente.<div class="row" style="margin-top:6px">${pchip(EXTRA,' <button data-act="x">Adicionar</button>')}</div><div class="small muted">custo: US$ 0,004 (fora do Limite de gasto)</div></div>`:'<button data-act="ler">Ler a Mesa</button>'}
+  <div class="row" style="margin-top:14px"><button class="pri" data-go="#/nova?mesa=${m.id}">Começar Sessão com esta Mesa</button></div>`}
+function telaHistorico(){return `<h1>Sessões</h1><table><tr><th>Tema</th><th>Mesa</th><th>Quando</th><th>Custo</th><th>Estado</th></tr>${SESSOES.map(s=>`<tr><td><span class="link" data-go="#/sintese">${s.tema}</span></td><td>${s.mesa}</td><td>${s.data}</td><td>${s.custo}</td><td>${s.st}</td></tr>`).join('')}</table>`}
+function telaAdmin(){const t=S.adminTab;const tab=(k,n)=>`<button class="${t===k?'on':''}" data-act="atab" data-k="${k}">${n}</button>`;
+  return `<h1>Admin</h1><div class="tabs">${tab('prov','Provedores')}${tab('mod','Modelos')}${tab('contas','Contas')}${tab('gasto','Gasto')}</div>
+  ${t==='prov'?`<table><tr><th>Provedor</th><th>Estado</th><th></th></tr>
+    <tr><td>OpenRouter</td><td>conectado ✓ (testado agora)</td><td><button data-act="x">Editar</button></td></tr>
+    <tr><td>Ollama em http://ollama:11434</td><td>conectado ✓ · local (grátis)</td><td><button data-act="x">Modelos</button></td></tr>
+    <tr><td>Bedrock</td><td class="muted">configurado pelo ambiente</td><td></td></tr>
+    <tr><td>Anthropic · OpenAI · Google</td><td class="muted">não conectado</td><td><button data-act="x">Conectar</button></td></tr></table>`:''}
+  ${t==='mod'?`<div class="grid g3"><label>Padrão forte<select><option>Claude Opus 5.5</option></select></label><label>Padrão intermediário<select><option>Claude Sonnet 5.5</option></select></label></div>
+    <h3>Liberados para quem usa</h3><table>${[...P,EXTRA].map(p=>`<tr><td><input type="checkbox" checked style="width:auto"></td><td>${p.modelo}</td><td>${p.forn}</td><td>${p.preco}</td></tr>`).join('')}</table><input placeholder="Buscar no catálogo para liberar mais…" style="margin-top:8px">`:''}
+  ${t==='contas'?`<table><tr><th>Conta</th><th>Papel</th><th></th></tr><tr><td>você</td><td>admin</td><td></td></tr><tr><td>ana</td><td>membro</td><td><button data-act="x">Link de senha</button> <button data-act="x">Desativar</button> <button data-act="x">Apagar</button></td></tr></table><button style="margin-top:8px" data-act="x">Gerar convite (uso único, 7 dias)</button>`:''}
+  ${t==='gasto'?`<table><tr><th>Conta</th><th>Sessões</th><th>Sugestões</th><th>Total no mês</th></tr><tr><td>você</td><td>US$ 3,10</td><td>US$ 0,05</td><td>US$ 3,15</td></tr><tr><td>ana</td><td>US$ 0,80</td><td>US$ 0,01</td><td>US$ 0,81 + desconhecido</td></tr></table>`:''}`}
+function telaPrimeiroUso(){return `<div style="max-width:520px;margin:40px auto"><div class="box"><h1>Conecte um provedor</h1>
+  <p class="muted">A Polifonia precisa de pelo menos um provedor de modelos. Quem usa nunca vê a chave.</p>
+  <div class="box" style="margin-bottom:8px"><b>OpenRouter</b> <span class="tag">recomendado</span><div class="small muted">Uma chave, todos os fornecedores.</div><input placeholder="Chave do OpenRouter" style="margin-top:6px"></div>
+  <div class="box"><b>Ollama local</b><div class="small muted">Modelos na sua máquina, grátis.</div><input placeholder="http://ollama:11434" style="margin-top:6px"></div>
+  <div class="row" style="margin-top:10px"><button class="pri" data-go="#/inicio">Testar e salvar</button><span class="small muted">Depois: padrões forte e intermediário são escolhidos sozinhos.</span></div></div>
+  <p class="small muted">Quem não é admin vê: "Peça ao admin para conectar um provedor".</p></div>`}
+function sugestaoCards(){if(!S.sug) return '';
+  return `<div class="grid g2" style="margin-top:10px">${S.sug.map((p,i)=>`<div class="box">${pchip(p)}<div class="small muted">${p.papel}</div><div class="small">${p.interesse}</div><div class="row" style="margin-top:4px">${modelo(p)}<button class="small" data-act="trocar" data-i="${i}">Trocar</button></div></div>`).join('')}
+  ${S.sug.length<6?'<div class="box muted" style="border-style:dashed;cursor:pointer" data-act="addSug">+ Adicionar Persona</div>':''}</div>
+  <div class="row small muted" style="margin-top:6px">Sugestão: US$ 0,005 · <span class="link" data-act="ler">Ler a Mesa</span> · <span class="link" data-act="x">Salvar como Mesa</span></div>
+  ${S.leitura?`<div class="note small" style="margin-top:6px"><b>Mesa enviesada:</b> ninguém olha o cliente. ${pchip(EXTRA,' <button data-act="addSug">Adicionar</button>')}</div>`:''}`}
+
+// ---------- variante A · Painel ----------
+const A = {
+  name:'Painel',
+  shell(r,body){const nav=[['#/inicio','Início'],['#/nova','Nova Sessão'],['#/historico','Sessões'],['#/mesas','Mesas'],['#/personas','Personas'],['#/admin','Admin']];
+    return `<div style="display:flex;min-height:100vh"><aside style="width:190px;border-right:1px solid #bbb;padding:14px;background:#f0f0f0"><b>Polifonia</b><nav style="margin-top:14px;display:grid;gap:4px">
+    ${nav.map(([h,n])=>`<a href="${h}" style="padding:5px 8px;border-radius:4px;text-decoration:none;${r.startsWith(h)?'background:#ddd;font-weight:600':''}">${n}</a>`).join('')}</nav>
+    <div class="small muted" style="margin-top:20px">você · admin</div></aside><main style="flex:1;padding:20px 28px 80px;max-width:1000px">${body}</main></div>`},
+  inicio(){return `<div class="row" style="justify-content:space-between"><h1>Início</h1><button class="pri" data-go="#/nova">+ Nova Sessão</button></div>
+    <h2>Sessões recentes</h2>${telaHistorico().replace('<h1>Sessões</h1>','')}
+    <h2>Mesas</h2><div class="grid g3">${MESAS.map(m=>`<div class="box" data-go="#/mesa?id=${m.id}" style="cursor:pointer"><b>${m.nome}</b> ${m.pronta?'<span class="tag">pronta</span>':''}<div class="small muted">${m.desc}</div></div>`).join('')}</div>`},
+  mesas(){return `<div class="row" style="justify-content:space-between"><h1>Mesas</h1><button data-act="x">+ Nova Mesa</button></div><div class="grid g2">${MESAS.map(m=>`<div class="box" data-go="#/mesa?id=${m.id}" style="cursor:pointer"><b>${m.nome}</b> ${m.pronta?'<span class="tag">pronta</span>':''}<div class="small muted">${m.desc}</div><div class="row" style="margin-top:6px">${m.ps.map(id=>`<span class="av">${pn(id).ini}</span>`).join('')}</div></div>`).join('')}</div>`},
+  nova(){const st=S.novaPasso, steps=['Tema','Mesa','Revisar'];
+    return `<h1>Nova Sessão</h1><div class="row" style="margin-bottom:14px">${steps.map((s,i)=>`<span class="tag" style="${st===i+1?'background:#222;color:#fff':''}">${i+1}. ${s}</span>`).join(' → ')}</div>
+    ${st===1?`<div class="box"><label>Qual é o Tema?<textarea id="tema" rows="3">${S.tema||TEMA}</textarea></label><div class="row" style="margin-top:8px"><button class="pri" data-act="passo" data-n="2">Próximo</button></div></div>`:''}
+    ${st===2?`<div class="box"><b>Escolha uma Mesa</b><div class="grid g3" style="margin-top:8px">${MESAS.map(m=>`<div class="box" style="cursor:pointer;${S.mesaEscolhida===m.id?'outline:2px solid #222':''}" data-act="escMesa" data-id="${m.id}"><b>${m.nome}</b><div class="small muted">${m.desc}</div></div>`).join('')}
+      <div class="box" style="cursor:pointer;border-style:dashed;${S.mesaEscolhida==='sug'?'outline:2px solid #222':''}" data-act="sugerir"><b>✦ Sugerir pelo Tema</b><div class="small muted">4 Personas montadas para este Tema</div></div></div>
+      ${S.mesaEscolhida==='sug'?sugestaoCards():''}<div class="row" style="margin-top:10px"><button data-act="passo" data-n="1">Voltar</button><button class="pri" data-act="passo" data-n="3" ${S.mesaEscolhida?'':'disabled'}>Próximo</button></div></div>`:''}
+    ${st===3?`<div class="box"><b>Revisar</b><p class="small">${S.tema||TEMA}</p><div class="grid g2">${(S.sug||P).map(p=>`<div class="box">${pchip(p)} ${modelo(p)}</div>`).join('')}</div>
+      <div class="row small" style="margin-top:8px">Moderador: Claude Sonnet 5.5 · Síntese: Claude Opus 5.5 · Limite de gasto: <input value="US$ 1,00" style="width:90px"></div>
+      <div class="row" style="margin-top:10px"><button data-act="passo" data-n="2">Voltar</button><button class="pri" data-act="go-live">Começar Sessão</button></div></div>`:''}`},
+  sessao(){const L=S.live;
+    let h=`<div class="box row" style="justify-content:space-between;position:sticky;top:0;z-index:2"><div><b>${TEMA}</b><div class="small muted">${statusTxt()}</div></div><div style="width:220px">${custoBox()}</div></div>
+    <div style="margin:8px 0">${controlesSim()}</div>`;
+    for(let r=1;r<=L.rodada;r++){
+      h+=`<div class="row" style="margin:16px 0 6px"><hr style="flex:1"><span class="small muted">Rodada ${r} · ${r===1?'Abertura (ninguém vê os outros)':'crítica'}</span><hr style="flex:1"></div>`;
+      L.falas.filter(f=>f.r===r).forEach(f=>{const p=pn(f.id);h+=`<div class="row" style="align-items:flex-start;margin:8px 0;flex-wrap:nowrap"><span class="av">${p.ini}</span><div class="box" style="padding:8px 10px"><b>${p.nome}</b> <span class="small muted">${p.modelo}</span><br>${f.txt}</div></div>`});
+      const m=L.mods.find(m=>m.r===r); if(m) h+=modCard(m); else if(L.falas.filter(f=>f.r===r).length===4) h+='<div class="small muted">Moderador resumindo…</div>';
+    }
+    h+=fimBanner();
+    if(L.motivo&&!L.sintese) h+='<div class="box muted">Escrevendo a Síntese…</div>';
+    if(L.sintese) h+=`<div class="box row" style="justify-content:space-between;margin-top:10px"><b>Síntese pronta</b><button class="pri" data-go="#/sintese">Ler a Síntese →</button></div>`;
+    return h},
+  sintese(){const t=S.sintTab;
+    return `<div class="row" style="justify-content:space-between"><h1>Síntese</h1>${exportar()}</div>${cabecalhoSintese()}
+    <div class="tabs" style="margin-top:10px"><button class="${t==='sint'?'on':''}" data-act="stab" data-k="sint">Síntese</button><button class="${t==='trans'?'on':''}" data-act="stab" data-k="trans">Transcrição</button></div>
+    <div class="box">${t==='sint'?sinteseCorpo():transcricaoLista()}</div>`},
+};
+
+// ---------- variante B · Tema primeiro ----------
+const B = {
+  name:'Tema primeiro',
+  shell(r,body){return `<div style="display:flex;min-height:100vh"><aside style="width:250px;border-right:1px solid #bbb;padding:12px;background:#f0f0f0;display:flex;flex-direction:column">
+    <button class="pri" data-go="#/inicio" style="width:100%">+ Novo Tema</button>
+    <div class="small muted" style="margin:14px 0 4px">Sessões</div>
+    ${SESSOES.map(s=>`<div data-go="#/sintese" style="padding:6px;border-radius:4px;cursor:pointer;font-size:13px;${r.startsWith('#/sintese')&&s.id==='s1'?'background:#ddd':''}">${s.tema.slice(0,48)}…<div class="small muted">${s.mesa} · ${s.custo}</div></div>`).join('')}
+    <div style="margin-top:auto;border-top:1px solid #ccc;padding-top:8px;display:grid;gap:2px" class="small">
+      <a href="#/personas">Personas</a><a href="#/mesas">Mesas</a><a href="#/admin">Admin</a><span class="muted">você · admin</span></div></aside>
+    <main style="flex:1;padding:20px 28px 80px;max-width:900px;margin:0 auto">${body}</main></div>`},
+  inicio(){return `<div style="max-width:680px;margin:60px auto 0"><h1 style="font-size:26px;text-align:center">Qual é o Tema?</h1>
+    <textarea id="tema" rows="3" placeholder="Uma pergunta ou situação…">${S.temaPedido?(S.tema||TEMA):''}</textarea>
+    <div class="row" style="margin-top:8px;justify-content:space-between"><span class="small">Mesa: <select style="width:auto" id="mesaSel"><option value="sug">✦ sugerir pelo Tema</option>${MESAS.map(m=>`<option value="${m.id}">${m.nome}</option>`).join('')}</select></span>
+    <button class="pri" data-act="b-sug">${S.sug?'Sugerir de novo':'Montar a Mesa'}</button></div>
+    ${sugestaoCards()}
+    ${S.sug?`<div class="row" style="margin-top:12px;justify-content:space-between"><span class="small muted">Moderador Sonnet 5.5 · Síntese Opus 5.5 · Limite US$ 1,00 <span class="link" data-act="x">ajustar</span></span><button class="pri" data-act="go-live">Começar Sessão</button></div>`:''}
+    ${S.sug?'':`<div class="small muted" style="margin-top:24px">Exemplos: "Expandir a operação para o Chile?" · "Trocar Postgres por SQLite?" · "Aceito a proposta de emprego?"</div>`}</div>`},
+  nova(){return B.inicio()},
+  mesas(){return A.mesas()},
+  sessao(){return B.sintese()},
+  sintese(){const L=S.live, rodando=L.st!=='encerrada';
+    if(L.st==='idle'&&location.hash.startsWith('#/sintese')){ /* histórico: mostra como encerrada */ }
+    return `<div class="small muted">Mesa: Time de segurança · ${P.map(p=>`<span class="av" title="${p.nome}">${p.ini}</span>`).join(' ')}</div>
+    <h1 style="margin-top:6px">${TEMA}</h1>
+    <div class="row small" style="justify-content:space-between"><span>${statusTxt()}</span><span style="width:220px">${custoBox()}</span></div>
+    <div style="margin:6px 0">${controlesSim()}</div>${fimBanner()}
+    ${L.sintese?`<div class="box" style="margin-top:10px"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Síntese</h2>${exportar()}</div>${cabecalhoSintese()}${sinteseCorpo()}</div>`
+      :(L.motivo?'<div class="box muted" style="margin-top:10px">Escrevendo a Síntese… ela aparece aqui em cima.</div>':'')}
+    <details ${rodando?'open':''} style="margin-top:12px"><summary><b>Transcrição</b> <span class="small muted">(${L.falas.length} falas)</span></summary>
+    ${L.falas.length?(()=>{let h='';for(let r=1;r<=L.rodada;r++){h+=`<div class="small muted" style="margin-top:10px">Rodada ${r}</div>`;
+      L.falas.filter(f=>f.r===r).forEach(f=>{const p=pn(f.id);h+=`<p id="f-${f.id}-${r}" style="margin:4px 0"><b>${p.nome}:</b> ${f.txt}</p>`});
+      const m=L.mods.find(m=>m.r===r); if(m) h+=`<p class="small" style="font-style:italic;color:#555">Moderador: ${m.choques.join('; ')}. ${m.prov||'Nenhum argumento novo.'}</p>`;}return h})():'<p class="muted">Clique em ▶ Começar.</p>'}</details>`},
+};
+
+// ---------- variante C · Mesa redonda ----------
+const C = {
+  name:'Mesa redonda',
+  shell(r,body){const nav=[['#/inicio','Mesas'],['#/historico','Sessões'],['#/personas','Personas'],['#/admin','Admin']];
+    return `<header class="row" style="padding:10px 20px;border-bottom:1px solid #bbb;background:#f0f0f0;justify-content:space-between"><b>Polifonia</b><nav class="row">${nav.map(([h,n])=>`<a href="${h}" style="${r.startsWith(h)||(h==='#/inicio'&&r.startsWith('#/mesa'))?'font-weight:600;text-decoration:underline':'text-decoration:none'}">${n}</a>`).join('')}</nav><span class="small muted">você · admin</span></header>
+    <main style="padding:20px 24px 80px">${body}</main>`},
+  inicio(){return `<h1>Escolha uma Mesa</h1><div class="grid g2">
+    <div class="box" style="border-style:dashed"><b>✦ Não sei quem chamar</b><div class="small muted">Escreva o Tema e a Polifonia monta a Mesa.</div><button style="margin-top:8px" data-act="c-sug">Sugerir pelo Tema</button></div>
+    ${MESAS.map(m=>`<div class="box"><div class="row" style="justify-content:space-between"><b>${m.nome}</b>${m.pronta?'<span class="tag">pronta</span>':''}</div><div class="small muted">${m.desc}</div>
+    <div class="row" style="margin:8px 0">${m.ps.map(id=>`<span class="av" title="${pn(id).nome}">${pn(id).ini}</span>`).join('')}</div>
+    <div class="row"><button class="pri" data-go="#/nova?mesa=${m.id}">Levar um Tema</button><button data-go="#/mesa?id=${m.id}">Ver</button></div></div>`).join('')}</div>`},
+  mesas(){return C.inicio()},
+  nova(){const id=(location.hash.split('mesa=')[1]||'seg'), m=MESAS.find(x=>x.id===id)||{nome:'Mesa sugerida',ps:[]};
+    const ps=S.sug||m.ps.map(pn);
+    return `<div style="max-width:760px;margin:0 auto"><div class="small muted"><a href="#/inicio">Mesas</a> / ${m.nome}</div>
+    <div class="box" style="margin-top:8px"><label><b>Tema</b><textarea id="tema" rows="3">${S.tema||TEMA}</textarea></label>
+    <div style="display:flex;justify-content:center;gap:18px;margin:18px 0;flex-wrap:wrap">${ps.map(p=>`<div style="text-align:center;width:110px"><span class="av" style="width:48px;height:48px">${p.ini}</span><div class="small"><b>${p.nome}</b></div><div class="small muted">${p.preco}</div></div>`).join('')}</div>
+    ${S.sug?sugestaoCards():`<div class="row small"><span class="link" data-act="ler">Ler a Mesa</span></div>${S.leitura?`<div class="note small">Mesa enviesada: ninguém olha o cliente. ${pchip(EXTRA,' <button data-act="x">Adicionar (cria uma cópia)</button>')}</div>`:''}`}
+    <div class="row" style="justify-content:space-between;margin-top:10px"><span class="small muted">Limite US$ 1,00</span><button class="pri" data-act="go-live">Começar Sessão</button></div></div></div>`},
+  sessao(){const L=S.live, open=L.sintese&&S.sintTab!=='fechada';
+    const cell=(r,id)=>{const f=L.falas.find(f=>f.r===r&&f.id===id); if(!f) return `<td class="muted small">${L.rodada===r&&!L.motivo?'…':''}</td>`;
+      const k=r+id, big=S.open[k]; return `<td id="f-${id}-${r}" class="small" style="cursor:pointer" data-act="cell" data-k="${k}">${big?f.txt:f.txt.slice(0,60)+'…'}</td>`};
+    let rows='';for(let r=1;r<=Math.max(L.rodada,1);r++){
+      rows+=`<tr><th class="small" style="white-space:nowrap">R${r}<br><span class="muted">${r===1?'Abertura':'crítica'}</span></th>${P.map(p=>cell(r,p.id)).join('')}</tr>`;
+      const m=L.mods.find(m=>m.r===r); if(m) rows+=`<tr><td></td><td colspan="4" class="small" style="background:#f1f1f1"><b>Moderador:</b> ${m.choques.join('; ')} · ${m.novos} novos ${m.prov?'· <i>'+m.prov+'</i>':'· encerra'}</td></tr>`;}
+    return `<div style="display:flex;gap:16px;align-items:flex-start"><div style="flex:1;min-width:0">
+      <div class="row" style="justify-content:space-between"><b>${TEMA}</b>${controlesSim()}</div>
+      <table class="box" style="margin-top:10px;table-layout:fixed"><tr><th style="width:80px"></th>${P.map(p=>`<th>${pchip(p)}<div class="small muted" style="font-weight:normal">${p.modelo}</div></th>`).join('')}</tr>${rows}</table>
+      <div style="margin-top:8px">${fimBanner()}</div></div>
+      <aside class="box" style="width:${open?'420px':'220px'};position:sticky;top:10px;flex:none">
+        <div class="small">${statusTxt()}</div>${custoBox()}
+        ${L.sintese?(open?`<div class="row" style="justify-content:space-between;margin-top:10px"><h2 style="margin:0">Síntese</h2><button class="small" data-act="stab" data-k="fechada">recolher</button></div>${exportar()}${cabecalhoSintese()}${sinteseCorpo()}`
+          :`<button class="pri" style="margin-top:10px;width:100%" data-act="stab" data-k="sint">Abrir Síntese</button>`):(L.motivo?'<div class="small muted" style="margin-top:10px">Escrevendo a Síntese…</div>':'<div class="small muted" style="margin-top:10px">A Síntese abre aqui ao fim.</div>')}
+      </aside></div>`},
+  sintese(){if(S.live.st==='idle') fakeDone(); S.sintTab='sint'; return C.sessao()},
+};
+const V = {A,B,C};
+function fakeDone(){const L=S.live; // abrir do histórico: Sessão já encerrada
+  Object.assign(L,{st:'encerrada',rodada:3,falas:[1,2,3].flatMap(r=>P.map(p=>({r,id:p.id,txt:FALAS[r][p.id]}))),mods:[1,2,3].map(r=>({r,...MOD[r]})),custo:.40,motivo:'sem_argumento_novo',sintese:true})}
+
+// ---------- roteamento ----------
+const qs = new URLSearchParams(location.search);
+let variant = ['A','B','C'].includes(qs.get('variant')) ? qs.get('variant') : 'A';
+function route(){return location.hash||'#/primeiro-uso'}
+function screen(){const v=V[variant], r=route(), base=r.split('?')[0];
+  switch(base){
+    case '#/primeiro-uso': return telaPrimeiroUso();
+    case '#/inicio': return v.inicio();
+    case '#/nova': return v.nova();
+    case '#/sessao': return v.sessao();
+    case '#/sintese': if(S.live.st==='idle') fakeDone(); return v.sintese();
+    case '#/historico': return telaHistorico();
+    case '#/mesas': return v.mesas();
+    case '#/mesa': return telaMesa((r.split('id=')[1]||'seg'));
+    case '#/personas': return telaPersonas();
+    case '#/admin': return telaAdmin();
+  } return v.inicio()}
+function render(){const r=route(); const ta=document.getElementById('tema'); if(ta) S.tema=ta.value;
+  document.getElementById('app').innerHTML = r==='#/primeiro-uso'?screen():V[variant].shell(r,screen());
+  document.getElementById('proto').innerHTML=`<button data-act="pv">←</button><b>${variant} · ${V[variant].name}</b><button data-act="nv">→</button><span class="r">${r}</span><button data-act="reset" title="zera o estado">↺</button>`;}
+function setVariant(d){const ks=['A','B','C'];variant=ks[(ks.indexOf(variant)+d+3)%3];
+  const u=new URL(location);u.searchParams.set('variant',variant);history.replaceState(null,'',u);render()}
+addEventListener('hashchange',()=>{S.leitura=false;render()});
+addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select,[contenteditable]'))return;
+  if(e.key==='ArrowLeft')setVariant(-1); if(e.key==='ArrowRight')setVariant(1)});
+document.addEventListener('change',e=>{if(e.target.dataset.act==='lim'){S.limiteBaixo=e.target.checked;render()}});
+document.addEventListener('click',e=>{
+  const g=e.target.closest('[data-go]'); if(g){location.hash=g.dataset.go;return}
+  const a=e.target.closest('[data-act]'); if(!a||a.dataset.act==='lim')return; const d=a.dataset;
+  const ta=document.getElementById('tema'); if(ta) S.tema=ta.value;
+  switch(d.act){
+    case 'pv':setVariant(-1);return; case 'nv':setVariant(1);return;
+    case 'reset':S.live.timers.forEach(clearTimeout);location.href=location.pathname+'?variant='+variant;return;
+    case 'start':startLive();break;
+    case 'go-live':startLive();location.hash='#/sessao';return;
+    case 'passo':S.novaPasso=+d.n;break;
+    case 'escMesa':S.mesaEscolhida=d.id;S.sug=null;break;
+    case 'sugerir':S.mesaEscolhida='sug';S.sug=sugerirPeloTema(S.tema);break;
+    case 'b-sug':S.temaPedido=true;{const v=document.getElementById('mesaSel').value;S.sug=v==='sug'?sugerirPeloTema(S.tema):MESAS.find(m=>m.id===v).ps.map(pn)}break;
+    case 'c-sug':S.sug=sugerirPeloTema(S.tema);location.hash='#/nova?mesa=sug';return;
+    case 'trocar':S.sug[+d.i]=S.sug[+d.i].id==='cx'?sugerirPeloTema(S.tema)[+d.i]:EXTRA;break;
+    case 'addSug':if(S.sug&&S.sug.length<6&&!S.sug.includes(EXTRA))S.sug.push(EXTRA);S.leitura=false;break;
+    case 'ler':S.leitura=true;break;
+    case 'criarP':{const f=(document.getElementById('frase').value||'um CFO cético, que pensa em caixa');
+      if(S.persona)S.personaHist.push(S.persona);
+      S.persona=S.persona?{...S.persona,tom:'direto, '+f.slice(0,30)}:{nome:'CFO cético',papel:'Diretor financeiro',interesse:'Responde pelo caixa; perde o cargo se o runway cair abaixo de 12 meses',modelo:'Claude Opus 5.5',desc:'projeções otimistas de receita',tom:''};}break;
+    case 'undoP':S.persona=S.personaHist.pop()||null;break;
+    case 'atab':S.adminTab=d.k;break;
+    case 'stab':S.sintTab=d.k;break;
+    case 'cell':S.open[d.k]=!S.open[d.k];break;
+    case 'fonte':{ // leva à fala na transcrição
+      if(variant==='A'){S.sintTab='trans';render()} else if(variant==='B'){document.querySelector('details').open=true}
+      const [id,r]=d.f.split('-'); if(variant==='C'){S.open[r+id]=true;render()}
+      const el=document.getElementById('f-'+id+'-'+r); if(el){el.scrollIntoView({block:'center'});el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),1500)}return}
+    case 'x':a.textContent+=' ✓';return;
+  } render()});
+render();
+</script>
+</body>
+</html>
