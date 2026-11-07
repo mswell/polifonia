@@ -34,7 +34,7 @@ TypeScript ponta a ponta, num container só. Detalhe em [qual stack fechamos?](h
 | Motor da Sessão | Laço próprio em `sessao.ts`: Rodadas → Personas → Moderador → Síntese. Emite eventos da Polifonia, nunca os crus da biblioteca. |
 | Backend | Node 22 + Hono num processo só: API, SSE, login, execução das Sessões e arquivos estáticos. |
 | Interface | SPA com React + Vite + Tailwind + shadcn/ui. |
-| Login | Better Auth, com contas locais. O primeiro usuário vira admin e convida os demais. Sem SSO. |
+| Login | Better Auth, com contas locais. O primeiro usuário vira admin (com código de instalação, ver [README e primeiro uso](https://github.com/mswell/polifonia/issues/28)) e convida os demais. Sem SSO. |
 | Banco | SQLite + Drizzle. Postgres quando houver muita gente usando ao mesmo tempo (custa uma tarde). |
 | Ao vivo | Cada evento é gravado e enviado por SSE. Dá para assistir ao vivo ou ler depois, e recarregar a página reconstrói a Sessão. |
 | Execução | Tarefa no próprio processo, sem fila. Se o container reiniciar, a Sessão fica marcada como interrompida. |
@@ -109,6 +109,8 @@ A alternativa ADK + LiteLLM foi estimada em ~2,8–4,3 h/semana, no limite do te
 ## 7. Próximo passo
 
 Abrir o segundo mapa: a especificação do MVP (Personas, Mesas, Sessão ao vivo, Síntese e exportação), partindo deste documento.
+
+Feito: a especificação está em [v1.md](v1.md).
 
 Ficam com o autor, fora dos mapas:
 - comprar o domínio;
