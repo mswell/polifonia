@@ -1,0 +1,17 @@
+services:
+  polifonia:
+    image: ghcr.io/mswell/polifonia:1
+    build: . # provisional until the image is published (#43)
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env
+        required: false # without it the app stops and prints how to create POLIFONIA_SECRET
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

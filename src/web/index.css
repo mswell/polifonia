@@ -1,0 +1,85 @@
+@import "tailwindcss";
+@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource-variable/dm-sans";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Ágora (docs/v1.md §10): neutral UI, color comes only from Personas and the gradient. */
+:root {
+  --background: #f3f3f1;
+  --foreground: #141416;
+  --card: #ffffff;
+  --card-foreground: #141416;
+  --popover: #ffffff;
+  --popover-foreground: #141416;
+  --primary: #141416;
+  --primary-foreground: #f3f3f1;
+  --secondary: #eeeeeb;
+  --secondary-foreground: #141416;
+  --muted: #eeeeeb;
+  --muted-foreground: #6c6c72;
+  --accent: #eeeeeb;
+  --accent-foreground: #141416;
+  --destructive: #d93a2f;
+  --border: #e2e2de;
+  --input: #e2e2de;
+  --ring: #6c6c72;
+  --gradient: linear-gradient(90deg, #ff5a4e, #f5a400, #14b89a, #1f8ff0);
+}
+
+.dark {
+  --background: #0b0b0c;
+  --foreground: #ededee;
+  --card: #151517;
+  --card-foreground: #ededee;
+  --popover: #151517;
+  --popover-foreground: #ededee;
+  --primary: #f2f2f2;
+  --primary-foreground: #0b0b0c;
+  --secondary: #1f1f22;
+  --secondary-foreground: #ededee;
+  --muted: #1f1f22;
+  --muted-foreground: #8e8e95;
+  --accent: #1f1f22;
+  --accent-foreground: #ededee;
+  --destructive: #ff7a6e;
+  --border: #2a2a2e;
+  --input: #2a2a2e;
+  --ring: #8e8e95;
+  --gradient: linear-gradient(90deg, #ff7a6e, #ffcf4a, #3fe0c0, #4cc3ff);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --font-display: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  --font-sans: "DM Sans Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}
+

@@ -1,0 +1,99 @@
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { authClient } from "./auth-client";
+import { useT } from "./i18n";
+import type { MessageKey } from "./translations";
+
+function Card({ title, intro, children }: { title: string; intro?: string; children: ReactNode }) {
+  return (
+    <main className="grid min-h-screen place-items-center p-4">
+      <div className="w-full max-w-sm rounded-3xl border bg-card p-8 shadow-sm">
+        <div className="mb-6 font-display text-2xl font-extrabold tracking-tight">polifonia</div>
+        <h1 className="font-display text-3xl font-bold tracking-tight">{title}</h1>
+        {intro && <p className="mt-2 text-sm text-muted-foreground">{intro}</p>}
+        <div className="mt-6">{children}</div>
+      </div>
+    </main>
+  );
+}
+
+function Field({ id, label, ...props }: { id: string; label: string } & React.ComponentProps<"input">) {
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input id={id} name={id} required {...props} />
+    </div>
+  );
+}
+
+function errorKey(code: string | undefined): MessageKey {
+  if (code === "invalid_code") return "setup.invalidCode";
+  if (code === "PASSWORD_TOO_SHORT") return "error.passwordTooShort";
+  if (code === "INVALID_EMAIL_OR_PASSWORD") return "login.invalid";
+  return "error.generic";
+}
+
+function useForm(submit: (data: Record<string, string>) => Promise<string | undefined | null>) {
+  const [error, setError] = useState<MessageKey | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const data = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+    const failure = await submit(data).catch(() => "network");
+    setBusy(false);
+    if (failure) setError(errorKey(failure));
+  }
+  return { error, busy, onSubmit };
+}
+
+export function SetupScreen({ onDone }: { onDone: () => void }) {
+  const t = useT();
+  const form = useForm(async (data) => {
+    const res = await fetch("/api/setup", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    if (res.ok) return void onDone();
+    return ((await res.json().catch(() => ({}))) as { error?: string }).error ?? "error";
+  });
+  return (
+    <Card title={t("setup.title")} intro={t("setup.intro")}>
+      <form onSubmit={form.onSubmit} className="grid gap-4">
+        <Field id="name" label={t("field.name")} autoComplete="name" />
+        <Field id="email" label={t("field.email")} type="email" autoComplete="email" />
+        <Field id="password" label={t("field.password")} type="password" minLength={8} autoComplete="new-password" />
+        <Field id="code" label={t("field.installCode")} autoComplete="off" className="font-mono uppercase" />
+        {form.error && <p role="alert" className="text-sm text-destructive">{t(form.error)}</p>}
+        <Button type="submit" disabled={form.busy} className="mt-2 rounded-full">
+          {t("setup.submit")}
+        </Button>
+      </form>
+    </Card>
+  );
+}
+
+export function LoginScreen({ onDone }: { onDone: () => void }) {
+  const t = useT();
+  const form = useForm(async ({ email, password }) => {
+    const { error } = await authClient.signIn.email({ email, password });
+    if (!error) return void onDone();
+    return error.code ?? "error";
+  });
+  return (
+    <Card title={t("login.title")}>
+      <form onSubmit={form.onSubmit} className="grid gap-4">
+        <Field id="email" label={t("field.email")} type="email" autoComplete="email" />
+        <Field id="password" label={t("field.password")} type="password" autoComplete="current-password" />
+        {form.error && <p role="alert" className="text-sm text-destructive">{t(form.error)}</p>}
+        <Button type="submit" disabled={form.busy} className="mt-2 rounded-full">
+          {t("login.submit")}
+        </Button>
+      </form>
+    </Card>
+  );
+}

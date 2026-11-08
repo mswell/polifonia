@@ -1,0 +1,38 @@
+import { randomInt } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { serve } from "@hono/node-server";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { Hono } from "hono";
+import { logger } from "hono/logger";
+import { createApp, hasAdmin, MISSING_SECRET } from "./app.ts";
+import { openDb } from "./db.ts";
+
+const secret = process.env.POLIFONIA_SECRET;
+if (!secret?.trim()) {
+  console.error(MISSING_SECRET);
+  process.exit(1);
+}
+
+const dataDir = process.env.POLIFONIA_DATA ?? "/data";
+mkdirSync(dataDir, { recursive: true });
+const db = openDb(join(dataDir, "polifonia.db"));
+
+let installCode: string | null = null;
+if (!hasAdmin(db)) {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I
+  const part = () => Array.from({ length: 4 }, () => alphabet[randomInt(alphabet.length)]).join("");
+  installCode = `${part()}-${part()}`;
+  console.log(`\n  Installation code: ${installCode}\n  Open the app and create the first admin with it.\n`);
+}
+
+const web = "dist/web";
+const root = new Hono();
+root.use(logger());
+root.route("/", createApp({ secret, db, installCode, baseURL: process.env.POLIFONIA_URL }));
+root.use("/*", serveStatic({ root: web }));
+root.get("/api/*", (c) => c.notFound());
+root.get("*", serveStatic({ path: join(web, "index.html") })); // SPA fallback
+
+const port = Number(process.env.PORT ?? 3000);
+serve({ fetch: root.fetch, port }, () => console.log(`Polifonia listening on :${port}`));
