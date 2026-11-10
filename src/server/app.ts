@@ -4,6 +4,8 @@ import { Hono } from "hono";
 import { APIError } from "better-auth/api";
 import { createAuth } from "./auth.ts";
 import type { Db } from "./db.ts";
+import { createLlm, type LlmOptions } from "./llm.ts";
+import { adminRoutes, modelRoutes } from "./providers.ts";
 import { user } from "./schema.ts";
 
 export type AppOptions = {
@@ -12,6 +14,7 @@ export type AppOptions = {
   /** One-time code printed to the log on an empty install; null when an admin already exists. */
   installCode: string | null;
   baseURL?: string;
+  llm?: LlmOptions;
 };
 
 export const MISSING_SECRET = `POLIFONIA_SECRET is not set. Create it once and keep it in .env:
@@ -34,6 +37,7 @@ export function createApp(opts: AppOptions) {
   if (!opts.secret?.trim()) throw new Error(MISSING_SECRET);
   const { db } = opts;
   const auth = createAuth(db, opts.secret, opts.baseURL);
+  const llm = createLlm(db, opts.secret, opts.llm);
   const app = new Hono();
 
   app.get("/health", (c) => c.json({ ok: true }));
@@ -64,6 +68,20 @@ export function createApp(opts: AppOptions) {
   });
 
   app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
+
+  // Every /api route registered from here on needs a signed-in person (routes above answer first);
+  // /api/admin/* needs an admin.
+  const guarded = new Hono();
+  guarded.use("*", async (c, next) => {
+    const session = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!session) return c.json({ error: "unauthenticated" }, 401);
+    await llm.ready;
+    if (c.req.path.startsWith("/api/admin/") && session.user.role !== "admin") return c.json({ error: "forbidden" }, 403);
+    await next();
+  });
+  guarded.route("/admin", adminRoutes(llm));
+  guarded.route("/", modelRoutes(llm));
+  app.route("/api", guarded);
 
   return app;
 }

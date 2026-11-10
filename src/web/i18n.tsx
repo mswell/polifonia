@@ -3,12 +3,25 @@ import { messages, type Locale, type MessageKey } from "./translations";
 
 const LocaleContext = createContext<Locale>("en");
 export const LocaleProvider = LocaleContext.Provider;
+export const useLocale = () => useContext(LocaleContext);
 
+/** `t(key, { name: "x" })` fills `{name}` placeholders. */
 export function useT() {
-  const locale = useContext(LocaleContext);
-  return (key: MessageKey) => messages[locale][key];
+  const locale = useLocale();
+  return (key: MessageKey, vars?: Record<string, string>) =>
+    messages[locale][key].replace(/\{(\w+)\}/g, (_, k: string) => vars?.[k] ?? "");
 }
 
 export function isLocale(value: unknown): value is Locale {
   return typeof value === "string" && value in messages;
+}
+
+export function isMessageKey(value: string): value is MessageKey {
+  return value in messages.en;
+}
+
+export function useMoney() {
+  const locale = useLocale();
+  const fmt = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 2 });
+  return (usd: number) => fmt.format(usd);
 }

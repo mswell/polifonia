@@ -1,6 +1,6 @@
 // Better Auth core tables (user, session, account, verification) plus our `role` and `locale` on user.
 // Here `session` means a login, not a Polifonia Session (GLOSSARY.md).
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 const timestamps = {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
@@ -49,4 +49,39 @@ export const verification = sqliteTable("verification", {
   value: text("value").notNull(),
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
   ...timestamps,
+});
+
+// ---- Providers and models (docs/v1.md §4) ----
+
+/** A provider the admin set up on screen. Env-configured providers have no row. */
+export const provider = sqliteTable("provider", {
+  id: text("id").primaryKey(),
+  /** AES-GCM ciphertext of the pi-ai credential, keyed by POLIFONIA_SECRET. Null for a keyless endpoint. */
+  credential: text("credential"),
+  /** Only for the OpenAI-compatible endpoint. */
+  baseUrl: text("base_url"),
+  ...timestamps,
+});
+
+/** Models people can pick. Catalog models need only the ids; endpoint models carry what the catalog would. */
+export const enabledModel = sqliteTable(
+  "enabled_model",
+  {
+    providerId: text("provider_id").notNull(),
+    modelId: text("model_id").notNull(),
+    name: text("name"),
+    local: integer("local", { mode: "boolean" }),
+    inputPrice: real("input_price"),
+    outputPrice: real("output_price"),
+    contextWindow: integer("context_window"),
+    maxTokens: integer("max_tokens"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.providerId, t.modelId] })],
+);
+
+/** Small instance-wide values: default models, the secret check value. */
+export const setting = sqliteTable("setting", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
 });
