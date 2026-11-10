@@ -15,7 +15,7 @@ export type Persona = PersonaView;
 export type Table = TableView;
 
 export type { Snapshot, SnapshotPersona };
-export type SessionSummary = { id: string; topic: string; status: "running" | "ended"; tableName: string; createdAt: string };
+export type SessionSummary = { id: string; topic: string; status: "running" | "ended" | "interrupted"; tableName: string; createdAt: string };
 
 export type ApiError = { error: string; message?: string };
 

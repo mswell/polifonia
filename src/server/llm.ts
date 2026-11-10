@@ -74,6 +74,9 @@ function isCostUnknown(m: Model<string>, local: boolean) {
   return m.cost.input === 0 && m.cost.output === 0 && !local && !m.id.endsWith(":free");
 }
 
+/** Some models put their reasoning inline; an unclosed <think> runs to the end (cut by maxTokens). */
+const withoutThinking = (text: string) => text.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
+
 /** The OpenAI-compatible endpoint (Ollama, vLLM, LiteLLM): no catalog, the admin marks models. */
 export const COMPATIBLE = "compatible";
 const COMPATIBLE_NAME = "OpenAI-compatible endpoint";
@@ -535,7 +538,7 @@ export function createLlm(db: Db, secret: string, opts: LlmOptions = {}) {
       if (res.stopReason === "error" || res.stopReason === "aborted")
         throw new LlmError(res.stopReason, res.errorMessage ?? res.stopReason);
       return {
-        text: res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(""),
+        text: withoutThinking(res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("")),
         toolArgs: res.content.flatMap((b) => (b.type === "toolCall" && b.name === req.tool?.name ? [b.arguments] : []))[0],
         inputTokens: res.usage.input + res.usage.cacheRead + res.usage.cacheWrite,
         outputTokens: res.usage.output,

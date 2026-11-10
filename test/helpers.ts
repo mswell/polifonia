@@ -48,6 +48,7 @@ export function makeApp(opts: Partial<AppOptions> & { db?: Db } = {}) {
     secret: SECRET,
     db: openDb(":memory:"),
     installCode: "INSTALL-123",
+    retryDelayMs: 0,
     ...opts,
     llm: { authContext: fakeEnv(), ...opts.llm },
   });

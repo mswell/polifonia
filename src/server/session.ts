@@ -63,13 +63,24 @@ export type EventType =
   | "session.started"
   | "round.started"
   | "turn"
+  | "turn.failed"
   | "moderator.summary"
   | "cost"
   | "synthesis"
-  | "session.ended";
+  | "session.ended"
+  | "session.interrupted";
 
 // ponytail: event data is the app's own JSON from its own database; no runtime check on the way out.
 export type SessionEvent = { seq: number; type: EventType; data: Record<string, unknown> };
+
+type TranscriptLine = { round: number; name: string; text: string };
+
+const synthesisRequest = (topic: string, transcript: TranscriptLine[]) => ({
+  system: SYNTHESIS_SYSTEM,
+  prompt: synthesisPrompt(topic, transcript),
+  reasoning: "low" as const,
+  maxTokens: SYNTHESIS_MAX_TOKENS,
+});
 
 /** Pulls the first {...} out of a text reply, for models that answer in plain JSON instead of calling the tool. */
 function jsonFromText(text: string): unknown {
@@ -88,13 +99,16 @@ function toolSchema(schema: z.ZodType) {
   return json;
 }
 
-export function createSessions(db: Db, llm: Llm) {
+/** Waits retryDelayMs, then twice that, between the 3 tries of a model call (docs/v1.md §5, Falhas). */
+export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
   const listeners = new Map<string, Set<(e: SessionEvent) => void>>();
   const lastSeq = new Map<string, number>();
-  /** Sessions whose loop runs in this process. A "running" row not in here was cut off by a restart (#35). */
+  /** Sessions whose loop runs in this process. */
   const active = new Set<string>();
   /** "End and synthesize" was clicked: the Round in progress finishes, then the Synthesis. */
   const stopRequested = new Set<string>();
+  /** Sessions whose Synthesis is being generated again. */
+  const resynthesizing = new Set<string>();
 
   /** Stores the event first, then tells live listeners. */
   function emit(sessionId: string, type: EventType, data: Record<string, unknown>) {
@@ -123,7 +137,28 @@ export function createSessions(db: Db, llm: Llm) {
     return () => set.delete(fn);
   }
 
-  /** A JSON answer validated with zod: tool call first, plain JSON as fallback, one retry (docs/v1.md §5). */
+  // Starting up: a Session still "running" lost its loop to a restart.
+  for (const { id } of db.select({ id: sessionRun.id }).from(sessionRun).where(eq(sessionRun.status, "running")).all()) {
+    emit(id, "session.interrupted", {});
+    db.update(sessionRun).set({ status: "interrupted" }).where(eq(sessionRun.id, id)).run();
+    lastSeq.delete(id);
+  }
+
+  async function retrying<T>(call: () => Promise<T>): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await call();
+      } catch (err) {
+        if (attempt === 2) throw err;
+        await new Promise((r) => setTimeout(r, retryDelayMs * 2 ** attempt));
+      }
+    }
+  }
+
+  /**
+   * A JSON answer validated with zod: tool call first, plain JSON as fallback, one retry (docs/v1.md §5).
+   * Null when it is still invalid, or when the call still fails after its retries.
+   */
   async function structured<T>(
     ref: ModelRef,
     req: { system: string; prompt: string; reasoning: Reasoning; maxTokens: number },
@@ -131,10 +166,13 @@ export function createSessions(db: Db, llm: Llm) {
     spend: (cost: number, unknown: boolean) => void,
   ): Promise<T | null> {
     for (let attempt = 0; attempt < 2; attempt++) {
-      const res = await llm.complete(ref, {
-        ...req,
-        tool: { name: tool.name, description: tool.description, schema: toolSchema(tool.schema) },
+      const res = await retrying(() =>
+        llm.complete(ref, { ...req, tool: { name: tool.name, description: tool.description, schema: toolSchema(tool.schema) } }),
+      ).catch((err) => {
+        console.error(`${tool.name} failed`, err);
+        return null;
       });
+      if (!res) return null;
       spend(res.cost, res.costUnknown);
       const parsed = tool.schema.safeParse(res.toolArgs ?? jsonFromText(res.text));
       if (parsed.success) return parsed.data;
@@ -142,51 +180,77 @@ export function createSessions(db: Db, llm: Llm) {
     return null;
   }
 
+  /** A Session's running cost (priced models only): recorded on the Session and sent as a cost event. */
+  function costMeter(id: string, start: { total: number; costUnknown: boolean }) {
+    const meter = {
+      ...start,
+      /** Next Round (as much as the last one) plus the Synthesis; null until a Round ends. */
+      estimate: null as number | null,
+      spend(cost: number, unknown: boolean) {
+        meter.total += cost;
+        meter.costUnknown ||= unknown;
+      },
+      emit() {
+        const { total, costUnknown, estimate } = meter;
+        db.update(sessionRun).set({ cost: total, costUnknown }).where(eq(sessionRun.id, id)).run();
+        emit(id, "cost", { total, costUnknown, estimate });
+      },
+    };
+    return meter;
+  }
+  type CostMeter = ReturnType<typeof costMeter>;
+
+  /** False when the Synthesis still fails: the transcript stays and the person can ask again. */
+  async function synthesize(id: string, topic: string, snap: Snapshot, transcript: TranscriptLine[], meter: CostMeter) {
+    const synthesis = await structured(
+      snap.synthesisModel,
+      synthesisRequest(topic, transcript),
+      { ...SYNTHESIS_TOOL, schema: SynthesisSchema },
+      meter.spend,
+    );
+    if (synthesis) emit(id, "synthesis", synthesis);
+    meter.emit();
+    return !!synthesis;
+  }
+
   async function run(id: string, topic: string, snap: Snapshot) {
-    let total = 0;
-    let costUnknown = false;
-    const spend = (cost: number, unknown: boolean) => {
-      total += cost;
-      costUnknown ||= unknown;
-    };
-    /** Next Round (as much as the last one) plus the Synthesis; null until a Round ends. */
-    let estimate: number | null = null;
-    const emitCost = () => {
-      db.update(sessionRun).set({ cost: total, costUnknown }).where(eq(sessionRun.id, id)).run();
-      emit(id, "cost", { total, costUnknown, estimate });
-    };
-    const transcript: { round: number; name: string; text: string }[] = [];
+    const meter = costMeter(id, { total: 0, costUnknown: false });
+    const transcript: TranscriptLine[] = [];
     const lastTurn = new Map<string, string>();
     let notes: ModeratorNotes | null = null;
     let reason: EndReason = "max_rounds";
     // Synthesis estimate (docs/v1.md §5): transcript size × input price + output cap × output price.
-    const synthesisRequest = () => ({
-      system: SYNTHESIS_SYSTEM,
-      prompt: synthesisPrompt(topic, transcript),
-      reasoning: "low" as const,
-      maxTokens: SYNTHESIS_MAX_TOKENS,
-    });
     const synthesisEstimate = () => {
-      const req = synthesisRequest();
+      const req = synthesisRequest(topic, transcript);
       return llm.estimateCost(snap.synthesisModel, tokens(req.system + req.prompt), req.maxTokens);
     };
 
     try {
       for (let round = 1; round <= MAX_ROUNDS; round++) {
-        const spentBefore = total;
+        const spentBefore = meter.total;
         emit(id, "round.started", { round });
         const turns = await Promise.all(
           snap.personas.map(async (p) => {
             const prompt = notes
               ? critiquePrompt(topic, summaryText(notes), lastTurn.get(p.id) ?? "", notes.provocation)
               : openingPrompt(topic);
-            const res = await llm.complete(p.model, {
-              system: personaSystem(snap.tableName, p),
-              prompt,
-              reasoning: "low",
-              maxTokens: TURN_WORDS * 10, // ~3x the word cap in tokens, plus room for low reasoning
+            const res = await retrying(async () => {
+              const r = await llm.complete(p.model, {
+                system: personaSystem(snap.tableName, p),
+                prompt,
+                reasoning: "low",
+                maxTokens: TURN_WORDS * 10, // ~3x the word cap in tokens, plus room for low reasoning
+              });
+              // ponytail: an empty turn (e.g. only <think>) counts as a failure; its cost is not counted.
+              if (!r.text) throw new Error("empty turn");
+              return r;
+            }).catch((err) => {
+              console.error(`session ${id}: ${p.name} failed`, err);
+              emit(id, "turn.failed", { round, personaId: p.id, name: p.name });
+              return null;
             });
-            spend(res.cost, res.costUnknown);
+            if (!res) return null;
+            meter.spend(res.cost, res.costUnknown);
             // Each turn goes out whole, in the order it arrives.
             emit(id, "turn", {
               round,
@@ -196,12 +260,19 @@ export function createSessions(db: Db, llm: Llm) {
               model: p.model,
               cost: res.cost,
               costUnknown: res.costUnknown,
+              truncated: res.truncated,
             });
-            emitCost();
+            meter.emit();
             return { persona: p, text: res.text };
           }),
         );
-        for (const t of turns) {
+        const spoken = turns.filter((t) => t !== null);
+        if (spoken.length === 0) {
+          reason = "failure"; // every Persona failed: nothing to go on
+          meter.emit();
+          break;
+        }
+        for (const t of spoken) {
           lastTurn.set(t.persona.id, t.text);
           transcript.push({ round, name: t.persona.name, text: t.text });
         }
@@ -211,23 +282,23 @@ export function createSessions(db: Db, llm: Llm) {
           snap.moderatorModel,
           {
             system: MODERATOR_SYSTEM,
-            prompt: moderatorPrompt(topic, round, turns.map((t) => ({ name: t.persona.name, text: t.text })), previousSummary),
+            prompt: moderatorPrompt(topic, round, spoken.map((t) => ({ name: t.persona.name, text: t.text })), previousSummary),
             reasoning: "off",
             maxTokens: 2_000,
           },
           { ...SUMMARY_TOOL, schema: ModeratorSchema },
-          spend,
+          meter.spend,
         );
-        const roundCost = total - spentBefore;
-        estimate = roundCost + synthesisEstimate();
+        const roundCost = meter.total - spentBefore;
+        meter.estimate = roundCost + synthesisEstimate();
         if (!notes) {
-          // Invalid twice: the Rounds end and the Synthesis comes out.
+          // Invalid twice, or still failing after the retries: the Rounds end and the Synthesis comes out.
           reason = "moderator";
-          emitCost();
+          meter.emit();
           break;
         }
         emit(id, "moderator.summary", { round, ...notes });
-        emitCost();
+        meter.emit();
 
         // The person asked to stop: that wins over any other way the Rounds end.
         if (stopRequested.has(id)) {
@@ -248,23 +319,16 @@ export function createSessions(db: Db, llm: Llm) {
         // Round 1: Round 2 always runs, even if everyone agreed (the provocation forces disagreement).
 
         // The limit wins even over Round 2: spent + the last Round again + the Synthesis must fit.
-        if (total + estimate > snap.spendingLimit) {
+        if (meter.total + meter.estimate > snap.spendingLimit) {
           reason = "spending_limit";
           break;
         }
       }
 
-      const synthesis = await structured(
-        snap.synthesisModel,
-        synthesisRequest(),
-        { ...SYNTHESIS_TOOL, schema: SynthesisSchema },
-        spend,
-      );
-      if (!synthesis) throw new Error("synthesis was not valid JSON twice");
-      emit(id, "synthesis", synthesis);
-      emitCost();
+      // No turn at all means nothing to synthesize.
+      if (transcript.length > 0 && !(await synthesize(id, topic, snap, transcript, meter))) reason = "failure";
     } catch (err) {
-      // ponytail: any failure ends the Session; retries and turn.failed come with the failures ticket (#35).
+      // Model failures are handled above; this is a bug or the database.
       reason = "failure";
       console.error(`session ${id} failed:`, err);
     }
@@ -279,6 +343,26 @@ export function createSessions(db: Db, llm: Llm) {
     events,
     subscribe,
     isActive: (id: string) => active.has(id),
+
+    /**
+     * "Generate the Synthesis again": only for an ended Session whose Synthesis failed, from its stored transcript.
+     * Null when there is nothing to do; otherwise whether it worked this time.
+     */
+    async resynthesize(row: typeof sessionRun.$inferSelect) {
+      const stored = events(row.id);
+      const transcript = stored.flatMap((e) =>
+        e.type === "turn" ? [{ round: e.data.round as number, name: e.data.name as string, text: e.data.text as string }] : [],
+      );
+      if (row.status !== "ended" || resynthesizing.has(row.id) || !transcript.length || stored.some((e) => e.type === "synthesis"))
+        return null;
+      resynthesizing.add(row.id);
+      try {
+        return await synthesize(row.id, row.topic, row.snapshot as Snapshot, transcript, costMeter(row.id, { total: row.cost, costUnknown: row.costUnknown }));
+      } finally {
+        resynthesizing.delete(row.id);
+        lastSeq.delete(row.id);
+      }
+    },
 
     /** False when the Session no longer runs. */
     stop(id: string) {
@@ -379,6 +463,15 @@ export function sessionRoutes(db: Db, sessions: Sessions) {
   app.post("/sessions/:id/stop", (c) => {
     const row = own(c.get("userId"), c.req.param("id"));
     return sessions.stop(row.id) ? c.json({ ok: true }, 202) : c.json({ error: "not_running" }, 409);
+  });
+
+  app.post("/sessions/:id/synthesis", async (c) => {
+    const row = own(c.get("userId"), c.req.param("id"));
+    const ok = await sessions.resynthesize(row);
+    if (ok === null) return c.json({ error: "synthesis_not_needed" }, 409);
+    if (!ok) return c.json({ error: "synthesis_failed" }, 502);
+    const synthesis = sessions.events(row.id).findLast((e) => e.type === "synthesis")!.data;
+    return c.json({ synthesis });
   });
 
   /** Stored events first, then live ones, until session.ended. Reloading the page replays everything. */

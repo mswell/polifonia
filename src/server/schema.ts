@@ -134,7 +134,7 @@ export const sessionRun = sqliteTable("session_run", {
   topic: text("topic").notNull(),
   /** Frozen copy of the Table and its Personas (with effective models) at start: later edits never change it. */
   snapshot: text("snapshot", { mode: "json" }).notNull(),
-  status: text("status", { enum: ["running", "ended"] }).notNull(),
+  status: text("status", { enum: ["running", "ended", "interrupted"] }).notNull(),
   /** Total so far, priced models only; costUnknown when some model has no price. */
   cost: real("cost").notNull().default(0),
   costUnknown: integer("cost_unknown", { mode: "boolean" }).notNull().default(false),

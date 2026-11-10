@@ -5,9 +5,28 @@ import { api, type ModelRef, type SnapshotPersona } from "../api";
 import { useMoney, useT } from "../i18n";
 
 const SHAPES = ["▲", "●", "◆", "■", "⬟", "★"];
-const EVENT_TYPES: EventType[] = ["session.started", "round.started", "turn", "moderator.summary", "cost", "synthesis", "session.ended"];
+const EVENT_TYPES: EventType[] = [
+  "session.started",
+  "round.started",
+  "turn",
+  "turn.failed",
+  "moderator.summary",
+  "cost",
+  "synthesis",
+  "session.ended",
+  "session.interrupted",
+];
 
-type Turn = { round: number; personaId: string; name: string; text: string; model: ModelRef; cost: number; costUnknown: boolean };
+type Turn = {
+  round: number;
+  personaId: string;
+  name: string;
+  text: string;
+  model: ModelRef;
+  cost: number;
+  costUnknown: boolean;
+  truncated?: boolean;
+};
 type Notes = ModeratorNotes & { round: number };
 
 export type SessionState = {
@@ -17,11 +36,12 @@ export type SessionState = {
   maxRounds: number;
   spendingLimit: number;
   personas: SnapshotPersona[];
-  rounds: { round: number; turns: Turn[]; notes?: Notes }[];
+  /** failed: Personas that still failed after the retries in that Round. */
+  rounds: { round: number; turns: Turn[]; failed: { personaId: string; name: string }[]; notes?: Notes }[];
   synthesis?: Synthesis;
   /** estimate: the next Round plus the Synthesis, once a Round has ended. */
   cost: { total: number; costUnknown: boolean; estimate: number | null };
-  ended?: EndReason;
+  ended?: EndReason | "interrupted";
 };
 
 const empty: SessionState = {
@@ -46,9 +66,11 @@ function apply(s: SessionState, e: { seq: number; type: EventType; data: any }):
     case "session.started":
       return { ...next, topic: d.topic, tableName: d.tableName, maxRounds: d.maxRounds, spendingLimit: d.spendingLimit, personas: d.personas };
     case "round.started":
-      return { ...next, rounds: [...next.rounds, { round: d.round, turns: [] }] };
+      return { ...next, rounds: [...next.rounds, { round: d.round, turns: [], failed: [] }] };
     case "turn":
       return { ...next, rounds: updateRound(d.round, (r) => ({ ...r, turns: [...r.turns, d] })) };
+    case "turn.failed":
+      return { ...next, rounds: updateRound(d.round, (r) => ({ ...r, failed: [...r.failed, d] })) };
     case "moderator.summary":
       return { ...next, rounds: updateRound(d.round, (r) => ({ ...r, notes: d })) };
     case "cost":
@@ -57,25 +79,31 @@ function apply(s: SessionState, e: { seq: number; type: EventType; data: any }):
       return { ...next, synthesis: d };
     case "session.ended":
       return { ...next, ended: d.reason };
+    case "session.interrupted":
+      return { ...next, ended: "interrupted" };
     default:
       return next;
   }
 }
 
-/** Stored events, then live ones, over SSE. */
+/** Stored events, then live ones, over SSE. `reload` folds in events stored after the stream closed. */
 export function useSessionEvents(id: string) {
   const [state, dispatch] = useReducer(apply, empty);
+  const reload = async () => {
+    const { events } = await api<{ events: { seq: number; type: EventType; data: unknown }[] }>("GET", `/api/sessions/${id}`);
+    for (const e of events) dispatch(e);
+  };
   useEffect(() => {
     const source = new EventSource(`/api/sessions/${id}/events`);
     for (const type of EVENT_TYPES)
       source.addEventListener(type, (ev) => {
         const msg = ev as MessageEvent<string>;
         dispatch({ seq: Number(msg.lastEventId), type, data: JSON.parse(msg.data) });
-        if (type === "session.ended") source.close(); // or EventSource reconnects and replays
+        if (type === "session.ended" || type === "session.interrupted") source.close(); // or EventSource reconnects and replays
       });
     return () => source.close();
   }, [id]);
-  return state;
+  return { state, reload };
 }
 
 export function Glyph({ seat, size = 36 }: { seat: number; size?: number }) {
@@ -112,9 +140,19 @@ function Typing({ seat }: { seat: number }) {
 }
 
 /** The live Session as a group chat (docs/v1.md §10). */
-export function SessionChat({ state }: { state: SessionState }) {
+export function SessionChat({ id, state, reload }: { id: string; state: SessionState; reload: () => Promise<void> }) {
   const t = useT();
   const money = useMoney();
+  const [synthesizing, setSynthesizing] = useState<"busy" | "failed" | null>(null);
+  const synthesizeAgain = async () => {
+    setSynthesizing("busy");
+    const ok = await api("POST", `/api/sessions/${id}/synthesis`).then(() => true, () => false);
+    await reload().catch(() => {});
+    setSynthesizing(ok ? null : "failed");
+  };
+  // Only when the Synthesis failed: an ended Session with turns and no Synthesis.
+  const canSynthesizeAgain =
+    state.ended && state.ended !== "interrupted" && !state.synthesis && state.rounds.some((r) => r.turns.length > 0);
   const seatOf = (personaId: string) => state.personas.find((p) => p.id === personaId)?.seat ?? 0;
   const current = state.rounds.at(-1);
 
@@ -154,13 +192,22 @@ export function SessionChat({ state }: { state: SessionState }) {
                     {turn.model.model} · {turn.costUnknown ? t("model.costUnknown") : money(turn.cost)}
                   </span>
                 </div>
-                <p className="whitespace-pre-wrap text-[15px] leading-relaxed">{turn.text}</p>
+                <p className="whitespace-pre-wrap text-[15px] leading-relaxed">
+                  {turn.text}
+                  {turn.truncated && <span className="text-muted-foreground"> {t("session.truncated")}</span>}
+                </p>
               </div>
             </div>
           ))}
+          {r.failed.map((f) => (
+            <p key={f.personaId} className="my-2 flex items-center gap-3 text-sm text-muted-foreground">
+              <Glyph seat={seatOf(f.personaId)} size={28} />
+              {t("session.turnFailed", { name: f.name })}
+            </p>
+          ))}
           {r === current && !r.notes && !state.ended &&
             state.personas
-              .filter((p) => !r.turns.some((x) => x.personaId === p.id))
+              .filter((p) => !r.turns.some((x) => x.personaId === p.id) && !r.failed.some((x) => x.personaId === p.id))
               .map((p) => (
                 <div key={p.id} className="my-3.5 flex items-center gap-3 text-sm text-muted-foreground">
                   <Glyph seat={p.seat} size={28} />
@@ -178,8 +225,18 @@ export function SessionChat({ state }: { state: SessionState }) {
 
       {state.ended && (
         <p className="mt-8 text-center text-sm text-muted-foreground">
-          {t("session.ended", { reason: t(`session.reason.${state.ended}`) })}
+          {state.ended === "interrupted"
+            ? t("session.interrupted")
+            : t("session.ended", { reason: t(`session.reason.${state.ended}`) })}
         </p>
+      )}
+      {canSynthesizeAgain && (
+        <div className="mt-3 text-center">
+          <p className="text-sm">{t(synthesizing === "failed" ? "session.synthesisFailedAgain" : "session.synthesisFailed")}</p>
+          <Button className="mt-2 rounded-full" disabled={synthesizing === "busy"} onClick={synthesizeAgain}>
+            {t("session.synthesizeAgain")}
+          </Button>
+        </div>
       )}
     </div>
   );
@@ -235,6 +292,7 @@ export function SessionPanel({ id, state }: { id: string; state: SessionState })
       )}
       {state.personas.map((p) => {
         const spoke = current?.turns.some((x) => x.personaId === p.id);
+        const failed = current?.failed.some((x) => x.personaId === p.id);
         return (
           <div key={p.id} className="flex items-center justify-between gap-2 border-b py-1.5 text-sm">
             <span className="flex items-center gap-2">
@@ -242,7 +300,7 @@ export function SessionPanel({ id, state }: { id: string; state: SessionState })
               {p.name}
             </span>
             <span className="text-xs text-muted-foreground">
-              {spoke ? t("session.spoke") : state.ended || current?.notes ? t("session.waiting") : t("session.typing")}
+              {spoke ? t("session.spoke") : failed ? t("session.failed") : state.ended || current?.notes ? t("session.waiting") : t("session.typing")}
             </span>
           </div>
         );

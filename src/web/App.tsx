@@ -120,9 +120,9 @@ function SignedIn({ user, locale, onSignOut }: { user: User; locale: ReturnType<
 
 /** Keeps one live event stream per open Session; refreshes the list when it ends. */
 function SessionScreen({ id, onEnded, children }: { id: string; onEnded: () => void; children: (main: ReactNode, aside: ReactNode) => ReactNode }) {
-  const state = useSessionEvents(id);
+  const { state, reload } = useSessionEvents(id);
   useEffect(() => {
     if (state.ended) onEnded();
   }, [state.ended, onEnded]);
-  return <>{children(<SessionChat state={state} />, <SessionPanel id={id} state={state} />)}</>;
+  return <>{children(<SessionChat id={id} state={state} reload={reload} />, <SessionPanel id={id} state={state} />)}</>;
 }

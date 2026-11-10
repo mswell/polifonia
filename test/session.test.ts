@@ -1,12 +1,15 @@
 import {
+  type AssistantMessage,
   contentText,
   fauxAssistantMessage,
+  fauxText,
+  fauxThinking,
   fauxToolCall,
   getSystemMessageText,
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
-import { addAccount, appWithFaux, call, json, type App } from "./helpers.ts";
+import { addAccount, appWithFaux, call, json, makeApp, type App } from "./helpers.ts";
 
 type Summary = { positions: Record<string, string>; clashes: string[]; new_arguments: string[]; continue: boolean; provocation: string };
 type Seen = { role: "persona" | "moderator" | "synthesis"; system: string; prompt: string; reasoning?: string; name?: string };
@@ -25,11 +28,23 @@ const SYNTHESIS = { consensus: ["Wait a quarter"], disagreements: ["CFO vs CEO o
 function script(
   faux: { setResponses(steps: FauxResponseFactory[]): void },
   summaries: (Summary | string)[],
-  opts: { turnChars?: number; gate?: Promise<void> } = {},
+  opts: {
+    turnChars?: number;
+    gate?: Promise<void>;
+    /** Overrides a reply: `n` counts the calls so far for that role (or that Persona), from 1. */
+    reply?: (who: string, n: number) => AssistantMessage | undefined;
+  } = {},
 ) {
   const seen: Seen[] = [];
   let m = 0;
-  const factory: FauxResponseFactory = (ctx, options) => {
+  const count = (who: string) => seen.filter((s) => (s.name ?? s.role) === who).length;
+  // `scripted` records the call in `seen` first, so the override can see who was called.
+  const factory: FauxResponseFactory = (...args) => {
+    const reply = scripted(...args);
+    const last = seen.at(-1)!;
+    return opts.reply?.(last.name ?? last.role, count(last.name ?? last.role)) ?? reply;
+  };
+  const scripted: FauxResponseFactory = (ctx, options) => {
     const system = ctx.messages.filter((x) => x.role === "system").map((x) => getSystemMessageText(x as never)).join("\n");
     const prompt = ctx.messages.filter((x) => x.role === "user").map((x) => contentText((x as { content: string }).content)).join("\n");
     const reasoning = options?.reasoning;
@@ -244,6 +259,145 @@ describe("End and synthesize", () => {
     expect(ended(events)).toBe("stopped_by_user");
     // Only while it runs.
     expect((await call(app, "POST", `/api/sessions/${session.id}/stop`, undefined, cookie)).status).toBe(409);
+  });
+});
+
+const failed = (message = "boom") => fauxAssistantMessage([], { stopReason: "error", errorMessage: message });
+
+describe("failures", () => {
+  it("retries a failing Persona twice, then the Round goes on without her", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    const seen = script(faux, [summary(), summary({ continue: false })], {
+      reply: (who, n) => (who === "CFO" && n <= 3 ? failed() : undefined),
+    });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    expect(seen.filter((s) => s.name === "CFO")).toHaveLength(4); // 3 in Round 1, 1 in Round 2
+    const round1 = events.filter((e: Ev) => e.data.round === 1).map((e: Ev) => `${e.type}:${e.data.name ?? ""}`);
+    expect(round1).toContain("turn.failed:CFO");
+    expect(round1).toContain("turn:CEO");
+    expect(round1).not.toContain("turn:CFO");
+    const moderator = seen.filter((s) => s.role === "moderator");
+    expect(moderator[0].prompt).not.toContain("**CFO**");
+    expect(rounds(events)).toEqual([1, 2]);
+    expect(ended(events)).toBe("moderator");
+  });
+
+  it("ends the Rounds when a Round has no turn at all; the Synthesis still comes out", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    const seen = script(faux, [summary()], { reply: (who, n) => (who !== "moderator" && who !== "synthesis" && n > 1 ? failed() : undefined) });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    expect(rounds(events)).toEqual([1, 2]);
+    expect(events.filter((e: Ev) => e.type === "turn.failed")).toHaveLength(2);
+    expect(seen.filter((s) => s.role === "moderator")).toHaveLength(1); // nothing to summarize in Round 2
+    expect(events.some((e: Ev) => e.type === "synthesis")).toBe(true);
+    expect(ended(events)).toBe("failure");
+  });
+
+  it("ends without a Synthesis when even the Opening has no turn", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    const seen = script(faux, [summary()], { reply: (who) => (who === "CFO" || who === "CEO" ? failed() : undefined) });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    expect(seen.filter((s) => s.role !== "persona")).toEqual([]);
+    expect(ended(events)).toBe("failure");
+    expect((await call(app, "POST", `/api/sessions/${session.id}/synthesis`, undefined, cookie)).status).toBe(409);
+  });
+
+  it("ends the Rounds when the Moderator still fails after the retries; the Synthesis comes out", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    const seen = script(faux, [summary()], { reply: (who, n) => (who === "moderator" && n > 1 ? failed() : undefined) });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    expect(rounds(events)).toEqual([1, 2]);
+    expect(seen.filter((s) => s.role === "moderator")).toHaveLength(4); // Round 1, then 3 tries in Round 2
+    expect(events.some((e: Ev) => e.type === "synthesis")).toBe(true);
+    expect(ended(events)).toBe("moderator");
+  });
+
+  it("keeps the transcript when the Synthesis fails, and can generate it again (only then)", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    script(faux, [summary(), summary({ continue: false })], { reply: (who, n) => (who === "synthesis" && n <= 3 ? failed() : undefined) });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    expect(events.some((e: Ev) => e.type === "synthesis")).toBe(false);
+    expect(events.filter((e: Ev) => e.type === "turn")).toHaveLength(4);
+    expect(ended(events)).toBe("failure");
+
+    const again = await call(app, "POST", `/api/sessions/${session.id}/synthesis`, undefined, cookie);
+    expect(again.status).toBe(200);
+    expect((await json(again)).synthesis).toEqual(SYNTHESIS);
+    const after = (await json(await call(app, "GET", `/api/sessions/${session.id}`, undefined, cookie))).events;
+    expect(after.find((e: Ev) => e.type === "synthesis").data).toEqual(SYNTHESIS);
+    expect(costs(after).at(-1).total).toBeGreaterThan(costs(events).at(-1).total);
+    // It has a Synthesis now: no second one.
+    expect((await call(app, "POST", `/api/sessions/${session.id}/synthesis`, undefined, cookie)).status).toBe(409);
+  });
+
+  it("does not offer a new Synthesis for a Session that has one", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    script(faux, [summary(), summary({ continue: false })]);
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    await finished(app, cookie, session.id);
+    expect((await call(app, "POST", `/api/sessions/${session.id}/synthesis`, undefined, cookie)).status).toBe(409);
+  });
+});
+
+describe("a model's reasoning", () => {
+  it("is never stored nor shown: thinking blocks are dropped and <think>…</think> removed", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    script(faux, [summary(), summary({ continue: false })], {
+      reply: (who, n) =>
+        who === "CFO"
+          ? n === 1
+            ? fauxAssistantMessage("<think>only musing, cut before the answer") // empty once filtered: tried again
+            : fauxAssistantMessage([fauxThinking("secret plan"), fauxText("<think>hidden musing</think>\nCut costs.<think>more</think>")])
+          : undefined,
+    });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    const cfo = events.filter((e: Ev) => e.type === "turn" && e.data.name === "CFO");
+    expect(cfo.map((e: Ev) => e.data.text)).toEqual(["Cut costs.", "Cut costs."]);
+    expect(JSON.stringify(events)).not.toMatch(/secret plan|hidden musing|think>/);
+  });
+});
+
+describe("a turn cut by maxTokens", () => {
+  it("is kept and marked as cut", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    script(faux, [summary(), summary({ continue: false })], {
+      reply: (who, n) => (who === "CEO" && n === 1 ? fauxAssistantMessage("Growth needs", { stopReason: "length" }) : undefined),
+    });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    const turns = events.filter((e: Ev) => e.type === "turn" && e.data.round === 1);
+    expect(turns.find((e: Ev) => e.data.name === "CEO").data).toMatchObject({ text: "Growth needs", truncated: true });
+    expect(turns.find((e: Ev) => e.data.name === "CFO").data.truncated).toBe(false);
+  });
+});
+
+describe("a restart", () => {
+  it("marks the Sessions that were running as interrupted", async () => {
+    const { app, db, cookie, faux, kind } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    script(faux, [summary()], { gate: new Promise(() => {}) }); // the Personas never answer
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+
+    const restarted = makeApp({ db, llm: { extraProviders: [kind] } });
+    const body = await json(await call(restarted, "GET", `/api/sessions/${session.id}`, undefined, cookie));
+    expect(body.session.status).toBe("interrupted");
+    expect(body.events.at(-1).type).toBe("session.interrupted");
+    const stream = await (await call(restarted, "GET", `/api/sessions/${session.id}/events`, undefined, cookie)).text();
+    expect(stream).toContain("event: session.interrupted");
   });
 });
 

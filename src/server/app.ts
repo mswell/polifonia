@@ -17,6 +17,8 @@ export type AppOptions = {
   installCode: string | null;
   baseURL?: string;
   llm?: LlmOptions;
+  /** Base wait between retries of a model call; tests use 0. */
+  retryDelayMs?: number;
 };
 
 export const MISSING_SECRET = `POLIFONIA_SECRET is not set. Create it once and keep it in .env:
@@ -89,7 +91,7 @@ export function createApp(opts: AppOptions) {
   guarded.route("/admin", adminRoutes(llm));
   guarded.route("/", modelRoutes(llm));
   guarded.route("/", libraryRoutes(db, llm));
-  guarded.route("/", sessionRoutes(db, createSessions(db, llm)));
+  guarded.route("/", sessionRoutes(db, createSessions(db, llm, opts.retryDelayMs)));
   app.route("/api", guarded);
 
   return app;
