@@ -1,6 +1,7 @@
 // The only module that knows pi-ai (docs/v1.md §14). Everything else talks to models through here.
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 import {
+  Type,
   calculateCost,
   createModels,
   createProvider,
@@ -156,6 +157,8 @@ export type Reasoning = "off" | "low";
 
 export type CompleteResult = {
   text: string;
+  /** Arguments of the requested tool, when the model called it. */
+  toolArgs?: unknown;
   inputTokens: number;
   outputTokens: number;
   /** Table price × tokens (an estimate, not the bill). */
@@ -499,13 +502,29 @@ export function createLlm(db: Db, secret: string, opts: LlmOptions = {}) {
     /** One model call. Returns only the answer text: reasoning blocks are dropped (docs/v1.md §5). */
     async complete(
       ref: ModelRef,
-      req: { system?: string; prompt: string; reasoning: Reasoning; maxTokens?: number; signal?: AbortSignal },
+      req: {
+        system?: string;
+        prompt: string;
+        reasoning: Reasoning;
+        maxTokens?: number;
+        signal?: AbortSignal;
+        /** Offer one tool (JSON schema) for structured output; strict schemas where the provider supports them. */
+        tool?: { name: string; description: string; schema: Record<string, unknown> };
+      },
     ): Promise<CompleteResult> {
       const found = lookup(ref);
       if (!found) throw new LlmError("unknown_model", `${ref.provider}/${ref.model}`);
+      const tools = req.tool && [
+        {
+          name: req.tool.name,
+          description: req.tool.description,
+          parameters: Type.Unsafe(req.tool.schema),
+          constrainedSampling: { type: "json_schema" as const, strict: "prefer" as const },
+        },
+      ];
       const res = await models.completeSimple(
         found.model,
-        { systemPrompt: req.system, messages: [{ role: "user", content: req.prompt, timestamp: Date.now() }] },
+        { systemPrompt: req.system, messages: [{ role: "user", content: req.prompt, timestamp: Date.now() }], tools },
         {
           // No `reasoning` means off; models that can't turn it off get their minimum from pi-ai.
           reasoning: req.reasoning === "off" ? undefined : req.reasoning,
@@ -517,6 +536,7 @@ export function createLlm(db: Db, secret: string, opts: LlmOptions = {}) {
         throw new LlmError(res.stopReason, res.errorMessage ?? res.stopReason);
       return {
         text: res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(""),
+        toolArgs: res.content.flatMap((b) => (b.type === "toolCall" && b.name === req.tool?.name ? [b.arguments] : []))[0],
         inputTokens: res.usage.input + res.usage.cacheRead + res.usage.cacheWrite,
         outputTokens: res.usage.output,
         cost: calculateCost(found.model, res.usage).total, // same table math for every provider, faux included

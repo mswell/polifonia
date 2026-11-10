@@ -1,0 +1,100 @@
+// Every fixed prompt, in English (docs/v1.md §5). Changing this file requires `npm run eval` (docs/v1.md §13).
+// Adapted from the validated prototype (prototypes/sessao-qualidade, branch prototype/mesas-prontas).
+
+export type PromptPersona = {
+  name: string;
+  role: string;
+  stake: string;
+  values: string | null;
+  distrusts: string | null;
+  tone: string | null;
+};
+
+export type ModeratorNotes = {
+  positions: Record<string, string>;
+  clashes: string[];
+  new_arguments: string[];
+  continue: boolean;
+  provocation: string;
+};
+
+const LANGUAGE = "Always answer in the language the Topic is written in.";
+
+/** Word cap asked for in the prompt; the token cap is ~3x as a safety net (docs/v1.md §5). */
+export const TURN_WORDS = 200;
+
+export function personaSystem(tableName: string, p: PromptPersona) {
+  const card = [
+    `Role: ${p.role}`,
+    `Stake (what you win or lose with this decision): ${p.stake}`,
+    p.values && `Values: ${p.values}`,
+    p.distrusts && `Distrusts: ${p.distrusts}`,
+    p.tone && `Tone: ${p.tone}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return [
+    `You are the Persona "${p.name}" at the Table "${tableName}", which discusses a Topic brought by a person.`,
+    card,
+    `${LANGUAGE} Use at most ${TURN_WORDS} words.`,
+    "Defend the position your Stake supports, with concrete arguments. Do not agree out of politeness: if you disagree, say with whom and why.",
+    "Do not repeat arguments already on record; bring something new or concede explicitly.",
+    "Never invent facts about the person who asked. Use only what they told you; if you need something you don't know, ask.",
+  ].join("\n\n");
+}
+
+export function openingPrompt(topic: string) {
+  return `Topic: ${topic}\n\nGive your opening position.`;
+}
+
+export function critiquePrompt(topic: string, summary: string, lastTurn: string, provocation: string) {
+  return [
+    `Topic: ${topic}`,
+    `Moderator's summary:\n${summary}`,
+    `Your last turn:\n${lastTurn}`,
+    `The Moderator asks: ${provocation}`,
+    "Critique round: attack the weakest point of whoever disagrees with you, and answer the criticism made of you.",
+  ].join("\n\n");
+}
+
+export function summaryText(notes: ModeratorNotes) {
+  const positions = Object.entries(notes.positions).map(([name, p]) => `- ${name}: ${p}`).join("\n");
+  const clashes = notes.clashes.map((c) => `- ${c}`).join("\n");
+  return `Positions:\n${positions || "- none"}\n\nOpen clashes:\n${clashes || "- none"}`;
+}
+
+export const SUMMARY_TOOL = { name: "record_summary", description: "Record the summary of the Round." };
+export const SYNTHESIS_TOOL = { name: "record_synthesis", description: "Record the Synthesis of the Session." };
+
+export const MODERATOR_SYSTEM = [
+  "You are the Moderator of a Table of Personas discussing a Topic. After each Round you record a summary.",
+  `Call the tool ${SUMMARY_TOOL.name}. If you cannot call tools, reply with only the JSON object it describes.`,
+  "positions: each Persona's current position and main argument, in two lines. clashes: who vs whom, about what.",
+  "new_arguments: arguments that were NOT in the previous summary. Rewording the same point is not a new argument.",
+  "continue: false when the Round brought no relevant new argument. In the Opening (Round 1), if everyone agrees, set a provocation that forces disagreement.",
+  "provocation: one sharp question for the next Round.",
+  LANGUAGE,
+].join("\n");
+
+export function moderatorPrompt(topic: string, round: number, turns: { name: string; text: string }[], previousSummary: string | null) {
+  const said = turns.map((t) => `**${t.name}**: ${t.text}`).join("\n\n");
+  return [
+    `Topic: ${topic}`,
+    `Previous summary:\n${previousSummary ?? "(none, this is the Opening)"}`,
+    `Turns in Round ${round}:\n${said}`,
+  ].join("\n\n");
+}
+
+export const SYNTHESIS_SYSTEM = [
+  "You write the Synthesis of a Session: a Table of Personas discussed a Topic in Rounds.",
+  `Call the tool ${SYNTHESIS_TOOL.name}. If you cannot call tools, reply with only the JSON object it describes.`,
+  "consensus: points everyone accepts. disagreements: who disagrees with whom, about what, and each side's strongest argument; never dilute a disagreement into consensus.",
+  "recommendation: one clear decision and the condition that would change it.",
+  "Do not invent positions that are not in the transcript. Separate fact from opinion.",
+  LANGUAGE,
+].join("\n");
+
+export function synthesisPrompt(topic: string, transcript: { round: number; name: string; text: string }[]) {
+  const lines = transcript.map((t) => `[Round ${t.round}] **${t.name}**: ${t.text}`).join("\n\n");
+  return `Topic: ${topic}\n\nFull transcript:\n${lines}`;
+}

@@ -8,6 +8,7 @@ import { createLlm, type LlmOptions } from "./llm.ts";
 import { libraryRoutes, type AuthedEnv } from "./library.ts";
 import { adminRoutes, modelRoutes } from "./providers.ts";
 import { user } from "./schema.ts";
+import { createSessions, sessionRoutes } from "./session.ts";
 
 export type AppOptions = {
   secret: string | undefined;
@@ -88,6 +89,7 @@ export function createApp(opts: AppOptions) {
   guarded.route("/admin", adminRoutes(llm));
   guarded.route("/", modelRoutes(llm));
   guarded.route("/", libraryRoutes(db, llm));
+  guarded.route("/", sessionRoutes(db, createSessions(db, llm)));
   app.route("/api", guarded);
 
   return app;

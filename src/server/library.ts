@@ -1,6 +1,6 @@
 // Personas and Tables: each account's private library (docs/v1.md §2).
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import type { Db } from "./db.ts";
 import type { Llm, ModelRef } from "./llm.ts";
 import { persona, table, tablePersona } from "./schema.ts";
@@ -54,21 +54,76 @@ function textField(body: Record<string, unknown>, field: string, opts: { require
   return value;
 }
 
-class NotFound extends Error {}
+export class NotFound extends Error {}
 
-const readBody = (c: { req: { json(): Promise<unknown> } }) =>
+export const readBody = (c: { req: { json(): Promise<unknown> } }) =>
   c.req.json().then((b) => (b && typeof b === "object" ? (b as Record<string, unknown>) : {}), () => ({}));
 
 const isRef = (v: unknown): v is ModelRef =>
   !!v && typeof (v as ModelRef).provider === "string" && typeof (v as ModelRef).model === "string";
 
+function personaView(llm: Llm, p: typeof persona.$inferSelect): PersonaView {
+  const model = { provider: p.modelProvider, model: p.modelId };
+  return {
+    id: p.id,
+    name: p.name,
+    role: p.role,
+    stake: p.stake,
+    values: p.values,
+    distrusts: p.distrusts,
+    tone: p.tone,
+    model,
+    modelAvailable: llm.isEnabled(model),
+  };
+}
+
+function tableView(db: Db, llm: Llm, t: typeof table.$inferSelect): TableView {
+  const members = db
+    .select({ p: persona })
+    .from(tablePersona)
+    .innerJoin(persona, eq(persona.id, tablePersona.personaId))
+    .where(eq(tablePersona.tableId, t.id))
+    .orderBy(asc(tablePersona.position))
+    .all()
+    .map((r) => personaView(llm, r.p));
+  const moderatorModel = { provider: t.moderatorProvider, model: t.moderatorModel };
+  const synthesisModel = { provider: t.synthesisProvider, model: t.synthesisModel };
+  const modelKeys = new Set(members.map((m) => `${m.model.provider}/${m.model.model}`));
+  return {
+    id: t.id,
+    name: t.name,
+    description: t.description,
+    personas: members,
+    moderatorModel,
+    moderatorModelAvailable: llm.isEnabled(moderatorModel),
+    synthesisModel,
+    synthesisModelAvailable: llm.isEnabled(synthesisModel),
+    spendingLimit: t.spendingLimit,
+    /** Fewer than 2 Personas left (one was deleted): can't start until completed. */
+    incomplete: members.length < 2,
+    /** Every Persona on the same model: warn that the discussion tends to agree more. Never blocks. */
+    sameModelWarning: members.length >= 2 && modelKeys.size === 1,
+  };
+}
+
+/** One of the caller's Tables, as the API shows it; undefined when it isn't theirs. */
+export function findTable(db: Db, llm: Llm, userId: string, id: string) {
+  const row = db.select().from(table).where(and(eq(table.id, id), eq(table.userId, userId))).get();
+  return row && tableView(db, llm, row);
+}
+
+/** Maps input errors to 400 and records the caller doesn't own to 404. */
+export function libraryErrors(err: Error, c: Context) {
+  if (err instanceof InputError) return c.json(err.body, 400);
+  if (err instanceof NotFound) return c.json({ error: "not_found" }, 404);
+  throw err;
+}
+
 export function libraryRoutes(db: Db, llm: Llm) {
   const app = new Hono<AuthedEnv>();
-  app.onError((err, c) => {
-    if (err instanceof InputError) return c.json(err.body, 400);
-    if (err instanceof NotFound) return c.json({ error: "not_found" }, 404);
-    throw err;
-  });
+  const personaOut = (p: typeof persona.$inferSelect) => personaView(llm, p);
+  const tableOut = (t: typeof table.$inferSelect) => tableView(db, llm, t);
+  app.onError(libraryErrors);
 
   /**
    * A model in the body must be enabled. When absent, `current` is kept (even if no longer enabled:
@@ -104,24 +159,9 @@ export function libraryRoutes(db: Db, llm: Llm) {
     return row;
   }
 
-  function personaView(p: typeof persona.$inferSelect): PersonaView {
-    const model = { provider: p.modelProvider, model: p.modelId };
-    return {
-      id: p.id,
-      name: p.name,
-      role: p.role,
-      stake: p.stake,
-      values: p.values,
-      distrusts: p.distrusts,
-      tone: p.tone,
-      model,
-      modelAvailable: llm.isEnabled(model),
-    };
-  }
-
   app.get("/personas", (c) => {
     const rows = db.select().from(persona).where(eq(persona.userId, c.get("userId"))).orderBy(asc(persona.name)).all();
-    return c.json({ personas: rows.map(personaView) });
+    return c.json({ personas: rows.map(personaOut) });
   });
 
   app.post("/personas", async (c) => {
@@ -129,7 +169,7 @@ export function libraryRoutes(db: Db, llm: Llm) {
     const now = new Date();
     const row = { id: crypto.randomUUID(), userId: c.get("userId"), ...fields, createdAt: now, updatedAt: now };
     db.insert(persona).values(row).run();
-    return c.json({ persona: personaView(row) }, 201);
+    return c.json({ persona: personaOut(row) }, 201);
   });
 
   app.put("/personas/:id", async (c) => {
@@ -149,7 +189,7 @@ export function libraryRoutes(db: Db, llm: Llm) {
       throw new InputError({ error: "duplicate_name", field: "name" });
     const row = { ...current, ...fields, updatedAt: new Date() };
     db.update(persona).set(row).where(eq(persona.id, current.id)).run();
-    return c.json({ persona: personaView(row) });
+    return c.json({ persona: personaOut(row) });
   });
 
   /** Tables this Persona sits at: shown before deleting it. */
@@ -213,35 +253,6 @@ export function libraryRoutes(db: Db, llm: Llm) {
     };
   }
 
-  function tableView(t: typeof table.$inferSelect): TableView {
-    const members = db
-      .select({ p: persona })
-      .from(tablePersona)
-      .innerJoin(persona, eq(persona.id, tablePersona.personaId))
-      .where(eq(tablePersona.tableId, t.id))
-      .orderBy(asc(tablePersona.position))
-      .all()
-      .map((r) => personaView(r.p));
-    const moderatorModel = { provider: t.moderatorProvider, model: t.moderatorModel };
-    const synthesisModel = { provider: t.synthesisProvider, model: t.synthesisModel };
-    const modelKeys = new Set(members.map((m) => `${m.model.provider}/${m.model.model}`));
-    return {
-      id: t.id,
-      name: t.name,
-      description: t.description,
-      personas: members,
-      moderatorModel,
-      moderatorModelAvailable: llm.isEnabled(moderatorModel),
-      synthesisModel,
-      synthesisModelAvailable: llm.isEnabled(synthesisModel),
-      spendingLimit: t.spendingLimit,
-      /** Fewer than 2 Personas left (one was deleted): can't start until completed. */
-      incomplete: members.length < 2,
-      /** Every Persona on the same model: warn that the discussion tends to agree more. Never blocks. */
-      sameModelWarning: members.length >= 2 && modelKeys.size === 1,
-    };
-  }
-
   function writeSeats(tableId: string, personaIds: string[]) {
     db.delete(tablePersona).where(eq(tablePersona.tableId, tableId)).run();
     personaIds.forEach((personaId, position) => db.insert(tablePersona).values({ tableId, personaId, position }).run());
@@ -249,7 +260,7 @@ export function libraryRoutes(db: Db, llm: Llm) {
 
   app.get("/tables", (c) => {
     const rows = db.select().from(table).where(eq(table.userId, c.get("userId"))).orderBy(asc(table.name)).all();
-    return c.json({ tables: rows.map(tableView) });
+    return c.json({ tables: rows.map(tableOut) });
   });
 
   app.post("/tables", async (c) => {
@@ -261,10 +272,10 @@ export function libraryRoutes(db: Db, llm: Llm) {
       db.insert(table).values(row).run();
       writeSeats(row.id, personaIds);
     });
-    return c.json({ table: tableView(row) }, 201);
+    return c.json({ table: tableOut(row) }, 201);
   });
 
-  app.get("/tables/:id", (c) => c.json({ table: tableView(ownTable(c.get("userId"), c.req.param("id"))) }));
+  app.get("/tables/:id", (c) => c.json({ table: tableOut(ownTable(c.get("userId"), c.req.param("id"))) }));
 
   app.put("/tables/:id", async (c) => {
     const userId = c.get("userId");
@@ -275,7 +286,7 @@ export function libraryRoutes(db: Db, llm: Llm) {
       db.update(table).set(row).where(eq(table.id, current.id)).run();
       writeSeats(current.id, personaIds);
     });
-    return c.json({ table: tableView(row) });
+    return c.json({ table: tableOut(row) });
   });
 
   app.delete("/tables/:id", (c) => {

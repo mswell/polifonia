@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AdminPage } from "./admin/AdminPage";
 import { FirstConnect } from "./admin/FirstConnect";
-import { api, type ModelsInfo } from "./api";
+import { api, type ModelsInfo, type SessionSummary } from "./api";
 import { authClient } from "./auth-client";
 import { LoginScreen, SetupScreen } from "./AuthScreens";
 import { PersonasPage } from "./library/PersonasPage";
+import { HomePage } from "./session/HomePage";
+import { SessionChat, SessionPanel, useSessionEvents } from "./session/SessionPage";
 import { TablesPage } from "./library/TablesPage";
 import { isLocale, LocaleProvider, useT } from "./i18n";
 import { Shell } from "./Shell";
@@ -64,9 +66,26 @@ function SignedIn({ user, locale, onSignOut }: { user: User; locale: ReturnType<
     api<ModelsInfo>("GET", "/api/models").then(setModels);
   }, []);
   useEffect(loadModels, [loadModels]);
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const loadSessions = useCallback(() => {
+    api<{ sessions: SessionSummary[] }>("GET", "/api/sessions").then((r) => setSessions(r.sessions));
+  }, []);
+  useEffect(loadSessions, [loadSessions]);
 
   if (!models) return null;
   const ready = !!models.defaults.strong;
+
+  const sessionId = /^#session\/(.+)$/.exec(hash)?.[1];
+  if (ready && sessionId)
+    return (
+      <SessionScreen key={sessionId} id={sessionId} onEnded={loadSessions}>
+        {(main, aside) => (
+          <Shell user={user} locale={locale} onSignOut={onSignOut} isAdmin={isAdmin} sessions={sessions} activeSessionId={sessionId} aside={aside}>
+            {main}
+          </Shell>
+        )}
+      </SessionScreen>
+    );
 
   let content = null;
   if (isAdmin && hash === "#admin") content = <AdminPage onChange={loadModels} />;
@@ -82,10 +101,28 @@ function SignedIn({ user, locale, onSignOut }: { user: User; locale: ReturnType<
       />
     );
   else if (!ready) content = <p className="py-10 text-center text-lg text-muted-foreground">{t("connect.askAdmin")}</p>;
+  else
+    content = (
+      <HomePage
+        onStarted={(id) => {
+          loadSessions();
+          location.hash = `#session/${id}`;
+        }}
+      />
+    );
 
   return (
-    <Shell user={user} locale={locale} onSignOut={onSignOut} isAdmin={isAdmin}>
+    <Shell user={user} locale={locale} onSignOut={onSignOut} isAdmin={isAdmin} sessions={sessions}>
       {content}
     </Shell>
   );
+}
+
+/** Keeps one live event stream per open Session; refreshes the list when it ends. */
+function SessionScreen({ id, onEnded, children }: { id: string; onEnded: () => void; children: (main: ReactNode, aside: ReactNode) => ReactNode }) {
+  const state = useSessionEvents(id);
+  useEffect(() => {
+    if (state.ended) onEnded();
+  }, [state.ended, onEnded]);
+  return <>{children(<SessionChat state={state} />, <SessionPanel state={state} />)}</>;
 }

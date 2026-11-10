@@ -125,3 +125,28 @@ export const tablePersona = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.tableId, t.personaId] })],
 );
+
+// ---- Sessions (docs/v1.md §5). Named session_run because Better Auth owns `session` (logins). ----
+
+export const sessionRun = sqliteTable("session_run", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  topic: text("topic").notNull(),
+  /** Frozen copy of the Table and its Personas (with effective models) at start: later edits never change it. */
+  snapshot: text("snapshot", { mode: "json" }).notNull(),
+  status: text("status", { enum: ["running", "ended"] }).notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+/** Every event, stored before it goes out over SSE. Replaying them rebuilds the Session. */
+export const sessionEvent = sqliteTable(
+  "session_event",
+  {
+    sessionId: text("session_id").notNull().references(() => sessionRun.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    type: text("type").notNull(),
+    data: text("data", { mode: "json" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.sessionId, t.seq] })],
+);

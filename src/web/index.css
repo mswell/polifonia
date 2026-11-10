@@ -26,6 +26,14 @@
   --input: #e2e2de;
   --ring: #6c6c72;
   --gradient: linear-gradient(90deg, #ff5a4e, #f5a400, #14b89a, #1f8ff0);
+  /* Persona seats: color + shape, more saturated in light (docs/v1.md §10). */
+  --seat-0: #ff5a4e;
+  --seat-1: #1f9cf0;
+  --seat-2: #8b5cf6;
+  --seat-3: #f5a400;
+  --seat-4: #14b89a;
+  --seat-5: #e0559f;
+  --glow: 0.25;
 }
 
 .dark {
@@ -48,6 +56,13 @@
   --input: #2a2a2e;
   --ring: #8e8e95;
   --gradient: linear-gradient(90deg, #ff7a6e, #ffcf4a, #3fe0c0, #4cc3ff);
+  --seat-0: #ff7a6e;
+  --seat-1: #4cc3ff;
+  --seat-2: #b49bff;
+  --seat-3: #ffcf4a;
+  --seat-4: #3fe0c0;
+  --seat-5: #ff8fd1;
+  --glow: 0.45;
 }
 
 @theme inline {
@@ -83,3 +98,15 @@
   }
 }
 
+
+.text-gradient {
+  background: var(--gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes typing-hop {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
+  30% { transform: translateY(-4px); opacity: 1; }
+}

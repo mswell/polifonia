@@ -13,27 +13,49 @@ import {
 import { authClient } from "./auth-client";
 import { isLocale, useT } from "./i18n";
 import { useTheme, type Theme } from "./theme";
+import type { SessionSummary } from "./api";
 import { LOCALES, type Locale } from "./translations";
 
 const panel = "rounded-[22px] border bg-card p-4";
 
 type Props = { user: { name: string; email: string }; locale: Locale; onSignOut: () => void; isAdmin: boolean };
 
-/** Three columns (docs/v1.md §10): Sessions, content, status panel. Empty until later slices fill them. */
-export function Shell({ children, ...props }: Props & { children?: ReactNode }) {
+/** Three columns (docs/v1.md §10): Sessions, content, status panel. */
+export function Shell({
+  children,
+  aside,
+  sessions,
+  activeSessionId,
+  ...props
+}: Props & { children?: ReactNode; aside?: ReactNode; sessions: SessionSummary[]; activeSessionId?: string }) {
   const t = useT();
   return (
     <div className="grid min-h-screen gap-3.5 p-3.5 lg:grid-cols-[250px_1fr_290px]">
       <aside className={`${panel} flex flex-col gap-1 lg:sticky lg:top-3.5 lg:h-[calc(100vh-1.75rem)]`}>
         <div className="mb-3 font-display text-[22px] font-extrabold tracking-tight">polifonia</div>
+        <a href="#" className="mb-2.5 rounded-[14px] bg-primary p-2.5 text-center text-sm font-bold text-primary-foreground">
+          {t("sessions.new")}
+        </a>
         <div className="px-3 py-1 text-xs text-muted-foreground">{t("sessions.title")}</div>
-        <p className="px-3 py-2 text-sm text-muted-foreground">{t("sessions.empty")}</p>
+        {sessions.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">{t("sessions.empty")}</p>}
+        <nav className="-mx-1 min-h-0 overflow-y-auto">
+          {sessions.map((s) => (
+            <a
+              key={s.id}
+              href={`#session/${s.id}`}
+              className={`block rounded-xl px-3 py-2 text-[13.5px] leading-snug hover:bg-secondary ${s.id === activeSessionId ? "bg-secondary shadow-[inset_3px_0_var(--primary)]" : ""}`}
+            >
+              <span className="line-clamp-2">{s.topic}</span>
+              <span className="block text-xs text-muted-foreground">{s.tableName}</span>
+            </a>
+          ))}
+        </nav>
         <div className="mt-auto">
           <UserMenu {...props} />
         </div>
       </aside>
       <main className="min-w-0 px-2.5 py-4">{children}</main>
-      <aside className={`${panel} hidden lg:block`} />
+      <aside className={`${panel} hidden lg:block`}>{aside}</aside>
     </div>
   );
 }

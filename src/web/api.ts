@@ -1,4 +1,5 @@
 import type { PersonaView, TableView } from "../server/library.ts";
+import type { Snapshot, SnapshotPersona } from "../server/session.ts";
 import type { Llm, ModelRef } from "../server/llm.ts";
 import { isMessageKey, useT } from "./i18n";
 
@@ -12,6 +13,9 @@ export const COMPATIBLE = "compatible";
 export type { ModelRef };
 export type Persona = PersonaView;
 export type Table = TableView;
+
+export type { Snapshot, SnapshotPersona };
+export type SessionSummary = { id: string; topic: string; status: "running" | "ended"; tableName: string; createdAt: string };
 
 export type ApiError = { error: string; message?: string };
 

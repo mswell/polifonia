@@ -23,5 +23,7 @@ export function isMessageKey(value: string): value is MessageKey {
 export function useMoney() {
   const locale = useLocale();
   const fmt = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 2 });
-  return (usd: number) => fmt.format(usd);
+  const small = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 3 });
+  // A single turn often costs fractions of a cent: show 3 decimals below 10 cents.
+  return (usd: number) => (usd > 0 && usd < 0.1 ? small : fmt).format(usd);
 }
