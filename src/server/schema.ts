@@ -85,3 +85,43 @@ export const setting = sqliteTable("setting", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
 });
+
+// ---- Personas and Tables (docs/v1.md §2). Private to the account that created them. ----
+
+export const persona = sqliteTable("persona", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  role: text("role").notNull(),
+  stake: text("stake").notNull(),
+  values: text("values"),
+  distrusts: text("distrusts"),
+  tone: text("tone"),
+  modelProvider: text("model_provider").notNull(),
+  modelId: text("model_id").notNull(),
+  ...timestamps,
+});
+
+/** A Table (Mesa). Model refs are kept even if the admin later removes the model ("model unavailable"). */
+export const table = sqliteTable("table", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  description: text("description"),
+  moderatorProvider: text("moderator_provider").notNull(),
+  moderatorModel: text("moderator_model").notNull(),
+  synthesisProvider: text("synthesis_provider").notNull(),
+  synthesisModel: text("synthesis_model").notNull(),
+  spendingLimit: real("spending_limit").notNull().default(1),
+  ...timestamps,
+});
+
+export const tablePersona = sqliteTable(
+  "table_persona",
+  {
+    tableId: text("table_id").notNull().references(() => table.id, { onDelete: "cascade" }),
+    personaId: text("persona_id").notNull().references(() => persona.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tableId, t.personaId] })],
+);

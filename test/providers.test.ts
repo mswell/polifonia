@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai";
 import { openDb } from "../src/server/db.ts";
 import { provider as providerTable } from "../src/server/schema.ts";
-import { ADMIN, call, cookieFrom, fakeEnv, fakeOpenAiServer, makeApp, makeFaux, post, signUpAdmin, type App } from "./helpers.ts";
+import { addAccount, ADMIN, appWithFaux, call, cookieFrom, fakeEnv, fakeOpenAiServer, json, makeApp, makeFaux, post, signUpAdmin, type App } from "./helpers.ts";
 
 const KEY = "sk-faux-very-secret-123";
 
@@ -11,10 +11,6 @@ async function setup(env: Record<string, string> = {}) {
   const app = makeApp({ llm: { extraProviders: [f.kind], authContext: fakeEnv(env) } });
   const cookie = await signUpAdmin(app);
   return { app, cookie, ...f };
-}
-
-async function json(res: Response) {
-  return (await res.json()) as any;
 }
 
 async function providerStatus(app: App, cookie: string, id: string) {
@@ -48,9 +44,12 @@ describe("saving a provider", () => {
   });
 
   it("is admin only", async () => {
-    const { app } = await setup();
+    const { app, db } = await appWithFaux();
     expect((await call(app, "GET", "/api/admin/providers")).status).toBe(401);
     expect((await call(app, "PUT", "/api/admin/providers/faux", { apiKey: KEY })).status).toBe(401);
+    const member = await addAccount(app, db, "bea@example.com");
+    expect((await call(app, "GET", "/api/admin/providers", undefined, member)).status).toBe(403);
+    expect((await call(app, "GET", "/api/models", undefined, member)).status).toBe(200);
   });
 });
 
@@ -163,6 +162,9 @@ describe("enabled models", () => {
       await call(app, "POST", "/api/admin/models", { provider: "faux", model, enabled: true }, cookie);
     const byId = Object.fromEntries((await enabled(app, cookie)).models.map((m: any) => [m.id, m.costUnknown]));
     expect(byId).toEqual({ "faux-strong": false, "faux-mid": false, "faux-router": true, "faux-gift:free": false });
+    const tiers = Object.fromEntries((await enabled(app, cookie)).models.map((m: any) => [m.id, m.priceTier]));
+    // By output price per million tokens: under 3 is $, under 15 is $$, else $$$; no tier when free or unknown.
+    expect(tiers).toEqual({ "faux-strong": "$$$", "faux-mid": "$$", "faux-router": null, "faux-gift:free": null });
   });
 });
 

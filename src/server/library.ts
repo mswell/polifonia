@@ -1,0 +1,288 @@
+// Personas and Tables: each account's private library (docs/v1.md §2).
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { Hono } from "hono";
+import type { Db } from "./db.ts";
+import type { Llm, ModelRef } from "./llm.ts";
+import { persona, table, tablePersona } from "./schema.ts";
+
+export type PersonaView = {
+  id: string;
+  name: string;
+  role: string;
+  stake: string;
+  values: string | null;
+  distrusts: string | null;
+  tone: string | null;
+  model: ModelRef;
+  /** False when the admin no longer offers this model (shown as "model unavailable"). */
+  modelAvailable: boolean;
+};
+
+export type TableView = {
+  id: string;
+  name: string;
+  description: string | null;
+  personas: PersonaView[];
+  moderatorModel: ModelRef;
+  moderatorModelAvailable: boolean;
+  synthesisModel: ModelRef;
+  synthesisModelAvailable: boolean;
+  spendingLimit: number;
+  incomplete: boolean;
+  sameModelWarning: boolean;
+};
+
+export type AuthedEnv = { Variables: { userId: string } };
+
+export class InputError extends Error {
+  body: Record<string, string>;
+  constructor(body: Record<string, string>) {
+    super(body.error);
+    this.body = body;
+  }
+}
+
+/** Trimmed text field; required ones must be non-empty. Optional empty → null. */
+function textField(body: Record<string, unknown>, field: string, opts: { required?: boolean; max: number }) {
+  const raw = body[field];
+  const value = typeof raw === "string" ? raw.trim() : "";
+  if (!value) {
+    if (opts.required) throw new InputError({ error: "required", field });
+    return null;
+  }
+  if (value.length > opts.max) throw new InputError({ error: "too_long", field });
+  return value;
+}
+
+class NotFound extends Error {}
+
+const readBody = (c: { req: { json(): Promise<unknown> } }) =>
+  c.req.json().then((b) => (b && typeof b === "object" ? (b as Record<string, unknown>) : {}), () => ({}));
+
+const isRef = (v: unknown): v is ModelRef =>
+  !!v && typeof (v as ModelRef).provider === "string" && typeof (v as ModelRef).model === "string";
+
+export function libraryRoutes(db: Db, llm: Llm) {
+  const app = new Hono<AuthedEnv>();
+  app.onError((err, c) => {
+    if (err instanceof InputError) return c.json(err.body, 400);
+    if (err instanceof NotFound) return c.json({ error: "not_found" }, 404);
+    throw err;
+  });
+
+  /**
+   * A model in the body must be enabled. When absent, `current` is kept (even if no longer enabled:
+   * nothing is swapped silently) or, for a new record, the default is used.
+   */
+  function modelField(body: Record<string, unknown>, field: string, current: ModelRef | null, fallback: ModelRef | null) {
+    const given = body[field];
+    if (given === undefined && current) return current;
+    if (isRef(given) && current && given.provider === current.provider && given.model === current.model) return current;
+    const ref = given === undefined ? fallback : given;
+    if (!isRef(ref) || !llm.isEnabled(ref)) throw new InputError({ error: "model_not_enabled", field });
+    return { provider: ref.provider, model: ref.model };
+  }
+
+  function personaFields(body: Record<string, unknown>, current: ModelRef | null) {
+    const model = modelField(body, "model", current, llm.enabledModels().defaults.strong);
+    return {
+      name: textField(body, "name", { required: true, max: 80 })!,
+      role: textField(body, "role", { required: true, max: 200 })!,
+      stake: textField(body, "stake", { required: true, max: 1000 })!,
+      values: textField(body, "values", { max: 1000 }),
+      distrusts: textField(body, "distrusts", { max: 1000 }),
+      tone: textField(body, "tone", { max: 300 }),
+      modelProvider: model.provider,
+      modelId: model.model,
+    };
+  }
+
+  /** The caller's own Persona, or a 404 (other accounts' records don't exist for them, admins included). */
+  function ownPersona(userId: string, id: string) {
+    const row = db.select().from(persona).where(and(eq(persona.id, id), eq(persona.userId, userId))).get();
+    if (!row) throw new NotFound();
+    return row;
+  }
+
+  function personaView(p: typeof persona.$inferSelect): PersonaView {
+    const model = { provider: p.modelProvider, model: p.modelId };
+    return {
+      id: p.id,
+      name: p.name,
+      role: p.role,
+      stake: p.stake,
+      values: p.values,
+      distrusts: p.distrusts,
+      tone: p.tone,
+      model,
+      modelAvailable: llm.isEnabled(model),
+    };
+  }
+
+  app.get("/personas", (c) => {
+    const rows = db.select().from(persona).where(eq(persona.userId, c.get("userId"))).orderBy(asc(persona.name)).all();
+    return c.json({ personas: rows.map(personaView) });
+  });
+
+  app.post("/personas", async (c) => {
+    const fields = personaFields(await readBody(c), null);
+    const now = new Date();
+    const row = { id: crypto.randomUUID(), userId: c.get("userId"), ...fields, createdAt: now, updatedAt: now };
+    db.insert(persona).values(row).run();
+    return c.json({ persona: personaView(row) }, 201);
+  });
+
+  app.put("/personas/:id", async (c) => {
+    const current = ownPersona(c.get("userId"), c.req.param("id"));
+    const fields = personaFields(await readBody(c), { provider: current.modelProvider, model: current.modelId });
+    // A name stays unique within each Table the Persona sits at.
+    const tableIds = db.select({ id: tablePersona.tableId }).from(tablePersona).where(eq(tablePersona.personaId, current.id)).all().map((r) => r.id);
+    const tablemates = tableIds.length
+      ? db
+          .select({ id: persona.id, name: persona.name })
+          .from(tablePersona)
+          .innerJoin(persona, eq(persona.id, tablePersona.personaId))
+          .where(inArray(tablePersona.tableId, tableIds))
+          .all()
+      : [];
+    if (tablemates.some((m) => m.id !== current.id && m.name.toLowerCase() === fields.name.toLowerCase()))
+      throw new InputError({ error: "duplicate_name", field: "name" });
+    const row = { ...current, ...fields, updatedAt: new Date() };
+    db.update(persona).set(row).where(eq(persona.id, current.id)).run();
+    return c.json({ persona: personaView(row) });
+  });
+
+  /** Tables this Persona sits at: shown before deleting it. */
+  app.get("/personas/:id/tables", (c) => {
+    const p = ownPersona(c.get("userId"), c.req.param("id"));
+    const rows = db
+      .select({ id: table.id, name: table.name })
+      .from(tablePersona)
+      .innerJoin(table, eq(table.id, tablePersona.tableId))
+      .where(eq(tablePersona.personaId, p.id))
+      .orderBy(asc(table.name))
+      .all();
+    return c.json({ tables: rows });
+  });
+
+  /** Removes the Persona and its seats; a Table left with fewer than 2 Personas becomes incomplete. */
+  app.delete("/personas/:id", (c) => {
+    const p = ownPersona(c.get("userId"), c.req.param("id"));
+    db.delete(persona).where(eq(persona.id, p.id)).run(); // seats cascade
+    return c.json({ ok: true });
+  });
+
+  // ---- Tables ----
+
+  function ownTable(userId: string, id: string) {
+    const row = db.select().from(table).where(and(eq(table.id, id), eq(table.userId, userId))).get();
+    if (!row) throw new NotFound();
+    return row;
+  }
+
+  /** 2 to 6 of the caller's own Personas, each once, with distinct names (docs/v1.md §2). */
+  function personaIdsField(userId: string, body: Record<string, unknown>) {
+    const ids = Array.isArray(body.personaIds) ? body.personaIds.filter((x): x is string => typeof x === "string") : [];
+    if (ids.length < 2 || ids.length > 6) throw new InputError({ error: "persona_count", field: "personaIds" });
+    if (new Set(ids).size !== ids.length) throw new InputError({ error: "duplicate_persona", field: "personaIds" });
+    const rows = db.select().from(persona).where(and(inArray(persona.id, ids), eq(persona.userId, userId))).all();
+    if (rows.length !== ids.length) throw new InputError({ error: "unknown_persona", field: "personaIds" });
+    const names = rows.map((r) => r.name.toLowerCase());
+    if (new Set(names).size !== names.length) throw new InputError({ error: "duplicate_name", field: "personaIds" });
+    return ids;
+  }
+
+  function tableFields(userId: string, body: Record<string, unknown>, current: typeof table.$inferSelect | null) {
+    const { defaults } = llm.enabledModels();
+    const moderator = modelField(body, "moderatorModel", current && { provider: current.moderatorProvider, model: current.moderatorModel }, defaults.intermediate);
+    const synthesis = modelField(body, "synthesisModel", current && { provider: current.synthesisProvider, model: current.synthesisModel }, defaults.strong);
+    const limit = body.spendingLimit ?? current?.spendingLimit ?? 1;
+    if (typeof limit !== "number" || !Number.isFinite(limit) || limit <= 0)
+      throw new InputError({ error: "invalid", field: "spendingLimit" });
+    return {
+      fields: {
+        name: textField(body, "name", { required: true, max: 80 })!,
+        description: textField(body, "description", { max: 1000 }),
+        moderatorProvider: moderator.provider,
+        moderatorModel: moderator.model,
+        synthesisProvider: synthesis.provider,
+        synthesisModel: synthesis.model,
+        spendingLimit: limit,
+      },
+      personaIds: personaIdsField(userId, body),
+    };
+  }
+
+  function tableView(t: typeof table.$inferSelect): TableView {
+    const members = db
+      .select({ p: persona })
+      .from(tablePersona)
+      .innerJoin(persona, eq(persona.id, tablePersona.personaId))
+      .where(eq(tablePersona.tableId, t.id))
+      .orderBy(asc(tablePersona.position))
+      .all()
+      .map((r) => personaView(r.p));
+    const moderatorModel = { provider: t.moderatorProvider, model: t.moderatorModel };
+    const synthesisModel = { provider: t.synthesisProvider, model: t.synthesisModel };
+    const modelKeys = new Set(members.map((m) => `${m.model.provider}/${m.model.model}`));
+    return {
+      id: t.id,
+      name: t.name,
+      description: t.description,
+      personas: members,
+      moderatorModel,
+      moderatorModelAvailable: llm.isEnabled(moderatorModel),
+      synthesisModel,
+      synthesisModelAvailable: llm.isEnabled(synthesisModel),
+      spendingLimit: t.spendingLimit,
+      /** Fewer than 2 Personas left (one was deleted): can't start until completed. */
+      incomplete: members.length < 2,
+      /** Every Persona on the same model: warn that the discussion tends to agree more. Never blocks. */
+      sameModelWarning: members.length >= 2 && modelKeys.size === 1,
+    };
+  }
+
+  function writeSeats(tableId: string, personaIds: string[]) {
+    db.delete(tablePersona).where(eq(tablePersona.tableId, tableId)).run();
+    personaIds.forEach((personaId, position) => db.insert(tablePersona).values({ tableId, personaId, position }).run());
+  }
+
+  app.get("/tables", (c) => {
+    const rows = db.select().from(table).where(eq(table.userId, c.get("userId"))).orderBy(asc(table.name)).all();
+    return c.json({ tables: rows.map(tableView) });
+  });
+
+  app.post("/tables", async (c) => {
+    const userId = c.get("userId");
+    const { fields, personaIds } = tableFields(userId, await readBody(c), null);
+    const now = new Date();
+    const row = { id: crypto.randomUUID(), userId, ...fields, createdAt: now, updatedAt: now };
+    db.transaction(() => {
+      db.insert(table).values(row).run();
+      writeSeats(row.id, personaIds);
+    });
+    return c.json({ table: tableView(row) }, 201);
+  });
+
+  app.get("/tables/:id", (c) => c.json({ table: tableView(ownTable(c.get("userId"), c.req.param("id"))) }));
+
+  app.put("/tables/:id", async (c) => {
+    const userId = c.get("userId");
+    const current = ownTable(userId, c.req.param("id"));
+    const { fields, personaIds } = tableFields(userId, await readBody(c), current);
+    const row = { ...current, ...fields, updatedAt: new Date() };
+    db.transaction(() => {
+      db.update(table).set(row).where(eq(table.id, current.id)).run();
+      writeSeats(current.id, personaIds);
+    });
+    return c.json({ table: tableView(row) });
+  });
+
+  app.delete("/tables/:id", (c) => {
+    const t = ownTable(c.get("userId"), c.req.param("id"));
+    db.delete(table).where(eq(table.id, t.id)).run();
+    return c.json({ ok: true });
+  });
+
+  return app;
+}

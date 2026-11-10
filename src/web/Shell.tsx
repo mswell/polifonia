@@ -52,6 +52,8 @@ function UserMenu({ user, locale, onSignOut, isAdmin }: Props) {
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="w-56">
         <DropdownMenuItem onSelect={() => (location.hash = "")}>{t("menu.home")}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => (location.hash = "#personas")}>{t("menu.personas")}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => (location.hash = "#tables")}>{t("menu.tables")}</DropdownMenuItem>
         {isAdmin && <DropdownMenuItem onSelect={() => (location.hash = "#admin")}>{t("menu.admin")}</DropdownMenuItem>}
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-xs text-muted-foreground">{t("menu.language")}</DropdownMenuLabel>

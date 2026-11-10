@@ -1,4 +1,5 @@
-import type { Llm } from "../server/llm.ts";
+import type { PersonaView, TableView } from "../server/library.ts";
+import type { Llm, ModelRef } from "../server/llm.ts";
 import { isMessageKey, useT } from "./i18n";
 
 export type ModelsInfo = ReturnType<Llm["enabledModels"]>;
@@ -7,6 +8,10 @@ export type ProvidersInfo = Awaited<ReturnType<Llm["providers"]>>;
 export type CatalogModel = ReturnType<Llm["catalog"]>[number];
 /** Mirrors COMPATIBLE in llm.ts (a value import would bundle pi-ai into the page). */
 export const COMPATIBLE = "compatible";
+
+export type { ModelRef };
+export type Persona = PersonaView;
+export type Table = TableView;
 
 export type ApiError = { error: string; message?: string };
 

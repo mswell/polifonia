@@ -144,6 +144,12 @@ function normalizeBaseUrl(raw: unknown) {
 const price = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined);
 const positiveInt = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? (v as number) : undefined);
 
+/** $/$$/$$$ for the model picker, by output price per million tokens. None when free or unknown. */
+function priceTier(m: Model<string>, local: boolean): "$" | "$$" | "$$$" | null {
+  if (local || m.cost.output === 0) return null;
+  return m.cost.output < 3 ? "$" : m.cost.output < 15 ? "$$" : "$$$";
+}
+
 const pick = (r: ModelRef): ModelRef => ({ provider: r.provider, model: r.model });
 
 export type Reasoning = "off" | "low";
@@ -308,6 +314,7 @@ export function createLlm(db: Db, secret: string, opts: LlmOptions = {}) {
       outputPrice: model.cost.output,
       local,
       costUnknown: isCostUnknown(model, local),
+      priceTier: priceTier(model, local),
       contextWindow: model.contextWindow,
       maxTokens: model.maxTokens,
     };
@@ -516,6 +523,11 @@ export function createLlm(db: Db, secret: string, opts: LlmOptions = {}) {
         costUnknown: isCostUnknown(found.model, found.local),
         truncated: res.stopReason === "length",
       };
+    },
+
+    /** Whether people may pick this model now (enabled and still in its provider's catalog). */
+    isEnabled(ref: ModelRef) {
+      return enabledRows().some((r) => sameRef(ref, { provider: r.providerId, model: r.modelId })) && !!lookup(ref);
     },
 
     /** Models people can pick, plus the instance defaults. */

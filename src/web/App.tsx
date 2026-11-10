@@ -4,6 +4,8 @@ import { FirstConnect } from "./admin/FirstConnect";
 import { api, type ModelsInfo } from "./api";
 import { authClient } from "./auth-client";
 import { LoginScreen, SetupScreen } from "./AuthScreens";
+import { PersonasPage } from "./library/PersonasPage";
+import { TablesPage } from "./library/TablesPage";
 import { isLocale, LocaleProvider, useT } from "./i18n";
 import { Shell } from "./Shell";
 import { browserLocale } from "./translations";
@@ -68,6 +70,8 @@ function SignedIn({ user, locale, onSignOut }: { user: User; locale: ReturnType<
 
   let content = null;
   if (isAdmin && hash === "#admin") content = <AdminPage onChange={loadModels} />;
+  else if (ready && hash === "#personas") content = <PersonasPage models={models} />;
+  else if (ready && hash === "#tables") content = <TablesPage models={models} />;
   else if (!ready && isAdmin)
     content = (
       <FirstConnect

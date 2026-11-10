@@ -5,6 +5,7 @@ import { APIError } from "better-auth/api";
 import { createAuth } from "./auth.ts";
 import type { Db } from "./db.ts";
 import { createLlm, type LlmOptions } from "./llm.ts";
+import { libraryRoutes, type AuthedEnv } from "./library.ts";
 import { adminRoutes, modelRoutes } from "./providers.ts";
 import { user } from "./schema.ts";
 
@@ -71,16 +72,22 @@ export function createApp(opts: AppOptions) {
 
   // Every /api route registered from here on needs a signed-in person (routes above answer first);
   // /api/admin/* needs an admin.
-  const guarded = new Hono();
+  const guarded = new Hono<AuthedEnv & { Variables: { isAdmin: boolean } }>();
   guarded.use("*", async (c, next) => {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
     if (!session) return c.json({ error: "unauthenticated" }, 401);
     await llm.ready;
-    if (c.req.path.startsWith("/api/admin/") && session.user.role !== "admin") return c.json({ error: "forbidden" }, 403);
+    c.set("userId", session.user.id);
+    c.set("isAdmin", session.user.role === "admin");
+    await next();
+  });
+  guarded.use("/admin/*", async (c, next) => {
+    if (!c.get("isAdmin")) return c.json({ error: "forbidden" }, 403);
     await next();
   });
   guarded.route("/admin", adminRoutes(llm));
   guarded.route("/", modelRoutes(llm));
+  guarded.route("/", libraryRoutes(db, llm));
   app.route("/api", guarded);
 
   return app;

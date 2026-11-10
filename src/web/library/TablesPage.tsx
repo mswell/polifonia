@@ -1,0 +1,172 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ErrorLine } from "../admin/ProviderForms";
+import { api, useErrorText, type ModelRef, type ModelsInfo, type Persona, type Table } from "../api";
+import { useMoney, useT } from "../i18n";
+import { ModelSelect } from "./ModelSelect";
+
+const card = "rounded-[22px] border bg-card p-5";
+
+export function TablesPage({ models }: { models: ModelsInfo }) {
+  const t = useT();
+  const money = useMoney();
+  const [list, setList] = useState<Table[] | null>(null);
+  const [editing, setEditing] = useState<Table | "new" | null>(null);
+  const load = useCallback(() => {
+    api<{ tables: Table[] }>("GET", "/api/tables").then((r) => setList(r.tables));
+  }, []);
+  useEffect(load, [load]);
+
+  if (!list) return null;
+  if (editing)
+    return (
+      <TableForm
+        table={editing === "new" ? null : editing}
+        models={models}
+        onDone={() => {
+          setEditing(null);
+          load();
+        }}
+      />
+    );
+
+  return (
+    <div className="mx-auto grid max-w-3xl gap-4 py-6">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="font-display text-4xl font-extrabold tracking-tight">{t("tables.title")}</h1>
+        <Button onClick={() => setEditing("new")} className="rounded-full">
+          {t("tables.new")}
+        </Button>
+      </div>
+      {list.length === 0 && <p className="text-muted-foreground">{t("tables.empty")}</p>}
+      {list.map((tb) => (
+        <div key={tb.id} className={card}>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="font-display text-lg font-bold">{tb.name}</h2>
+              {tb.description && <p className="text-sm text-muted-foreground">{tb.description}</p>}
+            </div>
+            <div className="flex gap-1">
+              <Button variant="ghost" size="sm" onClick={() => setEditing(tb)}>
+                {t("action.edit")}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={async () => {
+                  await api("DELETE", `/api/tables/${tb.id}`);
+                  load();
+                }}
+              >
+                {t("action.delete")}
+              </Button>
+            </div>
+          </div>
+          <p className="mt-2 text-sm">{tb.personas.map((p) => p.name).join(" · ")}</p>
+          <p className="mt-2 font-mono text-xs text-muted-foreground">
+            {t("table.personaCount", { count: String(tb.personas.length) })} · {money(tb.spendingLimit)}
+          </p>
+          <Warnings table={tb} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Warnings({ table }: { table: Pick<Table, "incomplete" | "sameModelWarning"> }) {
+  const t = useT();
+  return (
+    <>
+      {table.incomplete && <p className="mt-2 text-sm text-destructive">{t("table.incomplete")}</p>}
+      {table.sameModelWarning && <p className="mt-2 text-sm text-muted-foreground">⚠ {t("table.sameModel")}</p>}
+    </>
+  );
+}
+
+function TableForm({ table, models, onDone }: { table: Table | null; models: ModelsInfo; onDone: () => void }) {
+  const t = useT();
+  const errorText = useErrorText();
+  const [library, setLibrary] = useState<Persona[]>([]);
+  const [picked, setPicked] = useState<string[]>(table?.personas.map((p) => p.id) ?? []);
+  const [moderator, setModerator] = useState<ModelRef | null>(table?.moderatorModel ?? models.defaults.intermediate);
+  const [synthesis, setSynthesis] = useState<ModelRef | null>(table?.synthesisModel ?? models.defaults.strong);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<{ personas: Persona[] }>("GET", "/api/personas").then((r) => setLibrary(r.personas));
+  }, []);
+
+  const seated = picked.map((id) => library.find((p) => p.id === id)).filter((p): p is Persona => !!p);
+  const sameModelWarning = seated.length >= 2 && new Set(seated.map((p) => `${p.model.provider}/${p.model.model}`)).size === 1;
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const body = {
+      name: form.get("name"),
+      description: form.get("description"),
+      spendingLimit: Number(form.get("spendingLimit")),
+      personaIds: picked,
+      moderatorModel: moderator,
+      synthesisModel: synthesis,
+    };
+    try {
+      await api(table ? "PUT" : "POST", table ? `/api/tables/${table.id}` : "/api/tables", body);
+      onDone();
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  const toggle = (id: string, on: boolean) => setPicked((ids) => (on ? [...ids, id] : ids.filter((x) => x !== id)));
+
+  return (
+    <form onSubmit={submit} className="mx-auto grid max-w-2xl gap-4 py-6">
+      <h1 className="font-display text-3xl font-extrabold tracking-tight">{table ? t("tables.edit") : t("tables.new")}</h1>
+      <div className="grid gap-1.5">
+        <Label htmlFor="t-name">{t("table.name")}</Label>
+        <Input id="t-name" name="name" required defaultValue={table?.name ?? ""} />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="t-description">{t("table.description")}</Label>
+        <Input id="t-description" name="description" defaultValue={table?.description ?? ""} />
+      </div>
+      <fieldset className="grid gap-2 rounded-2xl border p-4">
+        <legend className="px-1 text-sm font-medium">{t("table.personas")}</legend>
+        {library.length < 2 && <p className="text-sm text-muted-foreground">{t("table.needPersonas")}</p>}
+        {library.map((p) => (
+          <label key={p.id} className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={picked.includes(p.id)}
+              disabled={!picked.includes(p.id) && picked.length >= 6}
+              onChange={(e) => toggle(p.id, e.target.checked)}
+            />
+            <span className="font-medium">{p.name}</span>
+            <span className="text-muted-foreground">{p.role}</span>
+            {!p.modelAvailable && <span className="text-destructive">{t("model.unavailable")}</span>}
+          </label>
+        ))}
+        <Warnings table={{ incomplete: false, sameModelWarning }} />
+      </fieldset>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <ModelSelect id="t-moderator" label={t("table.moderator")} value={moderator} models={models.models} onChange={setModerator} />
+        <ModelSelect id="t-synthesis" label={t("table.synthesis")} value={synthesis} models={models.models} onChange={setSynthesis} />
+      </div>
+      <div className="grid max-w-48 gap-1.5">
+        <Label htmlFor="t-limit">{t("table.spendingLimit")}</Label>
+        <Input id="t-limit" name="spendingLimit" type="number" min="0.01" step="0.01" required defaultValue={table?.spendingLimit ?? 1} />
+      </div>
+      <ErrorLine text={error} />
+      <div className="flex gap-2">
+        <Button type="submit" className="rounded-full">
+          {table ? t("action.saveChanges") : t("action.create")}
+        </Button>
+        <Button type="button" variant="ghost" onClick={onDone}>
+          {t("action.cancel")}
+        </Button>
+      </div>
+    </form>
+  );
+}

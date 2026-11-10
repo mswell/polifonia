@@ -104,3 +104,34 @@ export async function fakeOpenAiServer(modelIds: string[]) {
   const { port } = server.address() as { port: number };
   return { url: `http://127.0.0.1:${port}`, seen, close: () => server.close() };
 }
+
+export async function json(res: Response) {
+  return (await res.json()) as any;
+}
+
+/** Admin signed up, faux provider connected (faux-strong / faux-mid enabled and default). */
+export async function appWithFaux() {
+  const db = openDb(":memory:");
+  const f = makeFaux();
+  const app = makeApp({ db, llm: { extraProviders: [f.kind] } });
+  const cookie = await signUpAdmin(app);
+  f.ok();
+  await call(app, "PUT", "/api/admin/providers/faux", { apiKey: "sk-faux" }, cookie);
+  return { app, db, cookie, ...f };
+}
+
+/**
+ * Adds a second account straight in the database and signs it in.
+ * ponytail: stands in for invites until they exist (#42).
+ */
+export async function addAccount(app: App, db: Db, email: string, role: "user" | "admin" = "user") {
+  const { hashPassword } = await import("better-auth/crypto");
+  const { account, user } = await import("../src/server/schema.ts");
+  const id = crypto.randomUUID();
+  const now = new Date();
+  db.insert(user).values({ id, name: email, email, emailVerified: false, role, createdAt: now, updatedAt: now }).run();
+  db.insert(account)
+    .values({ id: crypto.randomUUID(), accountId: id, providerId: "credential", userId: id, password: await hashPassword("password-123"), createdAt: now, updatedAt: now })
+    .run();
+  return cookieFrom(await post(app, "/api/auth/sign-in/email", { email, password: "password-123" }));
+}
