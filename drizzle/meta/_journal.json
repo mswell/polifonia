@@ -29,6 +29,13 @@
       "when": 1794272712956,
       "tag": "0003_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1794277157047,
+      "tag": "0004_session_cost",
+      "breakpoints": true
     }
   ]
 }

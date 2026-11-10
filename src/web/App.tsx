@@ -124,5 +124,5 @@ function SessionScreen({ id, onEnded, children }: { id: string; onEnded: () => v
   useEffect(() => {
     if (state.ended) onEnded();
   }, [state.ended, onEnded]);
-  return <>{children(<SessionChat state={state} />, <SessionPanel state={state} />)}</>;
+  return <>{children(<SessionChat state={state} />, <SessionPanel id={id} state={state} />)}</>;
 }

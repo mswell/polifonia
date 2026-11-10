@@ -53,7 +53,11 @@ export type Snapshot = {
   spendingLimit: number;
 };
 
-export type EndReason = "no_new_arguments" | "moderator" | "max_rounds" | "failure";
+export type EndReason = "no_new_arguments" | "moderator" | "max_rounds" | "spending_limit" | "stopped_by_user" | "failure";
+
+const SYNTHESIS_MAX_TOKENS = 6_000;
+/** ponytail: ~4 characters per token, close enough for an estimate; a tokenizer per provider if it ever matters. */
+const tokens = (text: string) => Math.ceil(text.length / 4);
 
 export type EventType =
   | "session.started"
@@ -89,6 +93,8 @@ export function createSessions(db: Db, llm: Llm) {
   const lastSeq = new Map<string, number>();
   /** Sessions whose loop runs in this process. A "running" row not in here was cut off by a restart (#35). */
   const active = new Set<string>();
+  /** "End and synthesize" was clicked: the Round in progress finishes, then the Synthesis. */
+  const stopRequested = new Set<string>();
 
   /** Stores the event first, then tells live listeners. */
   function emit(sessionId: string, type: EventType, data: Record<string, unknown>) {
@@ -143,14 +149,31 @@ export function createSessions(db: Db, llm: Llm) {
       total += cost;
       costUnknown ||= unknown;
     };
-    const emitCost = () => emit(id, "cost", { total, costUnknown });
+    /** Next Round (as much as the last one) plus the Synthesis; null until a Round ends. */
+    let estimate: number | null = null;
+    const emitCost = () => {
+      db.update(sessionRun).set({ cost: total, costUnknown }).where(eq(sessionRun.id, id)).run();
+      emit(id, "cost", { total, costUnknown, estimate });
+    };
     const transcript: { round: number; name: string; text: string }[] = [];
     const lastTurn = new Map<string, string>();
     let notes: ModeratorNotes | null = null;
     let reason: EndReason = "max_rounds";
+    // Synthesis estimate (docs/v1.md §5): transcript size × input price + output cap × output price.
+    const synthesisRequest = () => ({
+      system: SYNTHESIS_SYSTEM,
+      prompt: synthesisPrompt(topic, transcript),
+      reasoning: "low" as const,
+      maxTokens: SYNTHESIS_MAX_TOKENS,
+    });
+    const synthesisEstimate = () => {
+      const req = synthesisRequest();
+      return llm.estimateCost(snap.synthesisModel, tokens(req.system + req.prompt), req.maxTokens);
+    };
 
     try {
       for (let round = 1; round <= MAX_ROUNDS; round++) {
+        const spentBefore = total;
         emit(id, "round.started", { round });
         const turns = await Promise.all(
           snap.personas.map(async (p) => {
@@ -174,6 +197,7 @@ export function createSessions(db: Db, llm: Llm) {
               cost: res.cost,
               costUnknown: res.costUnknown,
             });
+            emitCost();
             return { persona: p, text: res.text };
           }),
         );
@@ -194,6 +218,8 @@ export function createSessions(db: Db, llm: Llm) {
           { ...SUMMARY_TOOL, schema: ModeratorSchema },
           spend,
         );
+        const roundCost = total - spentBefore;
+        estimate = roundCost + synthesisEstimate();
         if (!notes) {
           // Invalid twice: the Rounds end and the Synthesis comes out.
           reason = "moderator";
@@ -202,6 +228,12 @@ export function createSessions(db: Db, llm: Llm) {
         }
         emit(id, "moderator.summary", { round, ...notes });
         emitCost();
+
+        // The person asked to stop: that wins over any other way the Rounds end.
+        if (stopRequested.has(id)) {
+          reason = "stopped_by_user";
+          break;
+        }
 
         if (round === MAX_ROUNDS) break; // reason stays max_rounds
         // Rounds 3 and 4 only happen with something new: a hard lock in code, whatever the Moderator says.
@@ -214,11 +246,17 @@ export function createSessions(db: Db, llm: Llm) {
           break;
         }
         // Round 1: Round 2 always runs, even if everyone agreed (the provocation forces disagreement).
+
+        // The limit wins even over Round 2: spent + the last Round again + the Synthesis must fit.
+        if (total + estimate > snap.spendingLimit) {
+          reason = "spending_limit";
+          break;
+        }
       }
 
       const synthesis = await structured(
         snap.synthesisModel,
-        { system: SYNTHESIS_SYSTEM, prompt: synthesisPrompt(topic, transcript), reasoning: "low", maxTokens: 6_000 },
+        synthesisRequest(),
         { ...SYNTHESIS_TOOL, schema: SynthesisSchema },
         spend,
       );
@@ -233,6 +271,7 @@ export function createSessions(db: Db, llm: Llm) {
     emit(id, "session.ended", { reason });
     db.update(sessionRun).set({ status: "ended" }).where(eq(sessionRun.id, id)).run();
     active.delete(id);
+    stopRequested.delete(id);
     lastSeq.delete(id);
   }
 
@@ -240,6 +279,13 @@ export function createSessions(db: Db, llm: Llm) {
     events,
     subscribe,
     isActive: (id: string) => active.has(id),
+
+    /** False when the Session no longer runs. */
+    stop(id: string) {
+      if (!active.has(id)) return false;
+      stopRequested.add(id);
+      return true;
+    },
 
     /** Validates the Table, freezes it and starts the loop in the background. */
     start(userId: string, input: { tableId?: unknown; topic?: unknown; useDefaultForUnavailable?: unknown }) {
@@ -286,7 +332,7 @@ export function createSessions(db: Db, llm: Llm) {
       emit(id, "session.started", { topic, maxRounds: MAX_ROUNDS, ...snapshot });
       active.add(id);
       run(id, topic, snapshot).catch((err) => console.error(`session ${id}: could not record the end`, err));
-      return { session: { id, topic, status: "running" as const, tableName: snapshot.tableName, createdAt } };
+      return { session: { id, topic, status: "running" as const, tableName: snapshot.tableName, cost: 0, costUnknown: false, createdAt } };
     },
   };
 }
@@ -309,6 +355,8 @@ export function sessionRoutes(db: Db, sessions: Sessions) {
     topic: r.topic,
     status: r.status,
     tableName: (r.snapshot as Snapshot).tableName,
+    cost: r.cost,
+    costUnknown: r.costUnknown,
     createdAt: r.createdAt,
   });
 
@@ -326,6 +374,11 @@ export function sessionRoutes(db: Db, sessions: Sessions) {
   app.get("/sessions/:id", (c) => {
     const row = own(c.get("userId"), c.req.param("id"));
     return c.json({ session: view(row), events: sessions.events(row.id) });
+  });
+
+  app.post("/sessions/:id/stop", (c) => {
+    const row = own(c.get("userId"), c.req.param("id"));
+    return sessions.stop(row.id) ? c.json({ ok: true }, 202) : c.json({ error: "not_running" }, 409);
   });
 
   /** Stored events first, then live ones, until session.ended. Reloading the page replays everything. */

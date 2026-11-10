@@ -22,7 +22,11 @@ const summary = (s: Partial<Summary> = {}): Summary => ({
 const SYNTHESIS = { consensus: ["Wait a quarter"], disagreements: ["CFO vs CEO on spend"], recommendation: "Pilot first." };
 
 /** Scripts the faux provider by role: Personas talk, the Moderator returns `summaries` in order, then the Synthesis. */
-function script(faux: { setResponses(steps: FauxResponseFactory[]): void }, summaries: (Summary | string)[]) {
+function script(
+  faux: { setResponses(steps: FauxResponseFactory[]): void },
+  summaries: (Summary | string)[],
+  opts: { turnChars?: number; gate?: Promise<void> } = {},
+) {
   const seen: Seen[] = [];
   let m = 0;
   const factory: FauxResponseFactory = (ctx, options) => {
@@ -42,18 +46,23 @@ function script(faux: { setResponses(steps: FauxResponseFactory[]): void }, summ
     }
     const name = /Persona "([^"]+)"/.exec(system)?.[1];
     seen.push({ role: "persona", system, prompt, reasoning, name });
-    return fauxAssistantMessage(`${name} says something about round ${seen.filter((s) => s.name === name).length}.`);
+    const text = `${name} says something about round ${seen.filter((s) => s.name === name).length}.`;
+    return (async () => {
+      await opts.gate;
+      // The faux provider counts 4 characters per token: padding makes a turn cost what the test needs.
+      return fauxAssistantMessage(text.padEnd(opts.turnChars ?? 0, "."));
+    })();
   };
   faux.setResponses(Array.from({ length: 200 }, () => factory));
   return seen;
 }
 
-async function leadership(app: App, cookie: string) {
+async function leadership(app: App, cookie: string, extra: Record<string, unknown> = {}) {
   const ids: string[] = [];
   for (const [name, stake] of [["CFO", "Owns the cash"], ["CEO", "Wants growth"]]) {
     ids.push((await json(await call(app, "POST", "/api/personas", { name, role: name, stake }, cookie))).persona.id);
   }
-  return (await json(await call(app, "POST", "/api/tables", { name: "Leadership", personaIds: ids }, cookie))).table;
+  return (await json(await call(app, "POST", "/api/tables", { name: "Leadership", personaIds: ids, ...extra }, cookie))).table;
 }
 
 async function finished(app: App, cookie: string, id: string) {
@@ -84,8 +93,8 @@ describe("a Session", () => {
     expect(ended(events)).toBe("moderator");
     expect(events.map((e: { type: string }) => e.type)).toEqual([
       "session.started",
-      "round.started", "turn", "turn", "moderator.summary", "cost",
-      "round.started", "turn", "turn", "moderator.summary", "cost",
+      "round.started", "turn", "cost", "turn", "cost", "moderator.summary", "cost",
+      "round.started", "turn", "cost", "turn", "cost", "moderator.summary", "cost",
       "synthesis", "cost",
       "session.ended",
     ]);
@@ -148,6 +157,93 @@ describe("a Session", () => {
     expect(seen.filter((s) => s.role === "moderator")).toHaveLength(3);
     expect(ended(events)).toBe("moderator");
     expect(events.some((e: { type: string }) => e.type === "synthesis")).toBe(true);
+  });
+});
+
+type Ev = { type: string; data: any };
+const costs = (events: Ev[]) => events.filter((e) => e.type === "cost").map((e) => e.data);
+
+// Personas on faux-strong ($3 in / $15 out per million). A 4000-character turn is 1000 output tokens: $0.015.
+// The Synthesis estimate (faux-strong, 6000-token output cap) alone is $0.09.
+describe("the Spending limit", () => {
+  it("wins over the mandatory Round 2", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie, { spendingLimit: 0.1 });
+    script(faux, [summary()], { turnChars: 4000 });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    // After the Opening: ~$0.03 spent + ~$0.03 for the next Round + ~$0.1 for the Synthesis > $0.10.
+    expect(rounds(events)).toEqual([1]);
+    expect(ended(events)).toBe("spending_limit");
+    expect(events.some((e: Ev) => e.type === "synthesis")).toBe(true);
+    expect(costs(events).at(-1).total).toBeLessThanOrEqual(0.1);
+  });
+
+  it("ends the Rounds in the middle when the next one would not fit", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie, { spendingLimit: 0.18 });
+    script(faux, [summary()], { turnChars: 4000 }); // the Moderator always wants more
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    // Before Round 2: ~$0.03 + $0.03 + ~$0.096 fits. Before Round 3: ~$0.06 + $0.03 + ~$0.102 does not.
+    expect(rounds(events)).toEqual([1, 2]);
+    expect(ended(events)).toBe("spending_limit");
+    expect(costs(events).at(-1).total).toBeLessThanOrEqual(0.18);
+  });
+
+  it("counts only priced models: with none, only the Round maximum stops", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const router = { provider: "faux", model: "faux-router" }; // price 0 and not :free: unknown cost
+    await call(app, "POST", "/api/admin/models", { ...router, enabled: true }, cookie);
+    const table = await leadership(app, cookie, { spendingLimit: 0.01, moderatorModel: router, synthesisModel: router });
+    for (const p of table.personas) await call(app, "PUT", `/api/personas/${p.id}`, { name: p.name, role: p.role, stake: p.stake, model: router }, cookie);
+    script(faux, [summary()], { turnChars: 4000 });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    expect(rounds(events)).toEqual([1, 2, 3, 4]);
+    expect(ended(events)).toBe("max_rounds");
+    expect(costs(events).at(-1)).toMatchObject({ total: 0, costUnknown: true });
+  });
+});
+
+describe("the live cost", () => {
+  it("updates after every call, estimates the next Round plus the Synthesis, and is recorded on the Session", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    script(faux, [summary(), summary({ continue: false })], { turnChars: 4000 });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    const body = await finished(app, cookie, session.id);
+    const seen = costs(body.events);
+    // Totals only grow: two turns of ~$0.015 each, then the Moderator.
+    expect(seen[0].total).toBeGreaterThan(0.015);
+    expect(seen[1].total).toBeGreaterThan(0.03);
+    expect(seen.map((c) => c.total)).toEqual([...seen.map((c) => c.total)].sort((a, b) => a - b));
+    // After the Opening: next Round ~$0.03 + Synthesis ~$0.096.
+    expect(seen[2].estimate).toBeGreaterThan(0.12);
+    expect(seen[2].estimate).toBeLessThan(0.14);
+    expect(body.session).toMatchObject({ cost: seen.at(-1).total, costUnknown: false });
+    const listed = (await json(await call(app, "GET", "/api/sessions", undefined, cookie))).sessions[0];
+    expect(listed.cost).toBe(seen.at(-1).total);
+  });
+});
+
+describe("End and synthesize", () => {
+  it("lets the Round in progress finish, then the Synthesis comes out", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    let open!: () => void;
+    script(faux, [summary()], { gate: new Promise<void>((r) => (open = r)) });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    const stop = await call(app, "POST", `/api/sessions/${session.id}/stop`, undefined, cookie);
+    expect(stop.status).toBe(202);
+    open();
+    const { events } = await finished(app, cookie, session.id);
+    expect(rounds(events)).toEqual([1]);
+    expect(events.filter((e: Ev) => e.type === "turn")).toHaveLength(2); // the Round in progress finished
+    expect(events.some((e: Ev) => e.type === "synthesis")).toBe(true);
+    expect(ended(events)).toBe("stopped_by_user");
+    // Only while it runs.
+    expect((await call(app, "POST", `/api/sessions/${session.id}/stop`, undefined, cookie)).status).toBe(409);
   });
 });
 

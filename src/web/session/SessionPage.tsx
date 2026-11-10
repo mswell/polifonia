@@ -1,8 +1,8 @@
-import { useEffect, useReducer } from "react";
-import type { EventType, ModeratorNotes, Synthesis } from "../../server/session.ts";
-import type { ModelRef, SnapshotPersona } from "../api";
+import { useEffect, useReducer, useState } from "react";
+import { Button } from "@/components/ui/button";
+import type { EndReason, EventType, ModeratorNotes, Synthesis } from "../../server/session.ts";
+import { api, type ModelRef, type SnapshotPersona } from "../api";
 import { useMoney, useT } from "../i18n";
-import type { MessageKey } from "../translations";
 
 const SHAPES = ["▲", "●", "◆", "■", "⬟", "★"];
 const EVENT_TYPES: EventType[] = ["session.started", "round.started", "turn", "moderator.summary", "cost", "synthesis", "session.ended"];
@@ -15,14 +15,25 @@ export type SessionState = {
   topic: string;
   tableName: string;
   maxRounds: number;
+  spendingLimit: number;
   personas: SnapshotPersona[];
   rounds: { round: number; turns: Turn[]; notes?: Notes }[];
   synthesis?: Synthesis;
-  cost: { total: number; costUnknown: boolean };
-  ended?: string;
+  /** estimate: the next Round plus the Synthesis, once a Round has ended. */
+  cost: { total: number; costUnknown: boolean; estimate: number | null };
+  ended?: EndReason;
 };
 
-const empty: SessionState = { seq: 0, topic: "", tableName: "", maxRounds: 0, personas: [], rounds: [], cost: { total: 0, costUnknown: false } };
+const empty: SessionState = {
+  seq: 0,
+  topic: "",
+  tableName: "",
+  maxRounds: 0,
+  spendingLimit: 0,
+  personas: [],
+  rounds: [],
+  cost: { total: 0, costUnknown: false, estimate: null },
+};
 
 /** Folds stored and live events into what the page shows. Replaying them all rebuilds the Session. */
 function apply(s: SessionState, e: { seq: number; type: EventType; data: any }): SessionState {
@@ -33,7 +44,7 @@ function apply(s: SessionState, e: { seq: number; type: EventType; data: any }):
     next.rounds.map((r) => (r.round === round ? fn(r) : r));
   switch (e.type) {
     case "session.started":
-      return { ...next, topic: d.topic, tableName: d.tableName, maxRounds: d.maxRounds, personas: d.personas };
+      return { ...next, topic: d.topic, tableName: d.tableName, maxRounds: d.maxRounds, spendingLimit: d.spendingLimit, personas: d.personas };
     case "round.started":
       return { ...next, rounds: [...next.rounds, { round: d.round, turns: [] }] };
     case "turn":
@@ -114,7 +125,16 @@ export function SessionChat({ state }: { state: SessionState }) {
         <p className="text-sm text-muted-foreground">{state.tableName}</p>
       </header>
 
-      {state.synthesis && <SynthesisView synthesis={state.synthesis} />}
+      {state.synthesis && (
+        <SynthesisView
+          synthesis={state.synthesis}
+          notice={
+            state.ended === "spending_limit"
+              ? t(state.rounds.length === 1 ? "session.limitBeforeCritique" : "session.limitReached")
+              : undefined
+          }
+        />
+      )}
 
       {state.rounds.map((r, i) => (
         <section key={r.round}>
@@ -158,14 +178,14 @@ export function SessionChat({ state }: { state: SessionState }) {
 
       {state.ended && (
         <p className="mt-8 text-center text-sm text-muted-foreground">
-          {t("session.ended", { reason: t(`session.reason.${state.ended}` as MessageKey) })}
+          {t("session.ended", { reason: t(`session.reason.${state.ended}`) })}
         </p>
       )}
     </div>
   );
 }
 
-function SynthesisView({ synthesis }: { synthesis: Synthesis }) {
+function SynthesisView({ synthesis, notice }: { synthesis: Synthesis; notice?: string }) {
   const t = useT();
   const block = (title: string, items: string[]) =>
     items.length > 0 && (
@@ -181,6 +201,7 @@ function SynthesisView({ synthesis }: { synthesis: Synthesis }) {
   return (
     <section className="mt-4 rounded-[22px] border bg-card p-5">
       <h2 className="font-display text-2xl font-extrabold">{t("session.synthesis")}</h2>
+      {notice && <p className="mt-1 text-sm font-semibold text-muted-foreground">{notice}</p>}
       <div className="mt-3 rounded-2xl p-4" style={{ background: "color-mix(in srgb, var(--seat-4) 14%, var(--card))" }}>
         <h3 className="font-display text-base font-bold">{t("session.recommendation")}</h3>
         <p className="mt-1 font-display text-lg font-semibold leading-snug">{synthesis.recommendation}</p>
@@ -191,10 +212,16 @@ function SynthesisView({ synthesis }: { synthesis: Synthesis }) {
   );
 }
 
-/** Right column: Round, who spoke, spend, clashes. */
-export function SessionPanel({ state }: { state: SessionState }) {
+/** Right column: Round, who spoke, spend against the limit, clashes, "End and synthesize". */
+export function SessionPanel({ id, state }: { id: string; state: SessionState }) {
   const t = useT();
   const money = useMoney();
+  const [stopping, setStopping] = useState(false);
+  const limitUsed = state.spendingLimit > 0 ? Math.min(1, state.cost.total / state.spendingLimit) : 0;
+  const stop = () => {
+    setStopping(true);
+    api("POST", `/api/sessions/${id}/stop`).catch(() => {}); // a 409 means it already ended: the stream says so
+  };
   const current = state.rounds.at(-1);
   const clashes = state.rounds.findLast((r) => r.notes)?.notes?.clashes ?? [];
   const head = "mt-4 mb-1 font-display text-xs font-bold uppercase tracking-wider text-muted-foreground";
@@ -225,6 +252,20 @@ export function SessionPanel({ state }: { state: SessionState }) {
         {money(state.cost.total)}{" "}
         {state.cost.costUnknown && <span className="text-sm font-normal text-muted-foreground">{t("session.costUnknown")}</span>}
       </p>
+      <div
+        role="meter"
+        aria-label={t("session.spent")}
+        aria-valuemin={0}
+        aria-valuemax={state.spendingLimit}
+        aria-valuenow={state.cost.total}
+        className="mt-1.5 h-2 overflow-hidden rounded-full bg-secondary"
+      >
+        <div className="h-full rounded-full" style={{ width: `${limitUsed * 100}%`, background: "var(--gradient)" }} />
+      </div>
+      <p className="mt-1 text-xs text-muted-foreground">{t("session.limit", { limit: money(state.spendingLimit) })}</p>
+      {!state.ended && state.cost.estimate !== null && (
+        <p className="mt-1 text-xs text-muted-foreground">{t("session.estimate", { cost: money(state.cost.estimate) })}</p>
+      )}
       {clashes.length > 0 && (
         <>
           <p className={head}>{t("session.clashes")}</p>
@@ -234,6 +275,11 @@ export function SessionPanel({ state }: { state: SessionState }) {
             ))}
           </ul>
         </>
+      )}
+      {!state.ended && state.personas.length > 0 && (
+        <Button variant="outline" className="mt-5 w-full rounded-full" disabled={stopping} onClick={stop}>
+          {stopping ? t("session.stopping") : t("session.stop")}
+        </Button>
       )}
     </div>
   );

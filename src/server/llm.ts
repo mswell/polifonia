@@ -545,6 +545,12 @@ export function createLlm(db: Db, secret: string, opts: LlmOptions = {}) {
       };
     },
 
+    /** Price-table cost of a call that hasn't happened. 0 for a model without price: it stays out of the Spending limit. */
+    estimateCost(ref: ModelRef, inputTokens: number, outputTokens: number) {
+      const m = lookup(ref)?.model;
+      return m ? (inputTokens * m.cost.input + outputTokens * m.cost.output) / 1e6 : 0;
+    },
+
     /** Whether people may pick this model now (enabled and still in its provider's catalog). */
     isEnabled(ref: ModelRef) {
       return enabledRows().some((r) => sameRef(ref, { provider: r.providerId, model: r.modelId })) && !!lookup(ref);
