@@ -3,7 +3,9 @@ import { and, asc, desc, eq, max } from "drizzle-orm";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
+import { isLocale } from "../web/translations.ts";
 import type { Db } from "./db.ts";
+import { exportFileName, synthesisMarkdown } from "./export.ts";
 import { findTable, InputError, libraryErrors, NotFound, readBody, type AuthedEnv } from "./library.ts";
 import type { Llm, ModelRef, Reasoning } from "./llm.ts";
 import {
@@ -523,6 +525,18 @@ export function sessionRoutes(db: Db, sessions: Sessions) {
     if (!ok) return c.json({ error: "synthesis_failed" }, 502);
     const synthesis = sessions.events(row.id).findLast((e) => e.type === "synthesis")!.data;
     return c.json({ synthesis });
+  });
+
+  /** The Synthesis as Markdown, a download (docs/v1.md §6). `lang` is the interface language; `transcript=1` adds the turns. */
+  app.get("/sessions/:id/export", (c) => {
+    const row = own(c.get("userId"), c.req.param("id"));
+    const lang = c.req.query("lang");
+    const md = synthesisMarkdown(sessions.events(row.id), isLocale(lang) ? lang : "en", c.req.query("transcript") === "1");
+    if (md === null) return c.json({ error: "no_synthesis" }, 409);
+    return c.body(md, 200, {
+      "content-type": "text/markdown; charset=utf-8",
+      "content-disposition": `attachment; filename="${exportFileName(row.topic)}"`,
+    });
   });
 
   /** Stored events first, then live ones, until session.ended. Reloading the page replays everything. */

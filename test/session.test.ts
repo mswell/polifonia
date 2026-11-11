@@ -264,6 +264,74 @@ describe("the Synthesis", () => {
   });
 });
 
+describe("the export", () => {
+  async function synthesized(faux: Parameters<typeof script>[0], app: App, cookie: string) {
+    const table = await leadership(app, cookie);
+    script(faux, [summary(), summary({ continue: false })]);
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "Open a store in Chile?" }, cookie));
+    await finished(app, cookie, session.id);
+    return session.id as string;
+  }
+
+  it("is the header and the Synthesis in Markdown, in the interface language, without the transcript by default", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const id = await synthesized(faux, app, cookie);
+    const res = await call(app, "GET", `/api/sessions/${id}/export?lang=pt-BR`, undefined, cookie);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/markdown");
+    expect(res.headers.get("content-disposition")).toContain('attachment; filename="open-a-store-in-chile.md"');
+    const md = await res.text();
+    expect(md).toMatch(/^# Open a store in Chile\?\n/);
+    expect(md).toContain("Rodadas: 2 · o Moderador encerrou as Rodadas");
+    expect(md).toContain("- **CFO**: CFO · faux-strong");
+    expect(md).toContain("## O que fazer agora\n\n1. Pilot first. (CFO · Rodada 2)");
+    expect(md).toContain("### O que mudaria a decisão\n\n- Unless cash doubles.\n");
+    expect(md).toContain("## Todo mundo concorda\n\n- Wait a quarter (CFO · Rodada 1; CEO · Rodada 1)");
+    expect(md).toContain("### Spend\n\n- **Cut**: Cash is short (CFO · Rodada 2)\n- **Grow**: The market will not wait (CEO · Rodada 2)");
+    for (const h of ["## Riscos", "## Perguntas em aberto", "## Não verificado"]) expect(md).toContain(h);
+    expect(md).not.toContain("CFO says something");
+    expect(md).not.toContain("](#");
+  });
+
+  it("keeps model text as text: no raw HTML, one line per list item", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    script(faux, [summary(), summary({ continue: false })], {
+      synthesis: { ...SYNTHESIS, risks: [{ text: "Cash <img src=x onerror=alert(1)>\nruns out", sources: [] }] },
+    });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    await finished(app, cookie, session.id);
+    const md = await (await call(app, "GET", `/api/sessions/${session.id}/export`, undefined, cookie)).text();
+    expect(md).toContain("- Cash &lt;img src=x onerror=alert(1)> runs out\n");
+  });
+
+  it("adds the turns by Round and the Moderator's summaries when asked; sources become internal anchors", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const id = await synthesized(faux, app, cookie);
+    const md = await (await call(app, "GET", `/api/sessions/${id}/export?lang=en&transcript=1`, undefined, cookie)).text();
+    expect(md).toContain("1. Pilot first. ([CFO · Round 2](#turn-2-0))");
+    // Turns go in the order they arrived, which varies.
+    expect(md).toContain("## Transcript\n\n### Round 1 · Opening\n\n<a id=");
+    expect(md).toContain('<a id="turn-1-0"></a>**CFO** · faux-strong\n\nCFO says something about round 1.');
+    expect(md).toContain('<a id="turn-2-1"></a>**CEO** · faux-strong\n\nCEO says something about round 2.');
+    expect(md).toContain("**Moderator**\n\n- CFO: cut costs\n- CEO: grow\n\nClashes:\n\n- CFO x CEO: spend\n\n> What if the budget were half?");
+  });
+
+  it("needs a Synthesis, and stays private", async () => {
+    const { app, db, cookie, faux } = await appWithFaux();
+    const id = await synthesized(faux, app, cookie);
+    const other = await addAccount(app, db, "bob@example.com");
+    expect((await call(app, "GET", `/api/sessions/${id}/export`, undefined, other)).status).toBe(404);
+    expect((await call(app, "GET", `/api/sessions/${id}/export`, undefined)).status).toBe(401);
+
+    const table = await leadership(app, cookie);
+    script(faux, [summary()], { reply: (who) => (who === "synthesis" ? failed() : undefined) });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    await finished(app, cookie, session.id);
+    expect((await call(app, "GET", `/api/sessions/${session.id}/export`, undefined, cookie)).status).toBe(409);
+  });
+});
+
 // Personas on faux-strong ($3 in / $15 out per million). A 4000-character turn is 1000 output tokens: $0.015.
 // The Synthesis estimate (faux-strong, 6000-token output cap) alone is $0.09.
 describe("the Spending limit", () => {

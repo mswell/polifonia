@@ -30,8 +30,8 @@ export function Shell({
 }: Props & { children?: ReactNode; aside?: ReactNode; sessions: SessionSummary[]; activeSessionId?: string }) {
   const t = useT();
   return (
-    <div className="grid min-h-screen gap-3.5 p-3.5 lg:grid-cols-[250px_1fr_290px]">
-      <aside className={`${panel} flex flex-col gap-1 lg:sticky lg:top-3.5 lg:h-[calc(100vh-1.75rem)]`}>
+    <div className="grid min-h-screen gap-3.5 p-3.5 lg:grid-cols-[250px_1fr_290px] print:block print:p-0">
+      <aside className={`${panel} flex flex-col print:hidden gap-1 lg:sticky lg:top-3.5 lg:h-[calc(100vh-1.75rem)]`}>
         <div className="mb-3 font-display text-[22px] font-extrabold tracking-tight">polifonia</div>
         <a href="#" className="mb-2.5 rounded-[14px] bg-primary p-2.5 text-center text-sm font-bold text-primary-foreground">
           {t("sessions.new")}
@@ -55,7 +55,7 @@ export function Shell({
         </div>
       </aside>
       <main className="min-w-0 px-2.5 py-4">{children}</main>
-      <aside className={`${panel} hidden lg:block`}>{aside}</aside>
+      <aside className={`${panel} hidden lg:block print:hidden`}>{aside}</aside>
     </div>
   );
 }

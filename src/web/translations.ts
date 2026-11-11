@@ -178,6 +178,11 @@ const en = {
   "session.openQuestions": "Open questions",
   "session.unverified": "Not verified",
   "session.transcript": "Transcript",
+  "export.transcript": "Include transcript",
+  "export.download": "Download Markdown",
+  "export.copy": "Copy Markdown",
+  "export.copied": "Copied",
+  "export.print": "Print / Save as PDF",
   "session.header": "{date} · Rounds: {rounds} · {reason} · {cost}",
   "error.table_incomplete": "This Table needs at least 2 Personas.",
   "error.unknown_table": "Pick a Table.",
@@ -365,6 +370,11 @@ const ptBR: Record<MessageKey, string> = {
   "session.openQuestions": "Perguntas em aberto",
   "session.unverified": "Não verificado",
   "session.transcript": "Transcrição",
+  "export.transcript": "Incluir transcrição",
+  "export.download": "Baixar Markdown",
+  "export.copy": "Copiar Markdown",
+  "export.copied": "Copiado",
+  "export.print": "Imprimir / Salvar como PDF",
   "session.header": "{date} · Rodadas: {rounds} · {reason} · {cost}",
   "error.table_incomplete": "Esta Mesa precisa de pelo menos 2 Personas.",
   "error.unknown_table": "Escolha uma Mesa.",
@@ -385,4 +395,20 @@ export function browserLocale(langs: readonly string[] = navigator.languages): L
     if (lang.toLowerCase().startsWith("en")) return "en";
   }
   return "en";
+}
+
+export function isLocale(value: unknown): value is Locale {
+  return typeof value === "string" && value in messages;
+}
+
+/** `translate(locale, key, { name: "x" })` fills `{name}` placeholders. Shared by the screen and the export. */
+export function translate(locale: Locale, key: MessageKey, vars?: Record<string, string>) {
+  return messages[locale][key].replace(/\{(\w+)\}/g, (_, k: string) => vars?.[k] ?? "");
+}
+
+export function moneyFormat(locale: Locale) {
+  const fmt = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 2 });
+  const small = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 3 });
+  // A single turn often costs fractions of a cent: show 3 decimals below 10 cents.
+  return (usd: number) => (usd > 0 && usd < 0.1 ? small : fmt).format(usd);
 }

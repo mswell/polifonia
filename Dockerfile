@@ -15,6 +15,8 @@ COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/dist dist
 COPY --from=build /app/drizzle drizzle
 COPY --from=build /app/src/server src/server
+# The export writes section titles in the interface language.
+COPY --from=build /app/src/web/translations.ts src/web/translations.ts
 VOLUME /data
 EXPOSE 3000
 CMD ["node", "src/server/main.ts"]

@@ -144,6 +144,13 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
   const t = useT();
   const money = useMoney();
   const [synthesizing, setSynthesizing] = useState<"busy" | "failed" | null>(null);
+  const [withTranscript, setWithTranscript] = useState(false);
+  // Ctrl+P too: with the transcript asked for, it prints unfolded.
+  useEffect(() => {
+    const open = () => withTranscript && document.querySelectorAll("details").forEach((d) => (d.open = true));
+    addEventListener("beforeprint", open);
+    return () => removeEventListener("beforeprint", open);
+  }, [withTranscript]);
   const synthesizeAgain = async () => {
     setSynthesizing("busy");
     const ok = await api("POST", `/api/sessions/${id}/synthesis`).then(() => true, () => false);
@@ -158,13 +165,16 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
 
   return (
     <div className="mx-auto max-w-3xl pb-24">
-      <header className="sticky top-0 z-10 rounded-[20px] border bg-card px-5 py-3.5">
+      <header className="sticky top-0 z-10 rounded-[20px] print:static border bg-card px-5 py-3.5">
         <h1 className="font-display text-lg font-bold leading-snug">{state.topic}</h1>
         <p className="text-sm text-muted-foreground">{state.tableName}</p>
       </header>
 
       {state.synthesis && (
         <SynthesisView
+          id={id}
+          withTranscript={withTranscript}
+          onWithTranscript={setWithTranscript}
           synthesis={state.synthesis}
           personas={state.personas}
           notice={
@@ -175,7 +185,7 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
         />
       )}
 
-      <Collapsed when={!!state.synthesis} title={t("session.transcript")}>
+      <Collapsed when={!!state.synthesis} title={t("session.transcript")} print={withTranscript}>
         {state.rounds.map((r, i) => (
           <section key={r.round}>
             <p className="mt-6 mb-1 text-center text-xs font-semibold uppercase tracking-widest text-muted-foreground">
@@ -217,8 +227,21 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
                     <Typing seat={p.seat} />
                   </div>
                 ))}
-            {r.notes && i < state.rounds.length - 1 && (
-              <div className="mx-auto my-5 max-w-[620px] rounded-[18px] border border-dashed border-foreground/60 bg-foreground/5 px-4 py-3 text-sm">
+            {r.notes && (
+              // The last Round's provocation is never asked; on paper, the whole summary goes (docs/v1.md §6).
+              <div
+                className={`mx-auto my-5 max-w-[620px] rounded-[18px] border border-dashed border-foreground/60 bg-foreground/5 px-4 py-3 text-sm ${i < state.rounds.length - 1 ? "" : "hidden print:block"}`}
+              >
+                <ul className="mb-2 hidden list-disc pl-5 print:block">
+                  {Object.entries(r.notes.positions).map(([name, p]) => (
+                    <li key={name}>
+                      {name}: {p}
+                    </li>
+                  ))}
+                  {r.notes.clashes.map((c, k) => (
+                    <li key={k}>{c}</li>
+                  ))}
+                </ul>
                 <b className="font-display">{t("session.moderatorAsks")}:</b> {r.notes.provocation}
               </div>
             )}
@@ -246,13 +269,39 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
 }
 
 /** The transcript folds away once the Synthesis is out; a source opens it. */
-function Collapsed({ when, title, children }: { when: boolean; title: string; children: ReactNode }) {
+function Collapsed({ when, title, print, children }: { when: boolean; title: string; print: boolean; children: ReactNode }) {
   if (!when) return <>{children}</>;
   return (
-    <details className="mt-8">
+    <details className={`mt-8 ${print ? "" : "print:hidden"}`}>
       <summary className="cursor-pointer text-center text-sm font-semibold text-muted-foreground">{title}</summary>
       {children}
     </details>
+  );
+}
+
+/** Risks, open questions and not verified: in the right panel, or in the Synthesis on small screens and on paper. */
+function MoreLists({ synthesis, personas, head }: { synthesis: Synthesis; personas: SnapshotPersona[]; head: string }) {
+  const t = useT();
+  const lists = [
+    ["session.risks", synthesis.risks],
+    ["session.openQuestions", synthesis.open_questions],
+    ["session.unverified", synthesis.unverified],
+  ] as const;
+  return lists.map(
+    ([title, items]) =>
+      items.length > 0 && (
+        <div key={title}>
+          <p className={head}>{t(title)}</p>
+          <ul className="space-y-1.5 text-sm">
+            {items.map((x, i) => (
+              <li key={i}>
+                {x.text}
+                <Sources sources={x.sources} personas={personas} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ),
   );
 }
 
@@ -299,7 +348,21 @@ function Backers({ sources, personas }: { sources: Source[]; personas: SnapshotP
 const h3 = "mt-5 font-display text-base font-bold";
 
 /** The Synthesis at the top of the Session: what to do, where they agree, where they disagree (docs/v1.md §10). */
-function SynthesisView({ synthesis, personas, notice }: { synthesis: Synthesis; personas: SnapshotPersona[]; notice?: string }) {
+function SynthesisView({
+  id,
+  withTranscript,
+  onWithTranscript,
+  synthesis,
+  personas,
+  notice,
+}: {
+  id: string;
+  withTranscript: boolean;
+  onWithTranscript: (on: boolean) => void;
+  synthesis: Synthesis;
+  personas: SnapshotPersona[];
+  notice?: string;
+}) {
   const t = useT();
   const money = useMoney();
   const locale = useLocale();
@@ -323,6 +386,7 @@ function SynthesisView({ synthesis, personas, notice }: { synthesis: Synthesis; 
         ))}
       </ul>
       {notice && <p className="mt-2 text-sm font-semibold">{notice}</p>}
+      <ExportBar id={id} withTranscript={withTranscript} onWithTranscript={onWithTranscript} />
 
       <div className="mt-4 rounded-2xl p-4" style={{ background: "color-mix(in srgb, var(--seat-4) 14%, var(--card))" }}>
         <h3 className="font-display text-base font-bold">{t("session.recommendation")}</h3>
@@ -390,7 +454,46 @@ function SynthesisView({ synthesis, personas, notice }: { synthesis: Synthesis; 
           ))}
         </>
       )}
+
+      <div className="lg:hidden print:block">
+        <MoreLists synthesis={synthesis} personas={personas} head={h3} />
+      </div>
     </section>
+  );
+}
+
+/** Markdown (download, copy) and the browser's print to PDF (docs/v1.md §6). No public link. */
+function ExportBar({ id, withTranscript, onWithTranscript }: { id: string; withTranscript: boolean; onWithTranscript: (on: boolean) => void }) {
+  const t = useT();
+  const locale = useLocale();
+  const [copied, setCopied] = useState(false);
+  const url = `/api/sessions/${id}/export?lang=${locale}${withTranscript ? "&transcript=1" : ""}`;
+  const copy = async () => {
+    // ponytail: fetch then write; Safari may refuse the clipboard after an await. A ClipboardItem with a promise if it does.
+    const res = await fetch(url);
+    if (!res.ok) return;
+    await navigator.clipboard.writeText(await res.text());
+    setCopied(true);
+  };
+  const print = () => window.print();
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2 print:hidden">
+      <label className="mr-1 flex items-center gap-1.5 text-sm">
+        <input type="checkbox" checked={withTranscript} onChange={(e) => onWithTranscript(e.target.checked)} />
+        {t("export.transcript")}
+      </label>
+      <Button asChild variant="outline" size="sm" className="rounded-full">
+        <a href={url} download>
+          {t("export.download")}
+        </a>
+      </Button>
+      <Button variant="outline" size="sm" className="rounded-full" onClick={copy}>
+        {copied ? t("export.copied") : t("export.copy")}
+      </Button>
+      <Button variant="outline" size="sm" className="rounded-full" onClick={print}>
+        {t("export.print")}
+      </Button>
+    </div>
   );
 }
 
@@ -449,29 +552,7 @@ export function SessionPanel({ id, state }: { id: string; state: SessionState })
       {!state.ended && state.cost.estimate !== null && (
         <p className="mt-1 text-xs text-muted-foreground">{t("session.estimate", { cost: money(state.cost.estimate) })}</p>
       )}
-      {state.synthesis &&
-        (
-          [
-            ["session.risks", state.synthesis.risks],
-            ["session.openQuestions", state.synthesis.open_questions],
-            ["session.unverified", state.synthesis.unverified],
-          ] as const
-        ).map(
-          ([title, items]) =>
-            items.length > 0 && (
-              <div key={title}>
-                <p className={head}>{t(title)}</p>
-                <ul className="space-y-1.5 text-sm">
-                  {items.map((x, i) => (
-                    <li key={i}>
-                      {x.text}
-                      <Sources sources={x.sources} personas={state.personas} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ),
-        )}
+      {state.synthesis && <MoreLists synthesis={state.synthesis} personas={state.personas} head={head} />}
       {!state.synthesis && clashes.length > 0 && (
         <>
           <p className={head}>{t("session.clashes")}</p>
