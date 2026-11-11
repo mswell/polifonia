@@ -1,8 +1,8 @@
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useReducer, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { EndReason, EventType, ModeratorNotes, Synthesis } from "../../server/session.ts";
 import { api, type ModelRef, type SnapshotPersona } from "../api";
-import { useMoney, useT } from "../i18n";
+import { useLocale, useMoney, useT } from "../i18n";
 
 const SHAPES = ["▲", "●", "◆", "■", "⬟", "★"];
 const EVENT_TYPES: EventType[] = [
@@ -166,62 +166,65 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
       {state.synthesis && (
         <SynthesisView
           synthesis={state.synthesis}
+          personas={state.personas}
           notice={
-            state.ended === "spending_limit"
-              ? t(state.rounds.length === 1 ? "session.limitBeforeCritique" : "session.limitReached")
+            state.synthesis.header.reason === "spending_limit"
+              ? t(state.synthesis.header.rounds === 1 ? "session.limitBeforeCritique" : "session.limitReached")
               : undefined
           }
         />
       )}
 
-      {state.rounds.map((r, i) => (
-        <section key={r.round}>
-          <p className="mt-6 mb-1 text-center text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-            {t("session.round", { round: String(r.round) })}
-            {r.round === 1 && ` · ${t("session.opening")}`}
-          </p>
-          {r.turns.map((turn) => (
-            <div key={turn.personaId} className="my-3.5 flex items-end gap-3" style={{ ["--c" as string]: `var(--seat-${seatOf(turn.personaId) % 6})` }}>
-              <Glyph seat={seatOf(turn.personaId)} />
-              <div className="max-w-[620px] rounded-[20px] rounded-bl-md border bg-card px-4 py-2.5">
-                <div className="flex flex-wrap items-baseline gap-x-2">
-                  <b className="font-display text-sm" style={{ color: "var(--c)" }}>
-                    {turn.name}
-                  </b>
-                  <span className="font-mono text-[11.5px] text-muted-foreground">
-                    {turn.model.model} · {turn.costUnknown ? t("model.costUnknown") : money(turn.cost)}
-                  </span>
-                </div>
-                <p className="whitespace-pre-wrap text-[15px] leading-relaxed">
-                  {turn.text}
-                  {turn.truncated && <span className="text-muted-foreground"> {t("session.truncated")}</span>}
-                </p>
-              </div>
-            </div>
-          ))}
-          {r.failed.map((f) => (
-            <p key={f.personaId} className="my-2 flex items-center gap-3 text-sm text-muted-foreground">
-              <Glyph seat={seatOf(f.personaId)} size={28} />
-              {t("session.turnFailed", { name: f.name })}
+      <Collapsed when={!!state.synthesis} title={t("session.transcript")}>
+        {state.rounds.map((r, i) => (
+          <section key={r.round}>
+            <p className="mt-6 mb-1 text-center text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+              {t("session.round", { round: String(r.round) })}
+              {r.round === 1 && ` · ${t("session.opening")}`}
             </p>
-          ))}
-          {r === current && !r.notes && !state.ended &&
-            state.personas
-              .filter((p) => !r.turns.some((x) => x.personaId === p.id) && !r.failed.some((x) => x.personaId === p.id))
-              .map((p) => (
-                <div key={p.id} className="my-3.5 flex items-center gap-3 text-sm text-muted-foreground">
-                  <Glyph seat={p.seat} size={28} />
-                  <span>{p.name}</span>
-                  <Typing seat={p.seat} />
+            {r.turns.map((turn) => (
+              <div key={turn.personaId} id={turnId(r.round, turn.personaId)} className="my-3.5 flex scroll-mt-24 items-end gap-3" style={{ ["--c" as string]: `var(--seat-${seatOf(turn.personaId) % 6})` }}>
+                <Glyph seat={seatOf(turn.personaId)} />
+                <div className="max-w-[620px] rounded-[20px] rounded-bl-md border bg-card px-4 py-2.5">
+                  <div className="flex flex-wrap items-baseline gap-x-2">
+                    <b className="font-display text-sm" style={{ color: "var(--c)" }}>
+                      {turn.name}
+                    </b>
+                    <span className="font-mono text-[11.5px] text-muted-foreground">
+                      {turn.model.model} · {turn.costUnknown ? t("model.costUnknown") : money(turn.cost)}
+                    </span>
+                  </div>
+                  <p className="whitespace-pre-wrap text-[15px] leading-relaxed">
+                    {turn.text}
+                    {turn.truncated && <span className="text-muted-foreground"> {t("session.truncated")}</span>}
+                  </p>
                 </div>
-              ))}
-          {r.notes && i < state.rounds.length - 1 && (
-            <div className="mx-auto my-5 max-w-[620px] rounded-[18px] border border-dashed border-foreground/60 bg-foreground/5 px-4 py-3 text-sm">
-              <b className="font-display">{t("session.moderatorAsks")}:</b> {r.notes.provocation}
-            </div>
-          )}
-        </section>
-      ))}
+              </div>
+            ))}
+            {r.failed.map((f) => (
+              <p key={f.personaId} className="my-2 flex items-center gap-3 text-sm text-muted-foreground">
+                <Glyph seat={seatOf(f.personaId)} size={28} />
+                {t("session.turnFailed", { name: f.name })}
+              </p>
+            ))}
+            {r === current && !r.notes && !state.ended &&
+              state.personas
+                .filter((p) => !r.turns.some((x) => x.personaId === p.id) && !r.failed.some((x) => x.personaId === p.id))
+                .map((p) => (
+                  <div key={p.id} className="my-3.5 flex items-center gap-3 text-sm text-muted-foreground">
+                    <Glyph seat={p.seat} size={28} />
+                    <span>{p.name}</span>
+                    <Typing seat={p.seat} />
+                  </div>
+                ))}
+            {r.notes && i < state.rounds.length - 1 && (
+              <div className="mx-auto my-5 max-w-[620px] rounded-[18px] border border-dashed border-foreground/60 bg-foreground/5 px-4 py-3 text-sm">
+                <b className="font-display">{t("session.moderatorAsks")}:</b> {r.notes.provocation}
+              </div>
+            )}
+          </section>
+        ))}
+      </Collapsed>
 
       {state.ended && (
         <p className="mt-8 text-center text-sm text-muted-foreground">
@@ -242,29 +245,151 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
   );
 }
 
-function SynthesisView({ synthesis, notice }: { synthesis: Synthesis; notice?: string }) {
+/** The transcript folds away once the Synthesis is out; a source opens it. */
+function Collapsed({ when, title, children }: { when: boolean; title: string; children: ReactNode }) {
+  if (!when) return <>{children}</>;
+  return (
+    <details className="mt-8">
+      <summary className="cursor-pointer text-center text-sm font-semibold text-muted-foreground">{title}</summary>
+      {children}
+    </details>
+  );
+}
+
+const turnId = (round: number, personaId: string) => `turn-${round}-${personaId}`;
+type Source = { persona: string; round: number };
+
+/** Each source leads to its turn. A button, not a link: the hash is the app's route. */
+function Sources({ sources, personas }: { sources: Source[]; personas: SnapshotPersona[] }) {
   const t = useT();
-  const block = (title: string, items: string[]) =>
-    items.length > 0 && (
-      <div className="mt-4">
-        <h3 className="font-display text-base font-bold">{title}</h3>
-        <ul className="mt-1 list-disc space-y-1 pl-5 text-[15px]">
-          {items.map((x) => (
-            <li key={x}>{x}</li>
-          ))}
-        </ul>
-      </div>
+  const go = (id: string) => {
+    const el = document.getElementById(id);
+    el?.closest("details")?.setAttribute("open", "");
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+  return sources.map((s) => {
+    const p = personas.find((x) => x.name === s.persona);
+    if (!p) return null;
+    return (
+      <button
+        key={`${s.persona}-${s.round}`}
+        type="button"
+        onClick={() => go(turnId(s.round, p.id))}
+        className="ml-1.5 whitespace-nowrap rounded-full border border-current px-1.5 font-mono text-[11px] hover:bg-secondary"
+        style={{ color: `var(--seat-${p.seat % 6})` }}
+      >
+        {s.persona} · {t("session.round", { round: String(s.round) })}
+      </button>
     );
+  });
+}
+
+/** Who backs an item, as their shapes. */
+function Backers({ sources, personas }: { sources: Source[]; personas: SnapshotPersona[] }) {
+  const seats = [...new Set(sources.map((s) => personas.find((p) => p.name === s.persona)?.seat).filter((x) => x !== undefined))];
+  return (
+    <span className="mr-2 inline-flex gap-1 align-middle">
+      {seats.map((seat) => (
+        <Glyph key={seat} seat={seat} size={18} />
+      ))}
+    </span>
+  );
+}
+
+const h3 = "mt-5 font-display text-base font-bold";
+
+/** The Synthesis at the top of the Session: what to do, where they agree, where they disagree (docs/v1.md §10). */
+function SynthesisView({ synthesis, personas, notice }: { synthesis: Synthesis; personas: SnapshotPersona[]; notice?: string }) {
+  const t = useT();
+  const money = useMoney();
+  const locale = useLocale();
+  const { header, recommendation } = synthesis;
   return (
     <section className="mt-4 rounded-[22px] border bg-card p-5">
       <h2 className="font-display text-2xl font-extrabold">{t("session.synthesis")}</h2>
-      {notice && <p className="mt-1 text-sm font-semibold text-muted-foreground">{notice}</p>}
-      <div className="mt-3 rounded-2xl p-4" style={{ background: "color-mix(in srgb, var(--seat-4) 14%, var(--card))" }}>
+      <p className="mt-1 font-mono text-[11.5px] text-muted-foreground">
+        {t("session.header", {
+          date: new Date(header.date).toLocaleDateString(locale),
+          rounds: String(header.rounds),
+          reason: t(`session.reason.${header.reason}`),
+          cost: money(header.cost) + (header.costUnknown ? ` ${t("session.costUnknown")}` : ""),
+        })}
+      </p>
+      <ul className="mt-1 font-mono text-[11.5px] text-muted-foreground">
+        {header.personas.map((p) => (
+          <li key={p.name}>
+            {p.name} — {p.role} · {p.model.model}
+          </li>
+        ))}
+      </ul>
+      {notice && <p className="mt-2 text-sm font-semibold">{notice}</p>}
+
+      <div className="mt-4 rounded-2xl p-4" style={{ background: "color-mix(in srgb, var(--seat-4) 14%, var(--card))" }}>
         <h3 className="font-display text-base font-bold">{t("session.recommendation")}</h3>
-        <p className="mt-1 font-display text-lg font-semibold leading-snug">{synthesis.recommendation}</p>
+        <ol className="mt-1 list-decimal space-y-1 pl-5 text-[15px] font-semibold leading-snug">
+          {recommendation.actions.map((a, i) => (
+            <li key={i}>
+              {a.text}
+              <Sources sources={a.sources} personas={personas} />
+            </li>
+          ))}
+        </ol>
+        {recommendation.conditions.length > 0 && (
+          <>
+            <h4 className="mt-3 text-sm font-bold">{t("session.conditions")}</h4>
+            <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
+              {recommendation.conditions.map((c, i) => (
+                <li key={i}>
+                  {c.text}
+                  <Sources sources={c.sources} personas={personas} />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </div>
-      {block(t("session.consensus"), synthesis.consensus)}
-      {block(t("session.disagreements"), synthesis.disagreements)}
+
+      {synthesis.consensus.length > 0 && (
+        <>
+          <h3 className={h3}>{t("session.consensus")}</h3>
+          <ul className="mt-1 space-y-1.5 text-[15px]">
+            {synthesis.consensus.map((c, i) => (
+              <li key={i}>
+                <Backers sources={c.sources} personas={personas} />
+                {c.text}
+                <Sources sources={c.sources} personas={personas} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {synthesis.disagreements.length > 0 && (
+        <>
+          <h3 className={h3}>{t("session.disagreements")}</h3>
+          {synthesis.disagreements.map((d, i) => (
+            <div key={i} className="mt-2">
+              <p className="text-sm font-semibold">{d.topic}</p>
+              <div className="mt-1.5 grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(0,1fr))]">
+                {d.sides.map((side, i) => {
+                  const seat = personas.find((p) => p.name === side.sources[0]?.persona)?.seat;
+                  const c = seat === undefined ? "var(--border)" : `var(--seat-${seat % 6})`;
+                  return (
+                    <div key={i} className="rounded-2xl border-2 p-3 text-sm" style={{ borderColor: c }}>
+                      <Backers sources={side.sources} personas={personas} />
+                      <b>{side.position}</b>
+                      <p className="mt-1">{side.argument}</p>
+                      <p className="-ml-1.5 mt-1">
+                        <Sources sources={side.sources} personas={personas} />
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </>
+      )}
     </section>
   );
 }
@@ -324,7 +449,30 @@ export function SessionPanel({ id, state }: { id: string; state: SessionState })
       {!state.ended && state.cost.estimate !== null && (
         <p className="mt-1 text-xs text-muted-foreground">{t("session.estimate", { cost: money(state.cost.estimate) })}</p>
       )}
-      {clashes.length > 0 && (
+      {state.synthesis &&
+        (
+          [
+            ["session.risks", state.synthesis.risks],
+            ["session.openQuestions", state.synthesis.open_questions],
+            ["session.unverified", state.synthesis.unverified],
+          ] as const
+        ).map(
+          ([title, items]) =>
+            items.length > 0 && (
+              <div key={title}>
+                <p className={head}>{t(title)}</p>
+                <ul className="space-y-1.5 text-sm">
+                  {items.map((x, i) => (
+                    <li key={i}>
+                      {x.text}
+                      <Sources sources={x.sources} personas={state.personas} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ),
+        )}
+      {!state.synthesis && clashes.length > 0 && (
         <>
           <p className={head}>{t("session.clashes")}</p>
           <ul className="space-y-1 text-sm">

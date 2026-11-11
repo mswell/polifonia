@@ -33,13 +33,44 @@ const ModeratorSchema = z.object({
   provocation: z.string(),
 });
 
-// ponytail: the simple Synthesis; the six sections with sources come with the Synthesis ticket (#36).
-const SynthesisSchema = z.object({
-  consensus: z.array(z.string()),
-  disagreements: z.array(z.string()),
-  recommendation: z.string(),
-});
-export type Synthesis = z.infer<typeof SynthesisSchema>;
+/** At most `n` items: the extra ones are dropped, never rejected (docs/v1.md §6). */
+const upTo = <T extends z.ZodType>(n: number, item: T) => z.array(item).transform((list) => list.slice(0, n));
+
+/** The Synthesis sections; a source survives only if it points to a recorded turn (docs/v1.md §6). */
+function synthesisSchema(transcript: TranscriptLine[]) {
+  const sources = z
+    .array(z.object({ persona: z.string(), round: z.number() }))
+    .default([])
+    .transform((list) =>
+      list.flatMap(({ persona, round }) => {
+        // ponytail: matched by name, as the model sees it; assumes names are unique on a Table.
+        const turn = transcript.find((t) => t.round === round && t.name.toLowerCase() === persona.trim().toLowerCase());
+        return turn ? [{ persona: turn.name, round }] : [];
+      }).filter((a, i, all) => all.findIndex((b) => b.persona === a.persona && b.round === a.round) === i),
+    );
+  const item = z.object({ text: z.string(), sources });
+  return z.object({
+    consensus: upTo(5, item),
+    disagreements: upTo(4, z.object({ topic: z.string(), sides: upTo(3, z.object({ position: z.string(), argument: z.string(), sources })) })),
+    risks: upTo(5, item),
+    open_questions: upTo(4, item),
+    unverified: upTo(3, item),
+    recommendation: z.object({ actions: upTo(5, item), conditions: upTo(2, item) }),
+  });
+}
+
+/** Built by the app, never by a model. */
+export type SynthesisHeader = {
+  topic: string;
+  /** ISO 8601: it travels as JSON. */
+  date: string;
+  personas: { name: string; role: string; model: ModelRef }[];
+  rounds: number;
+  reason: EndReason;
+  cost: number;
+  costUnknown: boolean;
+};
+export type Synthesis = z.infer<ReturnType<typeof synthesisSchema>> & { header: SynthesisHeader };
 export type { ModeratorNotes };
 
 export type SnapshotPersona = PromptPersona & { id: string; seat: number; model: ModelRef };
@@ -74,6 +105,7 @@ export type EventType =
 export type SessionEvent = { seq: number; type: EventType; data: Record<string, unknown> };
 
 type TranscriptLine = { round: number; name: string; text: string };
+type RunInfo = { id: string; topic: string; snap: Snapshot; createdAt: Date };
 
 const synthesisRequest = (topic: string, transcript: TranscriptLine[]) => ({
   system: SYNTHESIS_SYSTEM,
@@ -95,7 +127,8 @@ function jsonFromText(text: string): unknown {
 }
 
 function toolSchema(schema: z.ZodType) {
-  const { $schema: _, ...json } = z.toJSONSchema(schema) as Record<string, unknown>;
+  // "input": what the model writes, before the transforms that trim it.
+  const { $schema: _, ...json } = z.toJSONSchema(schema, { io: "input" }) as Record<string, unknown>;
   return json;
 }
 
@@ -201,19 +234,31 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
   type CostMeter = ReturnType<typeof costMeter>;
 
   /** False when the Synthesis still fails: the transcript stays and the person can ask again. */
-  async function synthesize(id: string, topic: string, snap: Snapshot, transcript: TranscriptLine[], meter: CostMeter) {
-    const synthesis = await structured(
-      snap.synthesisModel,
-      synthesisRequest(topic, transcript),
-      { ...SYNTHESIS_TOOL, schema: SynthesisSchema },
+  async function synthesize(s: RunInfo, transcript: TranscriptLine[], meter: CostMeter, reason: EndReason) {
+    const sections = await structured(
+      s.snap.synthesisModel,
+      synthesisRequest(s.topic, transcript),
+      { ...SYNTHESIS_TOOL, schema: synthesisSchema(transcript) },
       meter.spend,
     );
-    if (synthesis) emit(id, "synthesis", synthesis);
+    if (sections) {
+      const header: SynthesisHeader = {
+        topic: s.topic,
+        date: s.createdAt.toISOString(),
+        personas: s.snap.personas.map((p) => ({ name: p.name, role: p.role, model: p.model })),
+        rounds: Math.max(...transcript.map((t) => t.round)),
+        reason,
+        cost: meter.total,
+        costUnknown: meter.costUnknown,
+      };
+      emit(s.id, "synthesis", { header, ...sections });
+    }
     meter.emit();
-    return !!synthesis;
+    return !!sections;
   }
 
-  async function run(id: string, topic: string, snap: Snapshot) {
+  async function run(info: RunInfo) {
+    const { id, topic, snap } = info;
     const meter = costMeter(id, { total: 0, costUnknown: false });
     const transcript: TranscriptLine[] = [];
     const lastTurn = new Map<string, string>();
@@ -325,8 +370,8 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
         }
       }
 
-      // No turn at all means nothing to synthesize.
-      if (transcript.length > 0 && !(await synthesize(id, topic, snap, transcript, meter))) reason = "failure";
+      // No turn at all means nothing to synthesize. A failed Synthesis keeps the reason: its absence says it failed.
+      if (transcript.length > 0) await synthesize(info, transcript, meter, reason);
     } catch (err) {
       // Model failures are handled above; this is a bug or the database.
       reason = "failure";
@@ -357,7 +402,13 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
         return null;
       resynthesizing.add(row.id);
       try {
-        return await synthesize(row.id, row.topic, row.snapshot as Snapshot, transcript, costMeter(row.id, { total: row.cost, costUnknown: row.costUnknown }));
+        const reason = stored.find((e) => e.type === "session.ended")!.data.reason as EndReason;
+        return await synthesize(
+          { id: row.id, topic: row.topic, snap: row.snapshot as Snapshot, createdAt: row.createdAt },
+          transcript,
+          costMeter(row.id, { total: row.cost, costUnknown: row.costUnknown }),
+          reason,
+        );
       } finally {
         resynthesizing.delete(row.id);
         lastSeq.delete(row.id);
@@ -415,7 +466,7 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
       db.insert(sessionRun).values({ id, userId, topic, snapshot, status: "running", createdAt }).run();
       emit(id, "session.started", { topic, maxRounds: MAX_ROUNDS, ...snapshot });
       active.add(id);
-      run(id, topic, snapshot).catch((err) => console.error(`session ${id}: could not record the end`, err));
+      run({ id, topic, snap: snapshot, createdAt }).catch((err) => console.error(`session ${id}: could not record the end`, err));
       return { session: { id, topic, status: "running" as const, tableName: snapshot.tableName, cost: 0, costUnknown: false, createdAt } };
     },
   };

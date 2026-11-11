@@ -88,8 +88,12 @@ export function moderatorPrompt(topic: string, round: number, turns: { name: str
 export const SYNTHESIS_SYSTEM = [
   "You write the Synthesis of a Session: a Table of Personas discussed a Topic in Rounds.",
   `Call the tool ${SYNTHESIS_TOOL.name}. If you cannot call tools, reply with only the JSON object it describes.`,
-  "consensus: points everyone accepts. disagreements: who disagrees with whom, about what, and each side's strongest argument; never dilute a disagreement into consensus.",
-  "recommendation: one clear decision and the condition that would change it.",
+  "consensus (up to 5): points everyone accepts.",
+  "disagreements (up to 4): what about, with up to 3 sides each; a side has its position and its strongest argument. Never dilute a disagreement into consensus.",
+  "risks (up to 5). open_questions (up to 4): what the Table could not answer. unverified (up to 3): numbers and claims stated as fact that nobody backed up.",
+  "recommendation: up to 5 actions to take now, and up to 2 conditions that would change the decision.",
+  "Every item and every side has sources: the turns behind it, each as the Persona's name and the Round number, as in the transcript.",
+  "Keep each text under about 300 characters, and the whole Synthesis around 600 to 700 words.",
   "Do not invent positions that are not in the transcript. Separate fact from opinion.",
   LANGUAGE,
 ].join("\n");

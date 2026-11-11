@@ -22,7 +22,23 @@ const summary = (s: Partial<Summary> = {}): Summary => ({
   provocation: "What if the budget were half?",
   ...s,
 });
-const SYNTHESIS = { consensus: ["Wait a quarter"], disagreements: ["CFO vs CEO on spend"], recommendation: "Pilot first." };
+const src = (persona: string, round: number) => ({ persona, round });
+const SYNTHESIS = {
+  consensus: [{ text: "Wait a quarter", sources: [src("CFO", 1), src("CEO", 1)] }],
+  disagreements: [
+    {
+      topic: "Spend",
+      sides: [
+        { position: "Cut", argument: "Cash is short", sources: [src("CFO", 2)] },
+        { position: "Grow", argument: "The market will not wait", sources: [src("CEO", 2)] },
+      ],
+    },
+  ],
+  risks: [{ text: "Running out of cash", sources: [src("CFO", 1)] }],
+  open_questions: [{ text: "How big is the market?", sources: [] }],
+  unverified: [{ text: "Sales grow 40% a year", sources: [src("CEO", 1)] }],
+  recommendation: { actions: [{ text: "Pilot first.", sources: [src("CFO", 2)] }], conditions: [{ text: "Unless cash doubles.", sources: [] }] },
+};
 
 /** Scripts the faux provider by role: Personas talk, the Moderator returns `summaries` in order, then the Synthesis. */
 function script(
@@ -31,6 +47,8 @@ function script(
   opts: {
     turnChars?: number;
     gate?: Promise<void>;
+    /** What the Synthesis model records; SYNTHESIS by default. */
+    synthesis?: unknown;
     /** Overrides a reply: `n` counts the calls so far for that role (or that Persona), from 1. */
     reply?: (who: string, n: number) => AssistantMessage | undefined;
   } = {},
@@ -57,7 +75,7 @@ function script(
     }
     if (system.startsWith("You write the Synthesis")) {
       seen.push({ role: "synthesis", system, prompt, reasoning });
-      return fauxAssistantMessage([fauxToolCall("record_synthesis", SYNTHESIS)], { stopReason: "toolUse" });
+      return fauxAssistantMessage([fauxToolCall("record_synthesis", (opts.synthesis ?? SYNTHESIS) as never)], { stopReason: "toolUse" });
     }
     const name = /Persona "([^"]+)"/.exec(system)?.[1];
     seen.push({ role: "persona", system, prompt, reasoning, name });
@@ -133,7 +151,7 @@ describe("a Session", () => {
     const { events } = await finished(app, cookie, session.id);
     expect(rounds(events)).toEqual([1, 2, 3, 4]);
     expect(ended(events)).toBe("max_rounds");
-    expect(events.find((e: { type: string }) => e.type === "synthesis").data).toEqual(SYNTHESIS);
+    expect(events.find((e: { type: string }) => e.type === "synthesis").data).toMatchObject(SYNTHESIS);
   });
 
   it("feeds each call only what the protocol allows, with the right reasoning level", async () => {
@@ -177,6 +195,74 @@ describe("a Session", () => {
 
 type Ev = { type: string; data: any };
 const costs = (events: Ev[]) => events.filter((e) => e.type === "cost").map((e) => e.data);
+
+describe("the Synthesis", () => {
+  const many = (n: number, sources = [src("CFO", 1)]) => Array.from({ length: n }, (_, i) => ({ text: `item ${i + 1}`, sources }));
+
+  it("cuts the items beyond each section's maximum", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    const side = { position: "p", argument: "a", sources: [] };
+    script(faux, [summary(), summary({ continue: false })], {
+      synthesis: {
+        consensus: many(7),
+        disagreements: Array.from({ length: 6 }, (_, i) => ({ topic: `d${i + 1}`, sides: [side, side, side, side, side] })),
+        risks: many(8),
+        open_questions: many(6),
+        unverified: many(5),
+        recommendation: { actions: many(9), conditions: many(4) },
+      },
+    });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    const s = events.find((e: Ev) => e.type === "synthesis").data;
+    expect(s.consensus.map((x: { text: string }) => x.text)).toEqual(["item 1", "item 2", "item 3", "item 4", "item 5"]);
+    expect(s.disagreements).toHaveLength(4);
+    expect(s.disagreements[0].sides).toHaveLength(3);
+    expect(s.risks).toHaveLength(5);
+    expect(s.open_questions).toHaveLength(4);
+    expect(s.unverified).toHaveLength(3);
+    expect(s.recommendation.actions).toHaveLength(5);
+    expect(s.recommendation.conditions).toHaveLength(2);
+  });
+
+  it("keeps only sources that point to a recorded turn", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    script(faux, [summary(), summary({ continue: false })], {
+      synthesis: {
+        ...SYNTHESIS,
+        // Round 3 never ran, nobody is called Bob; "cfo" is the CFO, written loosely, then again.
+        consensus: [{ text: "x", sources: [src("CFO", 1), src("CEO", 3), src("Bob", 1), src("cfo", 2), src("CFO", 2)] }],
+      },
+    });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    expect(events.find((e: Ev) => e.type === "synthesis").data.consensus[0].sources).toEqual([src("CFO", 1), src("CFO", 2)]);
+  });
+
+  it("comes with a header built by the app: Topic, date, Personas, Rounds, end reason and total cost", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    script(faux, [summary(), summary(), summary({ new_arguments: [] })]);
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "Open a store in Chile?" }, cookie));
+    const { events, session: done } = await finished(app, cookie, session.id);
+    const { header } = events.find((e: Ev) => e.type === "synthesis").data;
+    expect(header).toEqual({
+      topic: "Open a store in Chile?",
+      date: session.createdAt,
+      personas: [
+        { name: "CFO", role: "CFO", model: { provider: "faux", model: "faux-strong" } },
+        { name: "CEO", role: "CEO", model: { provider: "faux", model: "faux-strong" } },
+      ],
+      rounds: 3,
+      reason: "no_new_arguments",
+      cost: done.cost,
+      costUnknown: false,
+    });
+    expect(header.cost).toBeGreaterThan(0);
+  });
+});
 
 // Personas on faux-strong ($3 in / $15 out per million). A 4000-character turn is 1000 output tokens: $0.015.
 // The Synthesis estimate (faux-strong, 6000-token output cap) alone is $0.09.
@@ -328,13 +414,14 @@ describe("failures", () => {
     const { events } = await finished(app, cookie, session.id);
     expect(events.some((e: Ev) => e.type === "synthesis")).toBe(false);
     expect(events.filter((e: Ev) => e.type === "turn")).toHaveLength(4);
-    expect(ended(events)).toBe("failure");
+    // The reason is how the Rounds ended; the missing Synthesis shows it failed.
+    expect(ended(events)).toBe("moderator");
 
     const again = await call(app, "POST", `/api/sessions/${session.id}/synthesis`, undefined, cookie);
     expect(again.status).toBe(200);
-    expect((await json(again)).synthesis).toEqual(SYNTHESIS);
+    expect((await json(again)).synthesis).toMatchObject(SYNTHESIS);
     const after = (await json(await call(app, "GET", `/api/sessions/${session.id}`, undefined, cookie))).events;
-    expect(after.find((e: Ev) => e.type === "synthesis").data).toEqual(SYNTHESIS);
+    expect(after.find((e: Ev) => e.type === "synthesis").data).toMatchObject({ ...SYNTHESIS, header: { reason: "moderator", rounds: 2 } });
     expect(costs(after).at(-1).total).toBeGreaterThan(costs(events).at(-1).total);
     // It has a Synthesis now: no second one.
     expect((await call(app, "POST", `/api/sessions/${session.id}/synthesis`, undefined, cookie)).status).toBe(409);
