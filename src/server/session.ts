@@ -6,7 +6,7 @@ import { z } from "zod";
 import { isLocale } from "../web/translations.ts";
 import type { Db } from "./db.ts";
 import { exportFileName, synthesisMarkdown } from "./export.ts";
-import { findTable, InputError, libraryErrors, NotFound, readBody, type AuthedEnv } from "./library.ts";
+import { findTable, InputError, builtInTableView, libraryErrors, NotFound, readBody, type AuthedEnv } from "./library.ts";
 import type { Llm, ModelRef, Reasoning } from "./llm.ts";
 import {
   critiquePrompt,
@@ -429,7 +429,8 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
       const topic = typeof input.topic === "string" ? input.topic.trim() : "";
       if (!topic) throw new InputError({ error: "required", field: "topic" });
       if (topic.length > 4000) throw new InputError({ error: "too_long", field: "topic" });
-      const table = typeof input.tableId === "string" ? findTable(db, llm, userId, input.tableId) : undefined;
+      const table =
+        typeof input.tableId === "string" ? (builtInTableView(llm, input.tableId) ?? findTable(db, llm, userId, input.tableId)) : undefined;
       if (!table) throw new InputError({ error: "unknown_table", field: "tableId" });
       if (table.incomplete) throw new InputError({ error: "table_incomplete", field: "tableId" });
 

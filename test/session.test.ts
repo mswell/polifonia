@@ -9,7 +9,7 @@ import {
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
-import { addAccount, appWithFaux, call, json, makeApp, type App } from "./helpers.ts";
+import { addAccount, appWithFaux, call, json, makeApp, makeFaux, signUpAdmin, type App } from "./helpers.ts";
 
 type Summary = { positions: Record<string, string>; clashes: string[]; new_arguments: string[]; continue: boolean; provocation: string };
 type Seen = { role: "persona" | "moderator" | "synthesis"; system: string; prompt: string; reasoning?: string; name?: string };
@@ -629,5 +629,51 @@ describe("the events stream", () => {
     expect(types.at(-1)).toBe("session.ended");
     const ids = [...text.matchAll(/^id: (\d+)$/gm)].map((m) => Number(m[1]));
     expect(ids).toEqual(ids.map((_, i) => i + 1));
+  });
+});
+
+describe("built-in Tables", () => {
+  it("start a Session with no setup: models spread over the Personas, Moderator intermediate, Synthesis strong", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    script(faux, [summary(), summary({ continue: false })]);
+    const res = await call(app, "POST", "/api/sessions", { tableId: "builtin:board:en", topic: "Chile or Brazil?" }, cookie);
+    expect(res.status).toBe(201);
+    const { events } = await finished(app, cookie, (await json(res)).session.id);
+    const started = events[0].data;
+    expect(started.tableName).toBe("Executive board");
+    // One vendor: its enabled models take turns.
+    expect(started.personas.map((p: any) => `${p.name} ${p.model.model}`)).toEqual([
+      "CEO faux-strong",
+      "CFO faux-mid",
+      "COO faux-strong",
+      "Legal faux-mid",
+      "Devil's advocate faux-strong",
+    ]);
+    expect(started.moderatorModel).toEqual({ provider: "faux", model: "faux-mid" });
+    expect(started.synthesisModel).toEqual({ provider: "faux", model: "faux-strong" });
+    expect(ended(events)).toBe("moderator");
+  });
+});
+
+describe("built-in Tables, several vendors", () => {
+  it("give each Persona a different vendor while there are vendors left", async () => {
+    const [a, b] = [makeFaux(), makeFaux("faux2")];
+    const app = makeApp({ llm: { extraProviders: [a.kind, b.kind] } });
+    const cookie = await signUpAdmin(app);
+    for (const f of [a, b]) {
+      f.ok();
+      await call(app, "PUT", `/api/admin/providers/${f.kind.id}`, { apiKey: "sk" }, cookie);
+      script(f.faux, [summary(), summary({ continue: false })]);
+    }
+    const res = await call(app, "POST", "/api/sessions", { tableId: "builtin:board:pt-BR", topic: "Chile?" }, cookie);
+    const { events } = await finished(app, cookie, (await json(res)).session.id);
+    expect(events[0].data.tableName).toBe("Board executivo");
+    expect(events[0].data.personas.map((p: any) => `${p.name} ${p.model.provider}/${p.model.model}`)).toEqual([
+      "CEO faux/faux-strong",
+      "CFO faux2/faux-strong",
+      "COO faux/faux-mid",
+      "Jurídico faux2/faux-mid",
+      "Advogado do diabo faux/faux-strong",
+    ]);
   });
 });

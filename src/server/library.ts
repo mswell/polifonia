@@ -3,6 +3,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import type { Db } from "./db.ts";
 import type { Llm, ModelRef } from "./llm.ts";
+import { findBuiltIn, spreadModels } from "./built-in-tables.ts";
 import { persona, table, tablePersona } from "./schema.ts";
 
 export type PersonaView = {
@@ -110,6 +111,42 @@ function tableView(db: Db, llm: Llm, t: typeof table.$inferSelect): TableView {
 export function findTable(db: Db, llm: Llm, userId: string, id: string) {
   const row = db.select().from(table).where(and(eq(table.id, id), eq(table.userId, userId))).get();
   return row && tableView(db, llm, row);
+}
+
+/**
+ * A built-in Table as a Session or a copy sees it: the enabled models spread over its Personas,
+ * the Moderator on the intermediate default, the Synthesis on the strong one (docs/v1.md §2).
+ * Undefined when `id` is not a built-in Table.
+ */
+export function builtInTableView(llm: Llm, id: string): TableView | undefined {
+  const builtIn = findBuiltIn(id);
+  if (!builtIn) return undefined;
+  const { models, defaults } = llm.enabledModels();
+  if (!models.length || !defaults.strong || !defaults.intermediate) throw new InputError({ error: "no_models" });
+  const picks = spreadModels(models, builtIn.personas.length);
+  return {
+    id,
+    name: builtIn.name,
+    description: null,
+    personas: builtIn.personas.map((p, i) => ({
+      id: `${id}:${i}`,
+      name: p.name,
+      role: p.role,
+      stake: p.stake,
+      values: p.values ?? null,
+      distrusts: p.distrusts ?? null,
+      tone: p.tone ?? null,
+      model: { provider: picks[i].provider, model: picks[i].id },
+      modelAvailable: true,
+    })),
+    moderatorModel: defaults.intermediate,
+    moderatorModelAvailable: true,
+    synthesisModel: defaults.strong,
+    synthesisModelAvailable: true,
+    spendingLimit: 1,
+    incomplete: false,
+    sameModelWarning: new Set(picks).size === 1,
+  };
 }
 
 /** Maps input errors to 400 and records the caller doesn't own to 404. */
@@ -287,6 +324,47 @@ export function libraryRoutes(db: Db, llm: Llm) {
       writeSeats(current.id, personaIds);
     });
     return c.json({ table: tableOut(row) });
+  });
+
+  /** "Edit" on a built-in Table: copies it and its Personas into the caller's library, models as a Session would get them. */
+  app.post("/built-in-tables/:id/copy", (c) => {
+    const builtIn = builtInTableView(llm, c.req.param("id"));
+    if (!builtIn) throw new NotFound();
+    const userId = c.get("userId");
+    const now = new Date();
+    const personas = builtIn.personas.map((p) => ({
+      id: crypto.randomUUID(),
+      userId,
+      name: p.name,
+      role: p.role,
+      stake: p.stake,
+      values: p.values,
+      distrusts: p.distrusts,
+      tone: p.tone,
+      modelProvider: p.model.provider,
+      modelId: p.model.model,
+      createdAt: now,
+      updatedAt: now,
+    }));
+    const row = {
+      id: crypto.randomUUID(),
+      userId,
+      name: builtIn.name,
+      description: null,
+      moderatorProvider: builtIn.moderatorModel.provider,
+      moderatorModel: builtIn.moderatorModel.model,
+      synthesisProvider: builtIn.synthesisModel.provider,
+      synthesisModel: builtIn.synthesisModel.model,
+      spendingLimit: builtIn.spendingLimit,
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.transaction(() => {
+      db.insert(persona).values(personas).run();
+      db.insert(table).values(row).run();
+      writeSeats(row.id, personas.map((p) => p.id));
+    });
+    return c.json({ table: tableOut(row) }, 201);
   });
 
   app.delete("/tables/:id", (c) => {

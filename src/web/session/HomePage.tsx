@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ErrorLine } from "../admin/ProviderForms";
+import { builtInTables } from "../../server/built-in-tables.ts";
 import { api, useErrorText, type Table } from "../api";
-import { useT } from "../i18n";
+import { useLocale, useT } from "../i18n";
 
-/** "What is the Topic?" with a saved Table, then start (docs/v1.md §10). Topic-first suggestion comes with #39. */
+/** "What is the Topic?" with a saved or built-in Table, then start (docs/v1.md §10). Topic-first suggestion comes with #39. */
 export function HomePage({ onStarted }: { onStarted: (id: string) => void }) {
   const t = useT();
+  const builtIn = builtInTables(useLocale());
   const errorText = useErrorText();
   const [tables, setTables] = useState<Table[] | null>(null);
   const [tableId, setTableId] = useState("");
@@ -18,7 +20,7 @@ export function HomePage({ onStarted }: { onStarted: (id: string) => void }) {
   useEffect(() => {
     api<{ tables: Table[] }>("GET", "/api/tables").then((r) => {
       setTables(r.tables);
-      setTableId(r.tables.find((x) => !x.incomplete)?.id ?? "");
+      setTableId(r.tables.find((x) => !x.incomplete)?.id ?? builtIn[0].id);
     });
   }, []);
 
@@ -66,29 +68,34 @@ export function HomePage({ onStarted }: { onStarted: (id: string) => void }) {
             className="w-full resize-none bg-transparent text-xl leading-snug outline-none"
           />
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-            {tables.length ? (
-              <label className="flex items-center gap-2 text-sm">
-                <span className="text-muted-foreground">{t("home.table")}</span>
-                <select
-                  value={tableId}
-                  onChange={(e) => {
-                    setTableId(e.target.value);
-                    setUnavailable(null);
-                  }}
-                  className="h-8 rounded-full border bg-transparent px-3"
-                >
-                  {tables.map((tb) => (
-                    <option key={tb.id} value={tb.id} disabled={tb.incomplete}>
-                      {tb.name}
+            <label className="flex items-center gap-2 text-sm">
+              <span className="text-muted-foreground">{t("home.table")}</span>
+              <select
+                value={tableId}
+                onChange={(e) => {
+                  setTableId(e.target.value);
+                  setUnavailable(null);
+                }}
+                className="h-8 max-w-56 rounded-full border bg-transparent px-3"
+              >
+                {tables.length > 0 && (
+                  <optgroup label={t("tables.title")}>
+                    {tables.map((tb) => (
+                      <option key={tb.id} value={tb.id} disabled={tb.incomplete}>
+                        {tb.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label={t("tables.builtIn")}>
+                  {builtIn.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
                     </option>
                   ))}
-                </select>
-              </label>
-            ) : (
-              <a href="#tables" className="text-sm text-muted-foreground underline underline-offset-4">
-                {t("home.noTables")}
-              </a>
-            )}
+                </optgroup>
+              </select>
+            </label>
             <Button onClick={() => start()} disabled={busy || !topic.trim() || !tableId} className="rounded-full">
               {t("home.start")}
             </Button>
@@ -105,6 +112,25 @@ export function HomePage({ onStarted }: { onStarted: (id: string) => void }) {
       )}
       <div className="mt-3">
         <ErrorLine text={error} />
+      </div>
+      <h2 className="mt-8 mb-3 text-sm text-muted-foreground">{t("home.builtIn")}</h2>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {builtIn.map((r) => (
+          <button
+            key={r.id}
+            type="button"
+            onClick={() => {
+              setTopic(r.topic);
+              setTableId(r.id);
+              setUnavailable(null);
+            }}
+            aria-pressed={tableId === r.id && topic === r.topic}
+            className="rounded-[22px] border bg-card p-4 text-left transition-colors hover:border-foreground/40 aria-pressed:border-foreground"
+          >
+            <span className="font-display font-bold">{r.name}</span>
+            <span className="mt-1 line-clamp-2 block text-sm text-muted-foreground">{r.topic}</span>
+          </button>
+        ))}
       </div>
     </section>
   );

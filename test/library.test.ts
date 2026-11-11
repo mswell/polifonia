@@ -194,3 +194,37 @@ describe("privacy", () => {
     }
   });
 });
+
+describe("built-in Tables", () => {
+  it("are read-only: editing copies one into the account, in the language it was in", async () => {
+    const { app, cookie } = await appWithFaux();
+    const id = encodeURIComponent("builtin:audit:pt-BR");
+    expect((await call(app, "PUT", `/api/tables/${id}`, { name: "x" }, cookie)).status).toBe(404);
+
+    const res = await call(app, "POST", `/api/built-in-tables/${id}/copy`, undefined, cookie);
+    expect(res.status).toBe(201);
+    const { table } = await json(res);
+    expect(table).toMatchObject({
+      name: "Auditoria",
+      moderatorModel: { provider: "faux", model: "faux-mid" },
+      synthesisModel: { provider: "faux", model: "faux-strong" },
+      spendingLimit: 1,
+      sameModelWarning: false,
+    });
+    expect(table.personas.map((p: any) => `${p.name} ${p.model.model}`)).toEqual([
+      "Auditor interno faux-strong",
+      "Controller faux-mid",
+      "Compliance faux-strong",
+      "Gerente de compras faux-mid",
+    ]);
+    expect(table.personas[3]).toMatchObject({ values: "Defende o time.", distrusts: "Controle que só existe para o papel.", tone: null });
+
+    // The copy is an ordinary Table and its Personas sit in the library.
+    expect((await json(await call(app, "GET", "/api/tables", undefined, cookie))).tables.map((t: any) => t.id)).toEqual([table.id]);
+    expect((await json(await call(app, "GET", "/api/personas", undefined, cookie))).personas).toHaveLength(4);
+    const ids = table.personas.slice(0, 2).map((p: any) => p.id);
+    expect((await call(app, "PUT", `/api/tables/${table.id}`, { name: "Minha auditoria", personaIds: ids }, cookie)).status).toBe(200);
+
+    expect((await call(app, "POST", `/api/built-in-tables/${encodeURIComponent("builtin:nope:en")}/copy`, undefined, cookie)).status).toBe(404);
+  });
+});

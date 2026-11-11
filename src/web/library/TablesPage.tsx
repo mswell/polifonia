@@ -4,7 +4,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ErrorLine } from "../admin/ProviderForms";
 import { api, useErrorText, type ModelRef, type ModelsInfo, type Persona, type Table } from "../api";
-import { useMoney, useT } from "../i18n";
+import { builtInTables } from "../../server/built-in-tables.ts";
+import { useLocale, useMoney, useT } from "../i18n";
 import { ModelSelect } from "./ModelSelect";
 
 const card = "rounded-[22px] border bg-card p-5";
@@ -12,8 +13,11 @@ const card = "rounded-[22px] border bg-card p-5";
 export function TablesPage({ models }: { models: ModelsInfo }) {
   const t = useT();
   const money = useMoney();
+  const locale = useLocale();
   const [list, setList] = useState<Table[] | null>(null);
   const [editing, setEditing] = useState<Table | "new" | null>(null);
+  const errorText = useErrorText();
+  const [copyError, setCopyError] = useState<string | null>(null);
   const load = useCallback(() => {
     api<{ tables: Table[] }>("GET", "/api/tables").then((r) => setList(r.tables));
   }, []);
@@ -69,6 +73,34 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
             {t("table.personaCount", { count: String(tb.personas.length) })} · {money(tb.spendingLimit)}
           </p>
           <Warnings table={tb} />
+        </div>
+      ))}
+      <h2 className="mt-6 font-display text-2xl font-bold tracking-tight">{t("tables.builtIn")}</h2>
+      <p className="-mt-2 text-sm text-muted-foreground">{t("tables.builtInHint")}</p>
+      <ErrorLine text={copyError} />
+      {builtInTables(locale).map((r) => (
+        <div key={r.id} className={card}>
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="font-display text-lg font-bold">{r.name}</h2>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={async () => {
+                setCopyError(null);
+                try {
+                  const copy = await api<{ table: Table }>("POST", `/api/built-in-tables/${encodeURIComponent(r.id)}/copy`);
+                  load();
+                  setEditing(copy.table);
+                } catch (err) {
+                  setCopyError(errorText(err));
+                }
+              }}
+            >
+              {t("action.edit")}
+            </Button>
+          </div>
+          <p className="mt-2 text-sm">{r.personas.map((p) => p.name).join(" · ")}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{r.topic}</p>
         </div>
       ))}
     </div>

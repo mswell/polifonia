@@ -21,9 +21,9 @@ export function fakeEnv(vars: Record<string, string> = {}): AuthContext {
 const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
 /** A scripted provider that behaves like a real one: it needs a key (FAUX_API_KEY or saved). */
-export function makeFaux() {
+export function makeFaux(id = "faux") {
   const faux = fauxProvider({
-    provider: "faux",
+    provider: id,
     models: [
       { id: "faux-strong", name: "Faux Strong", cost: { input: 3, output: 15, cacheRead: 0, cacheWrite: 0 } },
       { id: "faux-mid", name: "Faux Mid", cost: { input: 1, output: 5, cacheRead: 0, cacheWrite: 0 } },
@@ -32,8 +32,8 @@ export function makeFaux() {
     ],
   });
   const kind: ProviderKind = {
-    id: "faux",
-    name: "Faux",
+    id,
+    name: id,
     strong: ["faux-strong"],
     intermediate: ["faux-mid"],
     create: () => ({ ...faux.provider, auth: { apiKey: envApiKeyAuth("Faux key", ["FAUX_API_KEY"]) } }),
