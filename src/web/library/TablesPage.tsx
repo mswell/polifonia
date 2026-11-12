@@ -7,6 +7,7 @@ import { api, useErrorText, type ModelRef, type ModelsInfo, type Persona, type T
 import { builtInTables } from "../../server/built-in-tables.ts";
 import { useLocale, useMoney, useT } from "../i18n";
 import { ModelSelect } from "./ModelSelect";
+import { TableReview, type ReviewedPersona } from "./TableReview";
 
 const card = "rounded-[22px] border bg-card p-5";
 
@@ -22,6 +23,11 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
     api<{ tables: Table[] }>("GET", "/api/tables").then((r) => setList(r.tables));
   }, []);
   useEffect(load, [load]);
+  /** Accepting a Persona from the Table review; on a built-in Table this makes a copy. */
+  const accept = (id: string) => async (p: ReviewedPersona) => {
+    await api("POST", `/api/tables/${encodeURIComponent(id)}/personas`, { persona: p, replace: p.replaces });
+    load();
+  };
 
   if (!list) return null;
   if (editing)
@@ -73,6 +79,7 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
             {t("table.personaCount", { count: String(tb.personas.length) })} · {money(tb.spendingLimit)}
           </p>
           <Warnings table={tb} />
+          <TableReview request={{ tableId: tb.id }} seats={tb.personas.map((p) => p.name)} onAccept={accept(tb.id)} />
         </div>
       ))}
       <h2 className="mt-6 font-display text-2xl font-bold tracking-tight">{t("tables.builtIn")}</h2>
@@ -101,6 +108,13 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
           </div>
           <p className="mt-2 text-sm">{r.personas.map((p) => p.name).join(" · ")}</p>
           <p className="mt-2 text-sm text-muted-foreground">{r.topic}</p>
+          <TableReview
+            request={{ tableId: r.id, topic: r.topic }}
+            seats={r.personas.map((p) => p.name)}
+            onAccept={accept(r.id)}
+            hint={t("review.builtInCopy")}
+            closeOnAccept
+          />
         </div>
       ))}
     </div>

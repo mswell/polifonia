@@ -9,10 +9,12 @@ import {
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
+import { findBuiltIn } from "../src/server/built-in-tables.ts";
+import { suggestion } from "../src/server/schema.ts";
 import { addAccount, appWithFaux, call, json, makeApp, makeFaux, signUpAdmin, type App } from "./helpers.ts";
 
 type Summary = { positions: Record<string, string>; clashes: string[]; new_arguments: string[]; continue: boolean; provocation: string };
-type Seen = { role: "persona" | "moderator" | "synthesis" | "suggestion"; system: string; prompt: string; reasoning?: string; name?: string };
+type Seen = { role: "persona" | "moderator" | "synthesis" | "suggestion" | "review"; system: string; prompt: string; reasoning?: string; name?: string };
 
 const summary = (s: Partial<Summary> = {}): Summary => ({
   positions: { CFO: "cut costs", CEO: "grow" },
@@ -47,6 +49,14 @@ const SUGGESTED = [
   { name: "Engineer", role: "Builds it", stake: "Works weekends if scope grows" },
 ];
 
+const REVIEWED = {
+  note: "Biased: 2 of 2 think about money",
+  personas: [
+    { name: "Customer", role: "Buys the product", stake: "Pays more if prices rise" },
+    { name: "Engineer", role: "Builds it", stake: "Works weekends if scope grows" },
+  ],
+};
+
 /** Scripts the faux provider by role: Personas talk, the Moderator returns `summaries` in order, then the Synthesis. */
 function script(
   faux: { setResponses(steps: FauxResponseFactory[]): void },
@@ -58,6 +68,8 @@ function script(
     synthesis?: unknown;
     /** What each suggestion call records, by call number from 1; SUGGESTED by default. */
     suggested?: (n: number) => unknown;
+    /** What each Table review records, by call number from 1; REVIEWED by default. */
+    reviewed?: (n: number) => unknown;
     /** Overrides a reply: `n` counts the calls so far for that role (or that Persona), from 1. */
     reply?: (who: string, n: number) => AssistantMessage | undefined;
   } = {},
@@ -86,6 +98,11 @@ function script(
       seen.push({ role: "suggestion", system, prompt, reasoning });
       const n = seen.filter((x) => x.role === "suggestion").length;
       return fauxAssistantMessage([fauxToolCall("record_personas", (opts.suggested?.(n) ?? { personas: SUGGESTED }) as never)], { stopReason: "toolUse" });
+    }
+    if (system.startsWith("You review a Table")) {
+      seen.push({ role: "review", system, prompt, reasoning });
+      const n = seen.filter((x) => x.role === "review").length;
+      return fauxAssistantMessage([fauxToolCall("record_review", (opts.reviewed?.(n) ?? REVIEWED) as never)], { stopReason: "toolUse" });
     }
     if (system.startsWith("You write the Synthesis")) {
       seen.push({ role: "synthesis", system, prompt, reasoning });
@@ -820,5 +837,84 @@ describe("a Session from the Topic", () => {
     expect(await post(draft([a, { ...b, name: "cfo" }]))).toEqual({ error: "duplicate_name", field: "personas" });
     expect(await post(draft([a, { ...b, model: { provider: "faux", model: "nope" } }]))).toEqual({ error: "model_not_enabled", field: "model" });
     expect(await post({ ...draft([a, b]), spendingLimit: 0 })).toEqual({ error: "invalid", field: "spendingLimit" });
+  });
+});
+
+describe("the Table review", () => {
+  const review = (app: App, cookie: string, body: object) => call(app, "POST", "/api/suggestions/review", body, cookie);
+
+  it("reads a Table with room left: a short note, up to 2 Personas to add, and its cost", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const seen = script(faux, [summary()]);
+    const tb = await leadership(app, cookie);
+    const res = await review(app, cookie, { tableId: tb.id });
+    expect(res.status).toBe(201);
+    const body = await json(res);
+    expect(body.note).toBe("Biased: 2 of 2 think about money");
+    expect(body.personas.map((p: any) => `${p.name} ${p.replaces}`)).toEqual(["Customer null", "Engineer null"]);
+    expect(body.personas[0].model).toEqual(expect.objectContaining({ provider: "faux" }));
+    expect(body.cost).toBeGreaterThan(0);
+    const prompt = seen.find((s) => s.role === "review")!.prompt;
+    expect(prompt).toContain("CFO");
+    expect(prompt).toContain("CEO");
+
+    // Accepting seats the new Persona at the Table and saves it to the library.
+    const accepted = await call(app, "POST", `/api/tables/${tb.id}/personas`, { persona: body.personas[0] }, cookie);
+    expect(accepted.status).toBe(201);
+    expect((await json(accepted)).table.personas.map((p: any) => p.name)).toEqual(["CFO", "CEO", "Customer"]);
+    expect((await json(await call(app, "GET", "/api/personas", undefined, cookie))).personas.map((p: any) => p.name)).toContain("Customer");
+  });
+
+  it("on a full Table, suggests each Persona in place of one at the Table, keeping that seat's model", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const reviewed = { note: "Biased: 6 of 6 sell", personas: [{ name: "Customer", role: "Buys", stake: "Pays", replaces: "P3" }] };
+    const seen = script(faux, [summary()], { reviewed: (n) => (n === 1 ? { ...reviewed, personas: [{ name: "Customer", role: "Buys", stake: "Pays" }] } : reviewed) });
+    const ids: string[] = [];
+    for (let i = 1; i <= 6; i++) {
+      const model = { provider: "faux", model: i === 3 ? "faux-mid" : "faux-strong" };
+      ids.push((await json(await call(app, "POST", "/api/personas", { name: `P${i}`, role: "r", stake: "s", model }, cookie))).persona.id);
+    }
+    const tb = (await json(await call(app, "POST", "/api/tables", { name: "Full", personaIds: ids }, cookie))).table;
+    const body = await json(await review(app, cookie, { tableId: tb.id, topic: "Raise prices?" }));
+    // The first answer added without replacing: invalid on a full Table, so it was asked again.
+    expect(seen.filter((s) => s.role === "review")).toHaveLength(2);
+    expect(seen[0].prompt).toContain("The Table is full");
+    expect(body.personas).toEqual([expect.objectContaining({ name: "Customer", replaces: 2, model: { provider: "faux", model: "faux-mid" } })]);
+
+    const accept = (extra: object) => call(app, "POST", `/api/tables/${tb.id}/personas`, { persona: body.personas[0], ...extra }, cookie);
+    expect((await json(await accept({}))).error).toBe("persona_count");
+    const { table } = await json(await accept({ replace: 2 }));
+    expect(table.personas.map((p: any) => p.name)).toEqual(["P1", "P2", "Customer", "P4", "P5", "P6"]);
+  });
+
+  it("on a built-in Table, accepting creates a copy of the Table with the new Persona", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const seen = script(faux, [summary()]);
+    const id = "builtin:board:en";
+    const builtIn = findBuiltIn(id)!.personas.map((p) => p.name);
+    const body = await json(await review(app, cookie, { tableId: id }));
+    expect(seen.find((s) => s.role === "review")!.prompt).toContain(builtIn[0]);
+
+    const res = await call(app, "POST", `/api/tables/${encodeURIComponent(id)}/personas`, { persona: body.personas[1] }, cookie);
+    expect(res.status).toBe(201);
+    const { table } = await json(res);
+    expect(table.id).not.toBe(id);
+    expect(table.personas.map((p: any) => p.name)).toEqual([...builtIn, "Engineer"]);
+    const { tables } = await json(await call(app, "GET", "/api/tables", undefined, cookie));
+    expect(tables.map((t: any) => t.id)).toEqual([table.id]);
+  });
+
+  it("reads the Table being assembled, and records its cost for the account", async () => {
+    const { app, db, cookie, faux } = await appWithFaux();
+    const seen = script(faux, [summary()]);
+    const assembling = SUGGESTED.slice(0, 2).map((p) => ({ ...p, model: { provider: "faux", model: "faux-strong" } }));
+    const res = await review(app, cookie, { topic: "Raise prices?", personas: assembling });
+    expect(res.status).toBe(201);
+    const body = await json(res);
+    expect(seen.find((s) => s.role === "review")!.prompt).toContain("Raise prices?");
+    // The Table already sits on faux-strong: the first suggestion goes to the model no one uses.
+    expect(body.personas[0].model).toEqual({ provider: "faux", model: "faux-mid" });
+    const rows = db.select().from(suggestion).all();
+    expect(rows).toEqual([expect.objectContaining({ id: body.id, cost: body.cost })]);
   });
 });

@@ -362,11 +362,8 @@ export function libraryRoutes(db: Db, llm: Llm) {
     return c.json({ table: tableOut(row) });
   });
 
-  /** "Edit" on a built-in Table: copies it and its Personas into the caller's library, models as a Session would get them. */
-  app.post("/built-in-tables/:id/copy", (c) => {
-    const builtIn = builtInTableView(llm, c.req.param("id"));
-    if (!builtIn) throw new NotFound();
-    const userId = c.get("userId");
+  /** Copies a built-in Table and its Personas into the caller's library, models as a Session would get them. */
+  function copyBuiltIn(userId: string, builtIn: TableView) {
     const now = new Date();
     const personas = builtIn.personas.map((p) => ({
       id: crypto.randomUUID(),
@@ -399,6 +396,49 @@ export function libraryRoutes(db: Db, llm: Llm) {
       db.insert(persona).values(personas).run();
       db.insert(table).values(row).run();
       writeSeats(row.id, personas.map((p) => p.id));
+    });
+    return row;
+  }
+
+  /** "Edit" on a built-in Table: a copy the caller then edits. */
+  app.post("/built-in-tables/:id/copy", (c) => {
+    const builtIn = builtInTableView(llm, c.req.param("id"));
+    if (!builtIn) throw new NotFound();
+    return c.json({ table: tableOut(copyBuiltIn(c.get("userId"), builtIn)) }, 201);
+  });
+
+  /**
+   * Accepting a Persona from the Table review: saved to the library and seated, in place of seat `replace`
+   * when given. On a built-in Table it seats it at a new copy (docs/v1.md §7).
+   * ponytail: each accept on a built-in Table makes its own copy; the page closes that review after one accept.
+   */
+  app.post("/tables/:id/personas", async (c) => {
+    const userId = c.get("userId");
+    const body: Record<string, unknown> = await readBody(c);
+    const given = body.persona && typeof body.persona === "object" ? (body.persona as Record<string, unknown>) : {};
+    const fields = personaFields(given, null);
+    const builtIn = builtInTableView(llm, c.req.param("id"));
+    const current = builtIn ? null : ownTable(userId, c.req.param("id"));
+    const seats = builtIn ? builtIn.personas : tableView(db, llm, current!).personas;
+    // ponytail: a seat index, so editing the Table between the review and the accept can hit another seat.
+    const replace = Number.isInteger(body.replace) && seats[body.replace as number] ? (body.replace as number) : null;
+    if (replace === null && seats.length >= 6) throw new InputError({ error: "persona_count", field: "replace" });
+    const names = seats.filter((_, i) => i !== replace).map((p) => p.name.toLowerCase());
+    if (names.includes(fields.name.toLowerCase())) throw new InputError({ error: "duplicate_name", field: "name" });
+    const now = new Date();
+    const added = { id: crypto.randomUUID(), userId, ...fields, createdAt: now, updatedAt: now };
+    const row = db.transaction(() => {
+      const target = current ?? copyBuiltIn(userId, builtIn!);
+      const ids = tableView(db, llm, target).personas.map((p) => p.id);
+      db.insert(persona).values(added).run();
+      if (replace === null) ids.push(added.id);
+      else {
+        // The copy's Persona in that seat was never the person's: don't leave it in their library.
+        if (builtIn) db.delete(persona).where(eq(persona.id, ids[replace])).run();
+        ids[replace] = added.id;
+      }
+      writeSeats(target.id, ids);
+      return target;
     });
     return c.json({ table: tableOut(row) }, 201);
   });

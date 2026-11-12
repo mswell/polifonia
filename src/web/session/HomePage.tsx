@@ -4,14 +4,14 @@ import { Input } from "@/components/ui/input";
 import { ErrorLine } from "../admin/ProviderForms";
 import { builtInTables } from "../../server/built-in-tables.ts";
 import { api, useErrorText, type ModelRef, type ModelsInfo, type Table } from "../api";
-import { useLocale, useMoney, useT } from "../i18n";
+import { useCostText, useLocale, useT, type Cost } from "../i18n";
 import { ModelSelect } from "../library/ModelSelect";
+import { TableReview, type ReviewedPersona } from "../library/TableReview";
 import { Glyph } from "./SessionPage";
 
 const SUGGEST = "suggest";
 const MAX_PERSONAS = 6;
 
-type Cost = { cost: number; costUnknown: boolean };
 type DraftPersona = {
   name: string;
   role: string;
@@ -39,7 +39,7 @@ type Draft = {
 /** "What is the Topic?", then a suggested Table assembled on the same screen, or a saved or built-in one (docs/v1.md §10). */
 export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted: (id: string) => void }) {
   const t = useT();
-  const money = useMoney();
+  const costText = useCostText();
   const builtIn = builtInTables(useLocale());
   const errorText = useErrorText();
   const [tables, setTables] = useState<Table[] | null>(null);
@@ -56,7 +56,6 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
     api<{ tables: Table[] }>("GET", "/api/tables").then((r) => setTables(r.tables));
   }, []);
 
-  const costText = (c: Cost) => money(c.cost) + (c.costUnknown ? ` + ${t("model.costUnknown")}` : "");
   const edit = (change: (d: Draft) => Draft) => setDraft((d) => d && { ...change(d), savedTableId: undefined });
 
   async function running<T>(what: string, job: () => Promise<T>) {
@@ -101,6 +100,12 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
         personas: seat === undefined ? [...d.personas, persona] : d.personas.map((p, i) => (i === seat ? persona : p)),
       }));
     });
+
+  /** A Persona accepted from the Table review joins the draft, in place of a seat on a full Table. */
+  const acceptReviewed = ({ replaces, ...p }: ReviewedPersona) => {
+    if (replaces === null && draft!.personas.length >= MAX_PERSONAS) throw { error: "persona_count" };
+    edit((d) => ({ ...d, personas: replaces === null ? [...d.personas, p] : d.personas.map((x, i) => (i === replaces ? p : x)) }));
+  };
 
   async function savePersona(p: DraftPersona) {
     if (p.savedId) return p.savedId;
@@ -278,6 +283,12 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
               {draft.savedTableId ? t("home.saved") : t("home.saveTable")}
             </Button>
           </div>
+          <TableReview
+            request={{ topic, personas: draft.personas }}
+            seats={draft.personas.map((p) => p.name)}
+            onReviewed={(id) => setSuggestionIds((ids) => [...ids, id])}
+            onAccept={acceptReviewed}
+          />
           <div className="grid gap-4 sm:grid-cols-[1fr_1fr_10rem]">
             <ModelSelect id="h-moderator" label={t("table.moderator")} value={draft.moderatorModel} models={models.models} onChange={(m) => edit((d) => ({ ...d, moderatorModel: m }))} />
             <ModelSelect id="h-synthesis" label={t("table.synthesis")} value={draft.synthesisModel} models={models.models} onChange={(m) => edit((d) => ({ ...d, synthesisModel: m }))} />

@@ -133,3 +133,26 @@ export function onePersonaPrompt(topic: string, others: CardText[], replacing: C
     "Its name must differ from the names above.",
   ].join("\n\n");
 }
+
+export const REVIEW_TOOL = { name: "record_review", description: "Record the Table review." };
+
+export const REVIEW_SYSTEM = [
+  "You review a Table of Personas that will debate a Topic, so the person knows whether the Table is balanced or biased before the debate.",
+  `Call the tool ${REVIEW_TOOL.name}. If you cannot call tools, reply with only the JSON object it describes.`,
+  'note: one short line. "Balanced" when the Stakes pull in different directions; otherwise "Biased:" and what is shared, counted, as in "Biased: 3 of 4 think about cost".',
+  "personas: up to 2 new Personas who cover the views and Stakes the Table is missing, each with name (unique at the Table), role (one line), stake (required), and, only when useful, values, distrusts and tone. None when the Table is balanced.",
+  "Never invent facts about the person who asked. Use only what the Table and the Topic say.",
+  LANGUAGE,
+].join("\n");
+
+/** The Table review: its Personas, the Topic when there is one, and whether the Table is full. */
+export function reviewPrompt(topic: string | null, personas: CardText[], full: boolean) {
+  return [
+    topic ? `Topic: ${topic}` : "No Topic yet: review the Table for the decisions it is meant for, and answer in the language the Personas are written in.",
+    `Personas at the Table:\n${cards(personas)}`,
+    full
+      ? "The Table is full. Each suggested Persona replaces one at the Table: set replaces to the name of the Persona it replaces, a different one for each."
+      : "Each suggested Persona is added to the Table: leave replaces out.",
+    "Suggested names must differ from the names above.",
+  ].join("\n\n");
+}
