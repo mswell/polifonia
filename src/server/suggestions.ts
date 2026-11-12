@@ -6,7 +6,7 @@ import { nextModel, spreadModels } from "./built-in-tables.ts";
 import type { Db } from "./db.ts";
 import { builtInTableView, findTable, InputError, libraryErrors, NotFound, readBody, type AuthedEnv } from "./library.ts";
 import type { Llm, ModelRef } from "./llm.ts";
-import { onePersonaPrompt, PERSONAS_TOOL, REVIEW_SYSTEM, REVIEW_TOOL, reviewPrompt, SUGGESTION_SYSTEM, suggestionPrompt } from "./prompts.ts";
+import { DESCRIBE_SYSTEM, describePrompt, onePersonaPrompt, PERSONA_TOOL, PERSONAS_TOOL, REVIEW_SYSTEM, REVIEW_TOOL, reviewPrompt, SUGGESTION_SYSTEM, suggestionPrompt } from "./prompts.ts";
 import { suggestion } from "./schema.ts";
 import { modelCalls } from "./session.ts";
 
@@ -81,7 +81,7 @@ export function suggestionRoutes(db: Db, llm: Llm, retryDelayMs: number) {
     );
     const id = crypto.randomUUID();
     db.insert(suggestion).values({ id, userId, cost, costUnknown, createdAt: new Date() }).run();
-    return { id, result, cost, costUnknown, models };
+    return { id, result, cost, costUnknown, models, strong: defaults.strong };
   }
 
   const suggest = (userId: string, prompt: string, schema: z.ZodType<Suggested[]>) =>
@@ -164,6 +164,26 @@ export function suggestionRoutes(db: Db, llm: Llm, retryDelayMs: number) {
       return { ...persona, replaces: seat < 0 ? null : seat };
     });
     return c.json({ id: r.id, note: r.result.note, personas, cost: r.cost, costUnknown: r.costUnknown }, 201);
+  });
+
+  /**
+   * "Describe a Persona in a sentence" (docs/v1.md §7): a card from `text`, or, with `persona`, that card refined.
+   * The model records only what the sentence changes; everything else is kept as it was.
+   */
+  app.post("/suggestions/describe", async (c) => {
+    const body: Record<string, unknown> = await readBody(c);
+    const text = typeof body.text === "string" ? body.text.trim() : "";
+    if (!text) throw new InputError({ error: "required", field: "text" });
+    if (text.length > 2000) throw new InputError({ error: "too_long", field: "text" });
+    const current = body.persona ? cardsField({ personas: [body.persona] })[0] : null;
+    // Refining: fields the model leaves out keep the current card's value.
+    const keepUntouched = (changes: Partial<Suggested>) =>
+      SuggestedPersona.parse({ ...current, ...Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined)) });
+    const schema = current ? SuggestedPersona.partial().transform(keepUntouched) : SuggestedPersona;
+    const r = await strongCall(c.get("userId"), DESCRIBE_SYSTEM, describePrompt(text, current), { ...PERSONA_TOOL, schema });
+    if (!r.result) return c.json({ error: "suggestion_failed", cost: r.cost, costUnknown: r.costUnknown }, 502);
+    const model = current?.model && llm.isEnabled(current.model) ? current.model : r.strong;
+    return c.json({ id: r.id, persona: { ...r.result, model }, cost: r.cost, costUnknown: r.costUnknown }, 201);
   });
 
   return app;

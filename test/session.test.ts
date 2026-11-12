@@ -14,7 +14,7 @@ import { suggestion } from "../src/server/schema.ts";
 import { addAccount, appWithFaux, call, json, makeApp, makeFaux, signUpAdmin, type App } from "./helpers.ts";
 
 type Summary = { positions: Record<string, string>; clashes: string[]; new_arguments: string[]; continue: boolean; provocation: string };
-type Seen = { role: "persona" | "moderator" | "synthesis" | "suggestion" | "review"; system: string; prompt: string; reasoning?: string; name?: string };
+type Seen = { role: "persona" | "moderator" | "synthesis" | "suggestion" | "review" | "describe"; system: string; prompt: string; reasoning?: string; name?: string };
 
 const summary = (s: Partial<Summary> = {}): Summary => ({
   positions: { CFO: "cut costs", CEO: "grow" },
@@ -70,6 +70,8 @@ function script(
     suggested?: (n: number) => unknown;
     /** What each Table review records, by call number from 1; REVIEWED by default. */
     reviewed?: (n: number) => unknown;
+    /** What each "describe a Persona" call records, by call number from 1. */
+    described?: (n: number) => unknown;
     /** Overrides a reply: `n` counts the calls so far for that role (or that Persona), from 1. */
     reply?: (who: string, n: number) => AssistantMessage | undefined;
   } = {},
@@ -103,6 +105,11 @@ function script(
       seen.push({ role: "review", system, prompt, reasoning });
       const n = seen.filter((x) => x.role === "review").length;
       return fauxAssistantMessage([fauxToolCall("record_review", (opts.reviewed?.(n) ?? REVIEWED) as never)], { stopReason: "toolUse" });
+    }
+    if (system.startsWith("You write a Persona")) {
+      seen.push({ role: "describe", system, prompt, reasoning });
+      const n = seen.filter((x) => x.role === "describe").length;
+      return fauxAssistantMessage([fauxToolCall("record_persona", (opts.described?.(n) ?? SUGGESTED[0]) as never)], { stopReason: "toolUse" });
     }
     if (system.startsWith("You write the Synthesis")) {
       seen.push({ role: "synthesis", system, prompt, reasoning });
@@ -916,5 +923,41 @@ describe("the Table review", () => {
     expect(body.personas[0].model).toEqual({ provider: "faux", model: "faux-mid" });
     const rows = db.select().from(suggestion).all();
     expect(rows).toEqual([expect.objectContaining({ id: body.id, cost: body.cost })]);
+  });
+});
+
+describe("a Persona from a sentence", () => {
+  const describePersona = (app: App, cookie: string, body: object) => call(app, "POST", "/api/suggestions/describe", body, cookie);
+
+  it("turns a sentence into a card on the strong default, and records its cost for the account", async () => {
+    const { app, db, cookie, faux } = await appWithFaux();
+    const seen = script(faux, [summary()], { described: () => ({ name: "CFO", role: "Owns the cash", stake: "Loses if the runway shortens", tone: "dry" }) });
+    const res = await describePersona(app, cookie, { text: "A CFO who hates debt" });
+    expect(res.status).toBe(201);
+    const body = await json(res);
+    expect(body.persona).toEqual({
+      name: "CFO",
+      role: "Owns the cash",
+      stake: "Loses if the runway shortens",
+      values: null,
+      distrusts: null,
+      tone: "dry",
+      model: { provider: "faux", model: "faux-strong" },
+    });
+    expect(body.cost).toBeGreaterThan(0);
+    expect(seen.find((s) => s.role === "describe")!.prompt).toContain("A CFO who hates debt");
+    expect(db.select().from(suggestion).all()).toEqual([expect.objectContaining({ id: body.id, cost: body.cost })]);
+    expect((await json(await describePersona(app, cookie, { text: " " }))).error).toBe("required");
+  });
+
+  it("refines the current card with a new sentence, keeping what the sentence doesn't touch", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const seen = script(faux, [summary()], { described: () => ({ tone: "Sarcastic" }) });
+    const current = { name: "CFO", role: "Owns the cash", stake: "Loses if the runway shortens", values: "Prudence", distrusts: null, tone: "dry", model: { provider: "faux", model: "faux-mid" } };
+    const body = await json(await describePersona(app, cookie, { text: "Make them sarcastic", persona: current }));
+    expect(body.persona).toEqual({ ...current, tone: "Sarcastic" });
+    const prompt = seen.find((s) => s.role === "describe")!.prompt;
+    expect(prompt).toContain("Make them sarcastic");
+    expect(prompt).toContain("Prudence");
   });
 });

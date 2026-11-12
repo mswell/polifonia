@@ -156,3 +156,23 @@ export function reviewPrompt(topic: string | null, personas: CardText[], full: b
     "Suggested names must differ from the names above.",
   ].join("\n\n");
 }
+
+export const PERSONA_TOOL = { name: "record_persona", description: "Record the Persona card." };
+
+export const DESCRIBE_SYSTEM = [
+  "You write a Persona card from a sentence the person wrote. The Persona will debate Topics at a Table with other Personas.",
+  `Call the tool ${PERSONA_TOOL.name}. If you cannot call tools, reply with only the JSON object it describes.`,
+  "A card has name (short, like a role title), role (one line), stake (what they win or lose with the decisions they debate; required), and, only when the sentence supports them, values, distrusts and tone.",
+  "When there is a current card, the sentence refines it: record only the fields the sentence changes, and leave every other field out.",
+  "Never invent facts beyond what the sentence implies.",
+  "Always answer in the language the sentence is written in.",
+].join("\n");
+
+/** A new card from `text`, or a refinement of `current`. */
+export function describePrompt(text: string, current: PromptPersona | null) {
+  if (!current) return `Sentence: ${text}\n\nWrite the card.`;
+  const fields = (["name", "role", "stake", "values", "distrusts", "tone"] as const)
+    .map((k) => `${k}: ${current[k] ?? "(empty)"}`)
+    .join("\n");
+  return `Current card:\n${fields}\n\nSentence: ${text}\n\nRecord only the fields this sentence changes.`;
+}
