@@ -9,6 +9,7 @@ import { libraryRoutes, type AuthedEnv } from "./library.ts";
 import { adminRoutes, modelRoutes } from "./providers.ts";
 import { user } from "./schema.ts";
 import { createSessions, sessionRoutes } from "./session.ts";
+import { suggestionRoutes } from "./suggestions.ts";
 
 export type AppOptions = {
   secret: string | undefined;
@@ -92,6 +93,7 @@ export function createApp(opts: AppOptions) {
   guarded.route("/", modelRoutes(llm));
   guarded.route("/", libraryRoutes(db, llm));
   guarded.route("/", sessionRoutes(db, createSessions(db, llm, opts.retryDelayMs)));
+  guarded.route("/", suggestionRoutes(db, llm, opts.retryDelayMs ?? 1_000));
   app.route("/api", guarded);
 
   return app;

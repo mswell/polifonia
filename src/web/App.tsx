@@ -104,6 +104,7 @@ function SignedIn({ user, locale, onSignOut }: { user: User; locale: ReturnType<
   else
     content = (
       <HomePage
+        models={models}
         onStarted={(id) => {
           loadSessions();
           location.hash = `#session/${id}`;

@@ -1,34 +1,149 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ErrorLine } from "../admin/ProviderForms";
 import { builtInTables } from "../../server/built-in-tables.ts";
-import { api, useErrorText, type Table } from "../api";
-import { useLocale, useT } from "../i18n";
+import { api, useErrorText, type ModelRef, type ModelsInfo, type Table } from "../api";
+import { useLocale, useMoney, useT } from "../i18n";
+import { ModelSelect } from "../library/ModelSelect";
+import { Glyph } from "./SessionPage";
 
-/** "What is the Topic?" with a saved or built-in Table, then start (docs/v1.md §10). Topic-first suggestion comes with #39. */
-export function HomePage({ onStarted }: { onStarted: (id: string) => void }) {
+const SUGGEST = "suggest";
+const MAX_PERSONAS = 6;
+
+type Cost = { cost: number; costUnknown: boolean };
+type DraftPersona = {
+  name: string;
+  role: string;
+  stake: string;
+  values: string | null;
+  distrusts: string | null;
+  tone: string | null;
+  model: ModelRef;
+  /** Cost of the call that brought this Persona, after "Swap" or "Add". */
+  callCost?: Cost;
+  /** Set once saved to the library. */
+  savedId?: string;
+};
+/** The suggested Table: lives only in this page and the Session until "Save as Table" (docs/v1.md §2). */
+type Draft = {
+  personas: DraftPersona[];
+  moderatorModel: ModelRef | null;
+  synthesisModel: ModelRef | null;
+  spendingLimit: number;
+  /** Cost of the first suggestion. */
+  callCost: Cost;
+  savedTableId?: string;
+};
+
+/** "What is the Topic?", then a suggested Table assembled on the same screen, or a saved or built-in one (docs/v1.md §10). */
+export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted: (id: string) => void }) {
   const t = useT();
+  const money = useMoney();
   const builtIn = builtInTables(useLocale());
   const errorText = useErrorText();
   const [tables, setTables] = useState<Table[] | null>(null);
-  const [tableId, setTableId] = useState("");
+  const [choice, setChoice] = useState(SUGGEST);
   const [topic, setTopic] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  /** Suggestion calls behind the draft: their cost joins the Session's total. */
+  const [suggestionIds, setSuggestionIds] = useState<string[]>([]);
+  const [busy, setBusy] = useState<string | null>(null); // what is running: "assemble", "start", a seat…
   const [error, setError] = useState<string | null>(null);
   const [unavailable, setUnavailable] = useState<string[] | null>(null); // Persona names, or the Moderator / Synthesis
 
   useEffect(() => {
-    api<{ tables: Table[] }>("GET", "/api/tables").then((r) => {
-      setTables(r.tables);
-      setTableId(r.tables.find((x) => !x.incomplete)?.id ?? builtIn[0].id);
-    });
+    api<{ tables: Table[] }>("GET", "/api/tables").then((r) => setTables(r.tables));
   }, []);
 
-  async function start(useDefaultForUnavailable = false) {
-    setBusy(true);
+  const costText = (c: Cost) => money(c.cost) + (c.costUnknown ? ` + ${t("model.costUnknown")}` : "");
+  const edit = (change: (d: Draft) => Draft) => setDraft((d) => d && { ...change(d), savedTableId: undefined });
+
+  async function running<T>(what: string, job: () => Promise<T>) {
+    setBusy(what);
     setError(null);
     try {
-      const r = await api<{ session: { id: string } }>("POST", "/api/sessions", { tableId, topic, useDefaultForUnavailable });
+      return await job();
+    } catch (err) {
+      setError(errorText(err));
+      return undefined;
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function assemble() {
+    const r = await api<Cost & { id: string; personas: DraftPersona[] }>("POST", "/api/suggestions", { topic });
+    setSuggestionIds([r.id]); // a new draft: earlier calls (maybe for another Topic) don't join this Session
+    const d: Draft = {
+      personas: r.personas,
+      moderatorModel: models.defaults.intermediate,
+      synthesisModel: models.defaults.strong,
+      spendingLimit: 1,
+      callCost: r,
+    };
+    setDraft(d);
+    return { draft: d, id: r.id };
+  }
+
+  /** "Swap" when `seat` is given, "Add" otherwise: one call that takes the other Personas into account. */
+  const onePersona = (seat?: number) =>
+    running(`seat-${seat ?? "new"}`, async () => {
+      const r = await api<Cost & { id: string; persona: DraftPersona }>("POST", "/api/suggestions/persona", {
+        topic,
+        personas: draft!.personas,
+        replace: seat,
+      });
+      setSuggestionIds((ids) => [...ids, r.id]);
+      const persona = { ...r.persona, callCost: r };
+      edit((d) => ({
+        ...d,
+        personas: seat === undefined ? [...d.personas, persona] : d.personas.map((p, i) => (i === seat ? persona : p)),
+      }));
+    });
+
+  async function savePersona(p: DraftPersona) {
+    if (p.savedId) return p.savedId;
+    const r = await api<{ persona: { id: string } }>("POST", "/api/personas", p);
+    setDraft((d) => d && { ...d, personas: d.personas.map((x) => (x === p ? { ...x, savedId: r.persona.id } : x)) });
+    return r.persona.id;
+  }
+
+  const saveTable = () =>
+    running("save", async () => {
+      const ids: string[] = [];
+      for (const p of draft!.personas) ids.push(await savePersona(p));
+      const r = await api<{ table: Table }>("POST", "/api/tables", {
+        name: topic.trim().slice(0, 80),
+        personaIds: ids,
+        moderatorModel: draft!.moderatorModel,
+        synthesisModel: draft!.synthesisModel,
+        spendingLimit: draft!.spendingLimit,
+      });
+      setTables((list) => [...(list ?? []), r.table]);
+      setDraft((d) => d && { ...d, savedTableId: r.table.id });
+    });
+
+  async function start(useDefaultForUnavailable = false) {
+    setBusy("start");
+    setError(null);
+    try {
+      let d = choice === SUGGEST ? draft : null;
+      let ids = suggestionIds;
+      if (choice === SUGGEST && !d) {
+        // Starting from the Topic alone: the suggestion runs first (docs/v1.md §7, "Quando roda").
+        const made = await assemble();
+        d = made.draft;
+        ids = [made.id];
+      }
+      const body = d
+        ? {
+            topic,
+            table: { name: t("home.suggestedTable"), personas: d.personas, moderatorModel: d.moderatorModel, synthesisModel: d.synthesisModel, spendingLimit: d.spendingLimit },
+            suggestionIds: ids,
+          }
+        : { topic, tableId: choice, useDefaultForUnavailable };
+      const r = await api<{ session: { id: string } }>("POST", "/api/sessions", body);
       onStarted(r.session.id);
     } catch (err) {
       const e = err as { error?: string; personas?: string[]; moderator?: boolean; synthesis?: boolean };
@@ -40,12 +155,16 @@ export function HomePage({ onStarted }: { onStarted: (id: string) => void }) {
         ]);
       else setError(errorText(err));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
   if (!tables) return null;
   const [before, after] = t("home.title", { topic: "\u0000" }).split("\u0000");
+  const pick = (id: string) => {
+    setChoice(id);
+    setUnavailable(null);
+  };
 
   return (
     <section className="mx-auto max-w-3xl">
@@ -70,14 +189,8 @@ export function HomePage({ onStarted }: { onStarted: (id: string) => void }) {
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
             <label className="flex items-center gap-2 text-sm">
               <span className="text-muted-foreground">{t("home.table")}</span>
-              <select
-                value={tableId}
-                onChange={(e) => {
-                  setTableId(e.target.value);
-                  setUnavailable(null);
-                }}
-                className="h-8 max-w-56 rounded-full border bg-transparent px-3"
-              >
+              <select value={choice} onChange={(e) => pick(e.target.value)} className="h-8 max-w-56 rounded-full border bg-transparent px-3">
+                <option value={SUGGEST}>{t("home.suggest")}</option>
                 {tables.length > 0 && (
                   <optgroup label={t("tables.title")}>
                     {tables.map((tb) => (
@@ -96,16 +209,25 @@ export function HomePage({ onStarted }: { onStarted: (id: string) => void }) {
                 </optgroup>
               </select>
             </label>
-            <Button onClick={() => start()} disabled={busy || !topic.trim() || !tableId} className="rounded-full">
-              {t("home.start")}
-            </Button>
+            <div className="flex gap-2">
+              {choice === SUGGEST && (
+                <Button variant="secondary" onClick={() => running("assemble", assemble)} disabled={!!busy || !topic.trim()} className="rounded-full">
+                  {busy === "assemble" ? t("home.assembling") : t("home.assemble")}
+                </Button>
+              )}
+              {!(choice === SUGGEST && draft) && (
+                <Button onClick={() => start()} disabled={!!busy || !topic.trim()} className="rounded-full">
+                  {t("home.start")}
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </div>
       {unavailable && (
         <div role="alert" className="mt-4 rounded-2xl border p-4 text-sm">
           <p>{t("home.unavailable", { names: unavailable.join(", ") })}</p>
-          <Button variant="secondary" size="sm" className="mt-3 rounded-full" disabled={busy} onClick={() => start(true)}>
+          <Button variant="secondary" size="sm" className="mt-3 rounded-full" disabled={!!busy} onClick={() => start(true)}>
             {t("home.useDefault")}
           </Button>
         </div>
@@ -113,6 +235,74 @@ export function HomePage({ onStarted }: { onStarted: (id: string) => void }) {
       <div className="mt-3">
         <ErrorLine text={error} />
       </div>
+
+      {choice === SUGGEST && draft && (
+        <div className="mt-2 grid gap-4">
+          <p className="font-mono text-xs text-muted-foreground">{t("home.callCost", { cost: costText(draft.callCost) })}</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {draft.personas.map((p, seat) => (
+              <div key={`${seat}-${p.name}`} className="overflow-hidden rounded-[22px] border bg-card">
+                <div className="h-1" style={{ background: `var(--seat-${seat % 6})` }} />
+                <div className="grid gap-2 p-4">
+                  <div className="flex items-center gap-3">
+                    <Glyph seat={seat} size={30} />
+                    <div className="min-w-0">
+                      <b className="font-display">{p.name}</b>
+                      <p className="text-xs text-muted-foreground">{p.role}</p>
+                    </div>
+                  </div>
+                  <p className="text-sm">{p.stake}</p>
+                  <p className="font-mono text-xs text-muted-foreground">
+                    {models.models.find((m) => m.provider === p.model.provider && m.id === p.model.model)?.name ?? p.model.model}
+                    {p.callCost && ` · ${costText(p.callCost)}`}
+                  </p>
+                  <div className="flex gap-1">
+                    <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => onePersona(seat)}>
+                      {busy === `seat-${seat}` ? "…" : t("home.swap")}
+                    </Button>
+                    <Button variant="ghost" size="sm" disabled={!!busy || !!p.savedId} onClick={() => running(`save-${seat}`, () => savePersona(p))}>
+                      {p.savedId ? t("home.saved") : t("home.savePersona")}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {draft.personas.length < MAX_PERSONAS && (
+              <Button variant="secondary" className="rounded-full" disabled={!!busy} onClick={() => onePersona()}>
+                {busy === "seat-new" ? "…" : t("home.addPersona")}
+              </Button>
+            )}
+            <Button variant="secondary" className="rounded-full" disabled={!!busy || !!draft.savedTableId} onClick={saveTable}>
+              {draft.savedTableId ? t("home.saved") : t("home.saveTable")}
+            </Button>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-[1fr_1fr_10rem]">
+            <ModelSelect id="h-moderator" label={t("table.moderator")} value={draft.moderatorModel} models={models.models} onChange={(m) => edit((d) => ({ ...d, moderatorModel: m }))} />
+            <ModelSelect id="h-synthesis" label={t("table.synthesis")} value={draft.synthesisModel} models={models.models} onChange={(m) => edit((d) => ({ ...d, synthesisModel: m }))} />
+            <div className="grid content-start gap-1.5">
+              <label htmlFor="h-limit" className="text-sm font-medium">
+                {t("table.spendingLimit")}
+              </label>
+              <Input
+                id="h-limit"
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={draft.spendingLimit}
+                onChange={(e) => edit((d) => ({ ...d, spendingLimit: Number(e.target.value) }))}
+              />
+            </div>
+          </div>
+          <div>
+            <Button onClick={() => start()} disabled={!!busy || !topic.trim()} className="rounded-full">
+              {t("home.start")}
+            </Button>
+          </div>
+        </div>
+      )}
+
       <h2 className="mt-8 mb-3 text-sm text-muted-foreground">{t("home.builtIn")}</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         {builtIn.map((r) => (
@@ -121,10 +311,9 @@ export function HomePage({ onStarted }: { onStarted: (id: string) => void }) {
             type="button"
             onClick={() => {
               setTopic(r.topic);
-              setTableId(r.id);
-              setUnavailable(null);
+              pick(r.id);
             }}
-            aria-pressed={tableId === r.id && topic === r.topic}
+            aria-pressed={choice === r.id && topic === r.topic}
             className="rounded-[22px] border bg-card p-4 text-left transition-colors hover:border-foreground/40 aria-pressed:border-foreground"
           >
             <span className="font-display font-bold">{r.name}</span>

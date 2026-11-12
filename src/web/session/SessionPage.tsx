@@ -35,6 +35,8 @@ export type SessionState = {
   tableName: string;
   maxRounds: number;
   spendingLimit: number;
+  /** Spent on the suggestion from the Topic: in the total, outside the Spending limit. */
+  suggestionCost: number;
   personas: SnapshotPersona[];
   /** failed: Personas that still failed after the retries in that Round. */
   rounds: { round: number; turns: Turn[]; failed: { personaId: string; name: string }[]; notes?: Notes }[];
@@ -50,6 +52,7 @@ const empty: SessionState = {
   tableName: "",
   maxRounds: 0,
   spendingLimit: 0,
+  suggestionCost: 0,
   personas: [],
   rounds: [],
   cost: { total: 0, costUnknown: false, estimate: null },
@@ -64,7 +67,7 @@ function apply(s: SessionState, e: { seq: number; type: EventType; data: any }):
     next.rounds.map((r) => (r.round === round ? fn(r) : r));
   switch (e.type) {
     case "session.started":
-      return { ...next, topic: d.topic, tableName: d.tableName, maxRounds: d.maxRounds, spendingLimit: d.spendingLimit, personas: d.personas };
+      return { ...next, topic: d.topic, tableName: d.tableName, maxRounds: d.maxRounds, spendingLimit: d.spendingLimit, suggestionCost: d.suggestionCost ?? 0, personas: d.personas };
     case "round.started":
       return { ...next, rounds: [...next.rounds, { round: d.round, turns: [], failed: [] }] };
     case "turn":
@@ -502,7 +505,8 @@ export function SessionPanel({ id, state }: { id: string; state: SessionState })
   const t = useT();
   const money = useMoney();
   const [stopping, setStopping] = useState(false);
-  const limitUsed = state.spendingLimit > 0 ? Math.min(1, state.cost.total / state.spendingLimit) : 0;
+  const roundsCost = state.cost.total - state.suggestionCost;
+  const limitUsed = state.spendingLimit > 0 ? Math.min(1, roundsCost / state.spendingLimit) : 0;
   const stop = () => {
     setStopping(true);
     api("POST", `/api/sessions/${id}/stop`).catch(() => {}); // a 409 means it already ended: the stream says so
@@ -543,7 +547,7 @@ export function SessionPanel({ id, state }: { id: string; state: SessionState })
         aria-label={t("session.spent")}
         aria-valuemin={0}
         aria-valuemax={state.spendingLimit}
-        aria-valuenow={state.cost.total}
+        aria-valuenow={roundsCost}
         className="mt-1.5 h-2 overflow-hidden rounded-full bg-secondary"
       >
         <div className="h-full rounded-full" style={{ width: `${limitUsed * 100}%`, background: "var(--gradient)" }} />

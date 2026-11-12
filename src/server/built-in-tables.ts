@@ -154,3 +154,12 @@ export function spreadModels<T extends { vendor: string }>(models: T[], n: numbe
   for (let i = 0; order.length < models.length; i++) for (const list of byVendor.values()) if (list[i]) order.push(list[i]);
   return order.length ? Array.from({ length: n }, (_, i) => order[i % order.length]) : [];
 }
+
+/** The model for one more seat: a vendor nobody uses yet, else a model nobody uses yet, else the next in turn. */
+export function nextModel<T extends { vendor: string; provider: string; id: string }>(models: T[], seated: { provider: string; model: string }[]) {
+  const order = spreadModels(models, models.length);
+  const taken = (m: T) => seated.some((s) => s.provider === m.provider && s.model === m.id);
+  const vendorOf = (s: { provider: string; model: string }) => models.find((m) => m.provider === s.provider && m.id === s.model)?.vendor;
+  const vendors = new Set(seated.map(vendorOf));
+  return order.find((m) => !vendors.has(m.vendor)) ?? order.find((m) => !taken(m)) ?? order[seated.length % order.length];
+}

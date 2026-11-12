@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { addAccount, appWithFaux, call, json, makeApp, makeFaux, signUpAdmin, type App } from "./helpers.ts";
 
 type Summary = { positions: Record<string, string>; clashes: string[]; new_arguments: string[]; continue: boolean; provocation: string };
-type Seen = { role: "persona" | "moderator" | "synthesis"; system: string; prompt: string; reasoning?: string; name?: string };
+type Seen = { role: "persona" | "moderator" | "synthesis" | "suggestion"; system: string; prompt: string; reasoning?: string; name?: string };
 
 const summary = (s: Partial<Summary> = {}): Summary => ({
   positions: { CFO: "cut costs", CEO: "grow" },
@@ -40,6 +40,13 @@ const SYNTHESIS = {
   recommendation: { actions: [{ text: "Pilot first.", sources: [src("CFO", 2)] }], conditions: [{ text: "Unless cash doubles.", sources: [] }] },
 };
 
+const SUGGESTED = [
+  { name: "CFO", role: "Owns the cash", stake: "Loses if the runway shortens" },
+  { name: "CEO", role: "Runs the company", stake: "Wins with growth", tone: "bold" },
+  { name: "Customer", role: "Buys the product", stake: "Pays more if prices rise" },
+  { name: "Engineer", role: "Builds it", stake: "Works weekends if scope grows" },
+];
+
 /** Scripts the faux provider by role: Personas talk, the Moderator returns `summaries` in order, then the Synthesis. */
 function script(
   faux: { setResponses(steps: FauxResponseFactory[]): void },
@@ -49,6 +56,8 @@ function script(
     gate?: Promise<void>;
     /** What the Synthesis model records; SYNTHESIS by default. */
     synthesis?: unknown;
+    /** What each suggestion call records, by call number from 1; SUGGESTED by default. */
+    suggested?: (n: number) => unknown;
     /** Overrides a reply: `n` counts the calls so far for that role (or that Persona), from 1. */
     reply?: (who: string, n: number) => AssistantMessage | undefined;
   } = {},
@@ -72,6 +81,11 @@ function script(
       return typeof next === "string"
         ? fauxAssistantMessage(next)
         : fauxAssistantMessage([fauxToolCall("record_summary", next)], { stopReason: "toolUse" });
+    }
+    if (system.startsWith("You set up a Table")) {
+      seen.push({ role: "suggestion", system, prompt, reasoning });
+      const n = seen.filter((x) => x.role === "suggestion").length;
+      return fauxAssistantMessage([fauxToolCall("record_personas", (opts.suggested?.(n) ?? { personas: SUGGESTED }) as never)], { stopReason: "toolUse" });
     }
     if (system.startsWith("You write the Synthesis")) {
       seen.push({ role: "synthesis", system, prompt, reasoning });
@@ -675,5 +689,136 @@ describe("built-in Tables, several vendors", () => {
       "Jurídico faux2/faux-mid",
       "Advogado do diabo faux/faux-strong",
     ]);
+  });
+});
+
+describe("suggesting Personas from the Topic", () => {
+  it("returns 4 new Personas with the enabled models spread over them, and its cost", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const seen = script(faux, [summary()]);
+    const res = await call(app, "POST", "/api/suggestions", { topic: "Raise prices by 10%?" }, cookie);
+    expect(res.status).toBe(201);
+    const body = await json(res);
+    expect(body.personas.map((p: any) => `${p.name} ${p.model.model}`)).toEqual([
+      "CFO faux-strong",
+      "CEO faux-mid",
+      "Customer faux-strong",
+      "Engineer faux-mid",
+    ]);
+    expect(body.personas[1]).toMatchObject({ role: "Runs the company", stake: "Wins with growth", tone: "bold", values: null });
+    expect(body.cost).toBeGreaterThan(0);
+    expect(body.id).toEqual(expect.any(String));
+    expect(seen.find((s) => s.role === "suggestion")!.prompt).toContain("Raise prices by 10%?");
+    // Nothing lands in the library.
+    expect((await json(await call(app, "GET", "/api/personas", undefined, cookie))).personas).toEqual([]);
+  });
+
+  it("swaps one Persona for a new one that takes the others into account, keeping its seat's model", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const seen = script(faux, [summary()], { suggested: () => ({ personas: [{ name: "Supplier", role: "Sells the parts", stake: "Loses if orders shrink" }] }) });
+    const current = SUGGESTED.map((p, i) => ({ ...p, model: { provider: "faux", model: i % 2 ? "faux-mid" : "faux-strong" } }));
+    const res = await call(app, "POST", "/api/suggestions/persona", { topic: "Raise prices?", personas: current, replace: 1 }, cookie);
+    expect(res.status).toBe(201);
+    const body = await json(res);
+    expect(body.persona).toMatchObject({ name: "Supplier", model: { provider: "faux", model: "faux-mid" } });
+    expect(body.cost).toBeGreaterThan(0);
+    const prompt = seen.find((s) => s.role === "suggestion")!.prompt;
+    for (const name of ["CFO", "Customer", "Engineer", "CEO"]) expect(prompt).toContain(name);
+    expect(prompt).toContain("replace");
+  });
+
+  it("adds Personas up to 6, and rejects a name already at the Table", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    let name = "CFO"; // the first reply repeats a name: invalid, so it is asked once more
+    script(faux, [summary()], { suggested: () => ({ personas: [{ name, role: "r", stake: "s" }] }) });
+    const add = (personas: object[]) => call(app, "POST", "/api/suggestions/persona", { topic: "T", personas }, cookie);
+
+    const failed = await add(SUGGESTED);
+    expect(failed.status).toBe(502);
+    expect((await json(failed)).error).toBe("suggestion_failed");
+
+    name = "Supplier";
+    const five = await json(await add(SUGGESTED));
+    expect(five.persona).toMatchObject({ name: "Supplier", model: { provider: "faux", model: "faux-strong" } });
+    name = "Regulator";
+    expect((await add([...SUGGESTED, five.persona])).status).toBe(201);
+    const full = await add([...SUGGESTED, five.persona, { name: "Regulator", role: "r", stake: "s" }]);
+    expect(await json(full)).toEqual({ error: "persona_count", field: "personas" });
+  });
+
+  it("gives an added Persona a model nobody at the Table uses yet", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    script(faux, [summary()], { suggested: () => ({ personas: [{ name: "Supplier", role: "r", stake: "s" }] }) });
+    const allStrong = SUGGESTED.map((p) => ({ ...p, model: { provider: "faux", model: "faux-strong" } }));
+    const res = await call(app, "POST", "/api/suggestions/persona", { topic: "T", personas: allStrong }, cookie);
+    expect((await json(res)).persona.model).toEqual({ provider: "faux", model: "faux-mid" });
+  });
+
+  it("can be saved as a Table: the suggested Personas and the Table go to the library as they are", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    script(faux, [summary()]);
+    const { personas } = await json(await call(app, "POST", "/api/suggestions", { topic: "T" }, cookie));
+    const ids: string[] = [];
+    for (const p of personas) ids.push((await json(await call(app, "POST", "/api/personas", p, cookie))).persona.id);
+    const res = await call(app, "POST", "/api/tables", { name: "Prices", personaIds: ids }, cookie);
+    expect(res.status).toBe(201);
+    const { table } = await json(res);
+    expect(table.personas.map((p: any) => `${p.name} ${p.model.model} ${p.tone}`)).toEqual([
+      "CFO faux-strong null",
+      "CEO faux-mid bold",
+      "Customer faux-strong null",
+      "Engineer faux-mid null",
+    ]);
+  });
+});
+
+describe("a Session from the Topic", () => {
+  const draft = (personas: object[]) => ({ name: "Suggested Table", personas, moderatorModel: { provider: "faux", model: "faux-mid" }, synthesisModel: { provider: "faux", model: "faux-strong" }, spendingLimit: 1 });
+
+  it("runs the suggested Table without saving it, and adds the suggestion cost to its total once", async () => {
+    const { app, db, cookie, faux } = await appWithFaux();
+    script(faux, [summary(), summary({ continue: false })]);
+    const suggested = await json(await call(app, "POST", "/api/suggestions", { topic: "T" }, cookie));
+    const start = async (suggestionIds: string[]) => {
+      const res = await call(app, "POST", "/api/sessions", { topic: "T", table: draft(suggested.personas), suggestionIds }, cookie);
+      expect(res.status).toBe(201);
+      return (await finished(app, cookie, (await json(res)).session.id)).session.cost as number;
+    };
+    const plain = await start([]);
+    const withSuggestion = await start([suggested.id]);
+    expect(withSuggestion - plain).toBeCloseTo(suggested.cost, 9);
+    expect(await start([suggested.id])).toBeCloseTo(plain, 9); // already counted
+
+    // Another account can't claim it.
+    const other = await addAccount(app, db, "bea@example.com");
+    const fresh = await json(await call(app, "POST", "/api/suggestions", { topic: "T" }, cookie));
+    const res = await call(app, "POST", "/api/sessions", { topic: "T", table: draft(fresh.personas), suggestionIds: [fresh.id] }, other);
+    expect((await finished(app, other, (await json(res)).session.id)).session.cost).toBeCloseTo(plain, 9);
+
+    expect((await json(await call(app, "GET", "/api/personas", undefined, cookie))).personas).toEqual([]);
+    expect((await json(await call(app, "GET", "/api/tables", undefined, cookie))).tables).toEqual([]);
+  });
+
+  it("leaves the suggestion cost out of the Spending limit", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    // ~10k output tokens on faux-strong: ~US$ 0.15, more than the whole limit below.
+    script(faux, [summary(), summary({ continue: false })], { suggested: () => ({ personas: SUGGESTED, note: "x".repeat(40_000) }) });
+    const suggested = await json(await call(app, "POST", "/api/suggestions", { topic: "T" }, cookie));
+    expect(suggested.cost).toBeGreaterThan(0.12);
+    const res = await call(app, "POST", "/api/sessions", { topic: "T", table: { ...draft(suggested.personas), spendingLimit: 0.12 }, suggestionIds: [suggested.id] }, cookie);
+    const { events, session } = await finished(app, cookie, (await json(res)).session.id);
+    expect(rounds(events)).toEqual([1, 2]);
+    expect(ended(events)).toBe("moderator");
+    expect(session.cost).toBeGreaterThan(suggested.cost);
+  });
+
+  it("validates the suggested Table like a saved one", async () => {
+    const { app, cookie } = await appWithFaux();
+    const post = async (table: object) => json(await call(app, "POST", "/api/sessions", { topic: "T", table }, cookie));
+    const [a, b] = SUGGESTED;
+    expect(await post(draft([a]))).toEqual({ error: "persona_count", field: "personas" });
+    expect(await post(draft([a, { ...b, name: "cfo" }]))).toEqual({ error: "duplicate_name", field: "personas" });
+    expect(await post(draft([a, { ...b, model: { provider: "faux", model: "nope" } }]))).toEqual({ error: "model_not_enabled", field: "model" });
+    expect(await post({ ...draft([a, b]), spendingLimit: 0 })).toEqual({ error: "invalid", field: "spendingLimit" });
   });
 });

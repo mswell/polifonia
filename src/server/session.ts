@@ -1,12 +1,12 @@
 // The Session loop: Rounds → Personas → Moderator → Synthesis (docs/v1.md §5). Runs in-process, no queue.
-import { and, asc, desc, eq, max } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, max, sum } from "drizzle-orm";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { isLocale } from "../web/translations.ts";
 import type { Db } from "./db.ts";
 import { exportFileName, synthesisMarkdown } from "./export.ts";
-import { findTable, InputError, builtInTableView, libraryErrors, NotFound, readBody, type AuthedEnv } from "./library.ts";
+import { builtInTableView, draftTableView, findTable, InputError, libraryErrors, NotFound, readBody, type AuthedEnv } from "./library.ts";
 import type { Llm, ModelRef, Reasoning } from "./llm.ts";
 import {
   critiquePrompt,
@@ -23,7 +23,7 @@ import {
   type ModeratorNotes,
   type PromptPersona,
 } from "./prompts.ts";
-import { sessionEvent, sessionRun } from "./schema.ts";
+import { sessionEvent, sessionRun, suggestion } from "./schema.ts";
 
 export const MAX_ROUNDS = 4;
 
@@ -108,6 +108,8 @@ export type SessionEvent = { seq: number; type: EventType; data: Record<string, 
 
 type TranscriptLine = { round: number; name: string; text: string };
 type RunInfo = { id: string; topic: string; snap: Snapshot; createdAt: Date };
+/** Spent before the Rounds (the suggestion from the Topic): in the Session's total, outside its Spending limit. */
+type Prepaid = { cost: number; costUnknown: boolean };
 
 const synthesisRequest = (topic: string, transcript: TranscriptLine[]) => ({
   system: SYNTHESIS_SYSTEM,
@@ -134,7 +136,47 @@ function toolSchema(schema: z.ZodType) {
   return json;
 }
 
-/** Waits retryDelayMs, then twice that, between the 3 tries of a model call (docs/v1.md §5, Falhas). */
+/** Model calls with the Session's failure rules (docs/v1.md §5, Falhas): retryDelayMs, then twice that, between 3 tries. */
+export function modelCalls(llm: Llm, retryDelayMs: number) {
+  async function retrying<T>(call: () => Promise<T>): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await call();
+      } catch (err) {
+        if (attempt === 2) throw err;
+        await new Promise((r) => setTimeout(r, retryDelayMs * 2 ** attempt));
+      }
+    }
+  }
+
+  /**
+   * A JSON answer validated with zod: tool call first, plain JSON as fallback, one retry (docs/v1.md §5).
+   * Null when it is still invalid, or when the call still fails after its retries.
+   */
+  async function structured<T>(
+    ref: ModelRef,
+    req: { system: string; prompt: string; reasoning: Reasoning; maxTokens: number },
+    tool: { name: string; description: string; schema: z.ZodType<T> },
+    spend: (cost: number, unknown: boolean) => void,
+  ): Promise<T | null> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const res = await retrying(() =>
+        llm.complete(ref, { ...req, tool: { name: tool.name, description: tool.description, schema: toolSchema(tool.schema) } }),
+      ).catch((err) => {
+        console.error(`${tool.name} failed`, err);
+        return null;
+      });
+      if (!res) return null;
+      spend(res.cost, res.costUnknown);
+      const parsed = tool.schema.safeParse(res.toolArgs ?? jsonFromText(res.text));
+      if (parsed.success) return parsed.data;
+    }
+    return null;
+  }
+
+  return { retrying, structured };
+}
+
 export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
   const listeners = new Map<string, Set<(e: SessionEvent) => void>>();
   const lastSeq = new Map<string, number>();
@@ -179,41 +221,7 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
     lastSeq.delete(id);
   }
 
-  async function retrying<T>(call: () => Promise<T>): Promise<T> {
-    for (let attempt = 0; ; attempt++) {
-      try {
-        return await call();
-      } catch (err) {
-        if (attempt === 2) throw err;
-        await new Promise((r) => setTimeout(r, retryDelayMs * 2 ** attempt));
-      }
-    }
-  }
-
-  /**
-   * A JSON answer validated with zod: tool call first, plain JSON as fallback, one retry (docs/v1.md §5).
-   * Null when it is still invalid, or when the call still fails after its retries.
-   */
-  async function structured<T>(
-    ref: ModelRef,
-    req: { system: string; prompt: string; reasoning: Reasoning; maxTokens: number },
-    tool: { name: string; description: string; schema: z.ZodType<T> },
-    spend: (cost: number, unknown: boolean) => void,
-  ): Promise<T | null> {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const res = await retrying(() =>
-        llm.complete(ref, { ...req, tool: { name: tool.name, description: tool.description, schema: toolSchema(tool.schema) } }),
-      ).catch((err) => {
-        console.error(`${tool.name} failed`, err);
-        return null;
-      });
-      if (!res) return null;
-      spend(res.cost, res.costUnknown);
-      const parsed = tool.schema.safeParse(res.toolArgs ?? jsonFromText(res.text));
-      if (parsed.success) return parsed.data;
-    }
-    return null;
-  }
+  const { retrying, structured } = modelCalls(llm, retryDelayMs);
 
   /** A Session's running cost (priced models only): recorded on the Session and sent as a cost event. */
   function costMeter(id: string, start: { total: number; costUnknown: boolean }) {
@@ -259,9 +267,9 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
     return !!sections;
   }
 
-  async function run(info: RunInfo) {
+  async function run(info: RunInfo, prepaid: Prepaid) {
     const { id, topic, snap } = info;
-    const meter = costMeter(id, { total: 0, costUnknown: false });
+    const meter = costMeter(id, { total: prepaid.cost, costUnknown: prepaid.costUnknown });
     const transcript: TranscriptLine[] = [];
     const lastTurn = new Map<string, string>();
     let notes: ModeratorNotes | null = null;
@@ -366,7 +374,7 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
         // Round 1: Round 2 always runs, even if everyone agreed (the provocation forces disagreement).
 
         // The limit wins even over Round 2: spent + the last Round again + the Synthesis must fit.
-        if (meter.total + meter.estimate > snap.spendingLimit) {
+        if (meter.total - prepaid.cost + meter.estimate > snap.spendingLimit) {
           reason = "spending_limit";
           break;
         }
@@ -425,12 +433,17 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
     },
 
     /** Validates the Table, freezes it and starts the loop in the background. */
-    start(userId: string, input: { tableId?: unknown; topic?: unknown; useDefaultForUnavailable?: unknown }) {
+    start(userId: string, input: { tableId?: unknown; table?: unknown; topic?: unknown; suggestionIds?: unknown; useDefaultForUnavailable?: unknown }) {
       const topic = typeof input.topic === "string" ? input.topic.trim() : "";
       if (!topic) throw new InputError({ error: "required", field: "topic" });
       if (topic.length > 4000) throw new InputError({ error: "too_long", field: "topic" });
+      // A suggested Table comes whole in the body; a saved or built-in one by id.
       const table =
-        typeof input.tableId === "string" ? (builtInTableView(llm, input.tableId) ?? findTable(db, llm, userId, input.tableId)) : undefined;
+        input.table && typeof input.table === "object"
+          ? draftTableView(llm, input.table as Record<string, unknown>)
+          : typeof input.tableId === "string"
+            ? (builtInTableView(llm, input.tableId) ?? findTable(db, llm, userId, input.tableId))
+            : undefined;
       if (!table) throw new InputError({ error: "unknown_table", field: "tableId" });
       if (table.incomplete) throw new InputError({ error: "table_incomplete", field: "tableId" });
 
@@ -466,11 +479,28 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
       };
       const id = crypto.randomUUID();
       const createdAt = new Date();
-      db.insert(sessionRun).values({ id, userId, topic, snapshot, status: "running", createdAt }).run();
-      emit(id, "session.started", { topic, maxRounds: MAX_ROUNDS, ...snapshot });
+      const prepaid = db.transaction(() => {
+        db.insert(sessionRun).values({ id, userId, topic, snapshot, status: "running", createdAt }).run();
+        // The caller's own suggestions, each counted in one Session only.
+        const ids = Array.isArray(input.suggestionIds) ? input.suggestionIds.filter((x): x is string => typeof x === "string") : [];
+        if (ids.length)
+          db.update(suggestion)
+            .set({ sessionId: id })
+            .where(and(inArray(suggestion.id, ids), eq(suggestion.userId, userId), isNull(suggestion.sessionId)))
+            .run();
+        const claimed = db
+          .select({ cost: sum(suggestion.cost), unknown: max(suggestion.costUnknown) })
+          .from(suggestion)
+          .where(eq(suggestion.sessionId, id))
+          .get();
+        const p = { cost: Number(claimed?.cost ?? 0), costUnknown: !!claimed?.unknown };
+        db.update(sessionRun).set(p).where(eq(sessionRun.id, id)).run();
+        return p;
+      });
+      emit(id, "session.started", { topic, maxRounds: MAX_ROUNDS, ...snapshot, suggestionCost: prepaid.cost });
       active.add(id);
-      run({ id, topic, snap: snapshot, createdAt }).catch((err) => console.error(`session ${id}: could not record the end`, err));
-      return { session: { id, topic, status: "running" as const, tableName: snapshot.tableName, cost: 0, costUnknown: false, createdAt } };
+      run({ id, topic, snap: snapshot, createdAt }, prepaid).catch((err) => console.error(`session ${id}: could not record the end`, err));
+      return { session: { id, topic, status: "running" as const, tableName: snapshot.tableName, ...prepaid, createdAt } };
     },
   };
 }

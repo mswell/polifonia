@@ -102,3 +102,34 @@ export function synthesisPrompt(topic: string, transcript: { round: number; name
   const lines = transcript.map((t) => `[Round ${t.round}] **${t.name}**: ${t.text}`).join("\n\n");
   return `Topic: ${topic}\n\nFull transcript:\n${lines}`;
 }
+
+export const PERSONAS_TOOL = { name: "record_personas", description: "Record the suggested Personas." };
+
+export const SUGGESTION_SYSTEM = [
+  "You set up a Table of Personas that will debate a Topic brought by a person, so the person gets a decision from several sides.",
+  `Call the tool ${PERSONAS_TOOL.name}. If you cannot call tools, reply with only the JSON object it describes.`,
+  "Each Persona is someone with a real stake in this decision, in this Topic's domain: name (short, like a role title, unique at the Table), role (one line), stake (what they win or lose with the decision; required), and, only when useful, values, distrusts and tone.",
+  "Stakes must pull in different directions: at least one pair of Personas whose Stakes are in direct tension. No Persona exists just to agree.",
+  "Never invent facts about the person who asked. Use only what the Topic says.",
+  LANGUAGE,
+].join("\n");
+
+type CardText = Pick<PromptPersona, "name" | "role" | "stake">;
+const cards = (list: CardText[]) => list.map((p) => `- ${p.name}: ${p.role} Stake: ${p.stake}`).join("\n");
+
+/** The first suggestion: `count` new Personas for the Topic. */
+export function suggestionPrompt(topic: string, count: number) {
+  return `Topic: ${topic}\n\nSuggest ${count} Personas.`;
+}
+
+/** One more Persona ("Add"), or one in place of `replacing` ("Swap"), taking the others into account. */
+export function onePersonaPrompt(topic: string, others: CardText[], replacing: CardText | null) {
+  return [
+    `Topic: ${topic}`,
+    `Personas already at the Table:\n${cards(others) || "- none"}`,
+    replacing
+      ? `Suggest 1 Persona to replace this one, with a different view and a different stake:\n${cards([replacing])}`
+      : "Suggest 1 more Persona who brings a view and a stake the Table is missing.",
+    "Its name must differ from the names above.",
+  ].join("\n\n");
+}

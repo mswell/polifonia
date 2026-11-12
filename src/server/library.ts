@@ -89,7 +89,6 @@ function tableView(db: Db, llm: Llm, t: typeof table.$inferSelect): TableView {
     .map((r) => personaView(llm, r.p));
   const moderatorModel = { provider: t.moderatorProvider, model: t.moderatorModel };
   const synthesisModel = { provider: t.synthesisProvider, model: t.synthesisModel };
-  const modelKeys = new Set(members.map((m) => `${m.model.provider}/${m.model.model}`));
   return {
     id: t.id,
     name: t.name,
@@ -102,8 +101,7 @@ function tableView(db: Db, llm: Llm, t: typeof table.$inferSelect): TableView {
     spendingLimit: t.spendingLimit,
     /** Fewer than 2 Personas left (one was deleted): can't start until completed. */
     incomplete: members.length < 2,
-    /** Every Persona on the same model: warn that the discussion tends to agree more. Never blocks. */
-    sameModelWarning: members.length >= 2 && modelKeys.size === 1,
+    sameModelWarning: sameModel(members),
   };
 }
 
@@ -124,28 +122,109 @@ export function builtInTableView(llm: Llm, id: string): TableView | undefined {
   const { models, defaults } = llm.enabledModels();
   if (!models.length || !defaults.strong || !defaults.intermediate) throw new InputError({ error: "no_models" });
   const picks = spreadModels(models, builtIn.personas.length);
+  const personas: PersonaView[] = builtIn.personas.map((p, i) => ({
+    id: `${id}:${i}`,
+    name: p.name,
+    role: p.role,
+    stake: p.stake,
+    values: p.values ?? null,
+    distrusts: p.distrusts ?? null,
+    tone: p.tone ?? null,
+    model: { provider: picks[i].provider, model: picks[i].id },
+    modelAvailable: true,
+  }));
   return {
     id,
     name: builtIn.name,
     description: null,
-    personas: builtIn.personas.map((p, i) => ({
-      id: `${id}:${i}`,
-      name: p.name,
-      role: p.role,
-      stake: p.stake,
-      values: p.values ?? null,
-      distrusts: p.distrusts ?? null,
-      tone: p.tone ?? null,
-      model: { provider: picks[i].provider, model: picks[i].id },
-      modelAvailable: true,
-    })),
+    personas,
     moderatorModel: defaults.intermediate,
     moderatorModelAvailable: true,
     synthesisModel: defaults.strong,
     synthesisModelAvailable: true,
     spendingLimit: 1,
     incomplete: false,
-    sameModelWarning: new Set(picks).size === 1,
+    sameModelWarning: sameModel(personas),
+  };
+}
+
+/**
+ * A model in the body must be enabled. When absent, `current` is kept (even if no longer enabled:
+ * nothing is swapped silently) or, for a new record, the default is used.
+ */
+function modelField(llm: Llm, body: Record<string, unknown>, field: string, current: ModelRef | null, fallback: ModelRef | null) {
+  const given = body[field];
+  if (given === undefined && current) return current;
+  if (isRef(given) && current && given.provider === current.provider && given.model === current.model) return current;
+  const ref = given === undefined ? fallback : given;
+  if (!isRef(ref) || !llm.isEnabled(ref)) throw new InputError({ error: "model_not_enabled", field });
+  return { provider: ref.provider, model: ref.model };
+}
+
+function personaInput(llm: Llm, body: Record<string, unknown>, current: ModelRef | null) {
+  const model = modelField(llm, body, "model", current, llm.enabledModels().defaults.strong);
+  return {
+    name: textField(body, "name", { required: true, max: 80 })!,
+    role: textField(body, "role", { required: true, max: 200 })!,
+    stake: textField(body, "stake", { required: true, max: 1000 })!,
+    values: textField(body, "values", { max: 1000 }),
+    distrusts: textField(body, "distrusts", { max: 1000 }),
+    tone: textField(body, "tone", { max: 300 }),
+    modelProvider: model.provider,
+    modelId: model.model,
+  };
+}
+
+/** A Table's own fields, without its Personas. */
+function tableSettings(llm: Llm, body: Record<string, unknown>, current: typeof table.$inferSelect | null) {
+  const { defaults } = llm.enabledModels();
+  const moderator = modelField(llm, body, "moderatorModel", current && { provider: current.moderatorProvider, model: current.moderatorModel }, defaults.intermediate);
+  const synthesis = modelField(llm, body, "synthesisModel", current && { provider: current.synthesisProvider, model: current.synthesisModel }, defaults.strong);
+  const limit = body.spendingLimit ?? current?.spendingLimit ?? 1;
+  if (typeof limit !== "number" || !Number.isFinite(limit) || limit <= 0)
+    throw new InputError({ error: "invalid", field: "spendingLimit" });
+  return {
+    name: textField(body, "name", { required: true, max: 80 })!,
+    description: textField(body, "description", { max: 1000 }),
+    moderatorProvider: moderator.provider,
+    moderatorModel: moderator.model,
+    synthesisProvider: synthesis.provider,
+    synthesisModel: synthesis.model,
+    spendingLimit: limit,
+  };
+}
+
+/** Every Persona on the same model: warn that the discussion tends to agree more. Never blocks. */
+const sameModel = (personas: PersonaView[]) =>
+  personas.length >= 2 && new Set(personas.map((p) => `${p.model.provider}/${p.model.model}`)).size === 1;
+
+/**
+ * The suggested Table the page sends with "Start Session" (docs/v1.md §2, Sessão): checked like a saved one
+ * and never stored; it lives only in the Session's snapshot.
+ */
+export function draftTableView(llm: Llm, body: Record<string, unknown>): TableView {
+  const settings = tableSettings(llm, body, null);
+  const list = Array.isArray(body.personas) ? body.personas : [];
+  if (list.length < 2 || list.length > 6) throw new InputError({ error: "persona_count", field: "personas" });
+  const now = new Date();
+  // ponytail: a stand-in row so the draft goes through the same view as a saved Persona; never written.
+  const personas = list.map((raw, i) =>
+    personaView(llm, { id: `draft:${i}`, userId: "", createdAt: now, updatedAt: now, ...personaInput(llm, raw && typeof raw === "object" ? raw : {}, null) }),
+  );
+  const names = personas.map((p) => p.name.toLowerCase());
+  if (new Set(names).size !== names.length) throw new InputError({ error: "duplicate_name", field: "personas" });
+  return {
+    id: "draft",
+    name: settings.name,
+    description: settings.description,
+    personas,
+    moderatorModel: { provider: settings.moderatorProvider, model: settings.moderatorModel },
+    moderatorModelAvailable: true,
+    synthesisModel: { provider: settings.synthesisProvider, model: settings.synthesisModel },
+    synthesisModelAvailable: true,
+    spendingLimit: settings.spendingLimit,
+    incomplete: false,
+    sameModelWarning: sameModel(personas),
   };
 }
 
@@ -159,35 +238,9 @@ export function libraryErrors(err: Error, c: Context) {
 export function libraryRoutes(db: Db, llm: Llm) {
   const app = new Hono<AuthedEnv>();
   const personaOut = (p: typeof persona.$inferSelect) => personaView(llm, p);
+  const personaFields = (body: Record<string, unknown>, current: ModelRef | null) => personaInput(llm, body, current);
   const tableOut = (t: typeof table.$inferSelect) => tableView(db, llm, t);
   app.onError(libraryErrors);
-
-  /**
-   * A model in the body must be enabled. When absent, `current` is kept (even if no longer enabled:
-   * nothing is swapped silently) or, for a new record, the default is used.
-   */
-  function modelField(body: Record<string, unknown>, field: string, current: ModelRef | null, fallback: ModelRef | null) {
-    const given = body[field];
-    if (given === undefined && current) return current;
-    if (isRef(given) && current && given.provider === current.provider && given.model === current.model) return current;
-    const ref = given === undefined ? fallback : given;
-    if (!isRef(ref) || !llm.isEnabled(ref)) throw new InputError({ error: "model_not_enabled", field });
-    return { provider: ref.provider, model: ref.model };
-  }
-
-  function personaFields(body: Record<string, unknown>, current: ModelRef | null) {
-    const model = modelField(body, "model", current, llm.enabledModels().defaults.strong);
-    return {
-      name: textField(body, "name", { required: true, max: 80 })!,
-      role: textField(body, "role", { required: true, max: 200 })!,
-      stake: textField(body, "stake", { required: true, max: 1000 })!,
-      values: textField(body, "values", { max: 1000 }),
-      distrusts: textField(body, "distrusts", { max: 1000 }),
-      tone: textField(body, "tone", { max: 300 }),
-      modelProvider: model.provider,
-      modelId: model.model,
-    };
-  }
 
   /** The caller's own Persona, or a 404 (other accounts' records don't exist for them, admins included). */
   function ownPersona(userId: string, id: string) {
@@ -270,24 +323,7 @@ export function libraryRoutes(db: Db, llm: Llm) {
   }
 
   function tableFields(userId: string, body: Record<string, unknown>, current: typeof table.$inferSelect | null) {
-    const { defaults } = llm.enabledModels();
-    const moderator = modelField(body, "moderatorModel", current && { provider: current.moderatorProvider, model: current.moderatorModel }, defaults.intermediate);
-    const synthesis = modelField(body, "synthesisModel", current && { provider: current.synthesisProvider, model: current.synthesisModel }, defaults.strong);
-    const limit = body.spendingLimit ?? current?.spendingLimit ?? 1;
-    if (typeof limit !== "number" || !Number.isFinite(limit) || limit <= 0)
-      throw new InputError({ error: "invalid", field: "spendingLimit" });
-    return {
-      fields: {
-        name: textField(body, "name", { required: true, max: 80 })!,
-        description: textField(body, "description", { max: 1000 }),
-        moderatorProvider: moderator.provider,
-        moderatorModel: moderator.model,
-        synthesisProvider: synthesis.provider,
-        synthesisModel: synthesis.model,
-        spendingLimit: limit,
-      },
-      personaIds: personaIdsField(userId, body),
-    };
+    return { fields: tableSettings(llm, body, current), personaIds: personaIdsField(userId, body) };
   }
 
   function writeSeats(tableId: string, personaIds: string[]) {
