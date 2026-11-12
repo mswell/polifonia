@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { APIError } from "better-auth/api";
+import { accountRoutes, linkRoutes } from "./accounts.ts";
 import { createAuth } from "./auth.ts";
 import type { Db } from "./db.ts";
 import { createLlm, type LlmOptions } from "./llm.ts";
@@ -73,6 +74,7 @@ export function createApp(opts: AppOptions) {
   });
 
   app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
+  app.route("/api", linkRoutes(db, auth));
 
   // Every /api route registered from here on needs a signed-in person (routes above answer first);
   // /api/admin/* needs an admin.
@@ -89,6 +91,7 @@ export function createApp(opts: AppOptions) {
     if (!c.get("isAdmin")) return c.json({ error: "forbidden" }, 403);
     await next();
   });
+  guarded.route("/admin/accounts", accountRoutes(db));
   guarded.route("/admin", adminRoutes(llm));
   guarded.route("/", modelRoutes(llm));
   guarded.route("/", libraryRoutes(db, llm));

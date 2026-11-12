@@ -3,7 +3,7 @@ import { AdminPage } from "./admin/AdminPage";
 import { FirstConnect } from "./admin/FirstConnect";
 import { api, type ModelsInfo, type SessionSummary } from "./api";
 import { authClient } from "./auth-client";
-import { LoginScreen, SetupScreen } from "./AuthScreens";
+import { LinkScreen, LoginScreen, SetupScreen } from "./AuthScreens";
 import { PersonasPage } from "./library/PersonasPage";
 import { HomePage } from "./session/HomePage";
 import { SessionChat, SessionPanel, useSessionEvents } from "./session/SessionPage";
@@ -23,6 +23,7 @@ function useHash() {
 }
 
 export function App() {
+  const hash = useHash();
   const [setupNeeded, setSetupNeeded] = useState<boolean | null>(null);
   const session = authClient.useSession();
 
@@ -39,7 +40,18 @@ export function App() {
   }, [locale]);
 
   let screen = null;
+  const linkToken = /^#link\/(.+)$/.exec(hash)?.[1];
   if (setupNeeded === null || session.isPending) screen = null;
+  else if (linkToken)
+    screen = (
+      <LinkScreen
+        token={linkToken}
+        onDone={() => {
+          location.hash = "";
+          session.refetch();
+        }}
+      />
+    );
   else if (setupNeeded)
     screen = (
       <SetupScreen
@@ -50,16 +62,15 @@ export function App() {
       />
     );
   else if (!user) screen = <LoginScreen onDone={() => session.refetch()} />;
-  else screen = <SignedIn user={user} locale={locale} onSignOut={() => session.refetch()} />;
+  else screen = <SignedIn user={user} locale={locale} hash={hash} onSignOut={() => session.refetch()} />;
 
   return <LocaleProvider value={locale}>{screen}</LocaleProvider>;
 }
 
 type User = { name: string; email: string; role: string };
 
-function SignedIn({ user, locale, onSignOut }: { user: User; locale: ReturnType<typeof browserLocale>; onSignOut: () => void }) {
+function SignedIn({ user, locale, onSignOut, hash }: { user: User; locale: ReturnType<typeof browserLocale>; onSignOut: () => void; hash: string }) {
   const t = useT();
-  const hash = useHash();
   const isAdmin = user.role === "admin";
   const [models, setModels] = useState<ModelsInfo | null>(null);
   const loadModels = useCallback(() => {
@@ -88,7 +99,7 @@ function SignedIn({ user, locale, onSignOut }: { user: User; locale: ReturnType<
     );
 
   let content = null;
-  if (isAdmin && hash === "#admin") content = <AdminPage onChange={loadModels} />;
+  if (isAdmin && hash === "#admin") content = <AdminPage onChange={loadModels} me={user.email} />;
   else if (ready && hash === "#personas") content = <PersonasPage models={models} />;
   else if (ready && hash === "#tables") content = <TablesPage models={models} />;
   else if (!ready && isAdmin)

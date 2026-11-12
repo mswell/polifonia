@@ -17,6 +17,8 @@ COPY --from=build /app/drizzle drizzle
 COPY --from=build /app/src/server src/server
 # The export writes section titles in the interface language.
 COPY --from=build /app/src/web/translations.ts src/web/translations.ts
+# `polifonia reset-password <email>` (docs/v1.md §3).
+RUN printf '#!/bin/sh\nexec node /app/src/server/cli.ts "$@"\n' > /usr/local/bin/polifonia && chmod +x /usr/local/bin/polifonia
 VOLUME /data
 EXPOSE 3000
 CMD ["node", "src/server/main.ts"]

@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,6 +32,10 @@ function errorKey(code: string | undefined): MessageKey {
   if (code === "invalid_code") return "setup.invalidCode";
   if (code === "PASSWORD_TOO_SHORT") return "error.passwordTooShort";
   if (code === "INVALID_EMAIL_OR_PASSWORD") return "login.invalid";
+  if (code === "ACCOUNT_DISABLED") return "login.disabled";
+  if (code === "invalid_link") return "link.invalid";
+  if (code === "email_taken") return "error.email_taken";
+  if (code === "invalid") return "error.invalid";
   return "error.generic";
 }
 
@@ -92,6 +96,48 @@ export function LoginScreen({ onDone }: { onDone: () => void }) {
         {form.error && <p role="alert" className="text-sm text-destructive">{t(form.error)}</p>}
         <Button type="submit" disabled={form.busy} className="mt-2 rounded-full">
           {t("login.submit")}
+        </Button>
+      </form>
+    </Card>
+  );
+}
+
+/** Opening an invite or password reset link (docs/v1.md §3). Both end signed in. */
+export function LinkScreen({ token, onDone }: { token: string; onDone: () => void }) {
+  const t = useT();
+  const [link, setLink] = useState<{ kind?: "invite" | "reset"; email?: string } | null>(null);
+  useEffect(() => {
+    fetch(`/api/links/${token}`)
+      .then((r) => r.json())
+      .then(setLink, () => setLink({}));
+  }, [token]);
+  const form = useForm(async (data) => {
+    const res = await fetch(`/api/links/${token}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    if (res.ok) return void onDone();
+    return ((await res.json().catch(() => ({}))) as { error?: string }).error ?? "error";
+  });
+
+  if (!link) return null;
+  if (!link.kind)
+    return (
+      <Card title={t("link.invalid.title")}>
+        <p role="alert" className="text-sm text-destructive">{t("link.invalid")}</p>
+      </Card>
+    );
+  const invite = link.kind === "invite";
+  return (
+    <Card title={t(invite ? "link.invite.title" : "link.reset.title")} intro={invite ? t("link.invite.intro") : t("link.reset.intro", { email: link.email ?? "" })}>
+      <form onSubmit={form.onSubmit} className="grid gap-4">
+        {invite && <Field id="name" label={t("field.name")} autoComplete="name" />}
+        {invite && <Field id="email" label={t("field.email")} type="email" autoComplete="email" />}
+        <Field id="password" label={t("field.password")} type="password" minLength={8} autoComplete="new-password" />
+        {form.error && <p role="alert" className="text-sm text-destructive">{t(form.error)}</p>}
+        <Button type="submit" disabled={form.busy} className="mt-2 rounded-full">
+          {t(invite ? "link.invite.submit" : "link.reset.submit")}
         </Button>
       </form>
     </Card>

@@ -823,6 +823,24 @@ describe("a Session from the Topic", () => {
     expect((await json(await call(app, "GET", "/api/tables", undefined, cookie))).tables).toEqual([]);
   });
 
+  it("shows the admin each account's spend: Sessions (with their suggestions) and loose suggestions", async () => {
+    const { app, db, cookie, faux } = await appWithFaux();
+    script(faux, [summary(), summary({ continue: false })]);
+    await addAccount(app, db, "bea@example.com");
+    const used = await json(await call(app, "POST", "/api/suggestions", { topic: "T" }, cookie));
+    const loose = await json(await call(app, "POST", "/api/suggestions", { topic: "T" }, cookie));
+    const res = await call(app, "POST", "/api/sessions", { topic: "T", table: draft(used.personas), suggestionIds: [used.id] }, cookie);
+    const session = (await finished(app, cookie, (await json(res)).session.id)).session;
+
+    const { accounts } = await json(await call(app, "GET", "/api/admin/accounts", undefined, cookie));
+    const [admin, bea] = accounts;
+    expect(admin.spend.sessions.cost).toBeCloseTo(session.cost, 9);
+    expect(admin.spend.suggestions.cost).toBeCloseTo(loose.cost, 9);
+    expect(admin.spend.sessions.costUnknown).toBe(false);
+    const zero = { cost: 0, costUnknown: false };
+    expect(bea.spend).toEqual({ sessions: zero, suggestions: zero });
+  });
+
   it("leaves the suggestion cost out of the Spending limit", async () => {
     const { app, cookie, faux } = await appWithFaux();
     // ~10k output tokens on faux-strong: ~US$ 0.15, more than the whole limit below.

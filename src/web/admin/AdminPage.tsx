@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { api, COMPATIBLE, useErrorText, type CatalogModel, type EnabledModel, type ModelsInfo, type ProvidersInfo } from "../api";
 import { useMoney, useT } from "../i18n";
 import type { MessageKey } from "../translations";
+import { Accounts } from "./Accounts";
 import { EstimateText } from "./FirstConnect";
 import { CompatibleForm, ErrorLine, KEY_LINKS, KeyForm, KeyLink } from "./ProviderForms";
 
@@ -17,7 +18,7 @@ function useProviderName() {
   return (p: { id: string; name: string }) => (p.id === COMPATIBLE ? t("admin.compatible.name") : p.name);
 }
 
-export function AdminPage({ onChange }: { onChange: () => void }) {
+export function AdminPage({ onChange, me }: { onChange: () => void; me: string }) {
   const t = useT();
   const providerName = useProviderName();
   const [providers, setProviders] = useState<ProvidersInfo | null>(null);
@@ -36,6 +37,7 @@ export function AdminPage({ onChange }: { onChange: () => void }) {
   return (
     <div className="mx-auto grid max-w-3xl gap-6 py-6">
       <h1 className="font-display text-4xl font-extrabold tracking-tight">{t("admin.title")}</h1>
+      <Accounts me={me} />
       {providers.keysUnreadable && (
         <p role="alert" className="rounded-2xl border border-destructive/50 bg-destructive/10 p-4 text-sm">
           {t("admin.keysUnreadable")}

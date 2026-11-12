@@ -123,7 +123,7 @@ export async function appWithFaux() {
 
 /**
  * Adds a second account straight in the database and signs it in.
- * ponytail: stands in for invites until they exist (#42).
+ * ponytail: a shortcut past the invite flow (covered in accounts.test.ts) for tests that only need another account.
  */
 export async function addAccount(app: App, db: Db, email: string, role: "user" | "admin" = "user") {
   const { hashPassword } = await import("better-auth/crypto");

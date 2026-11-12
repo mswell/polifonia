@@ -15,6 +15,8 @@ export const user = sqliteTable("user", {
   image: text("image"),
   role: text("role").notNull().default("user"),
   locale: text("locale"),
+  /** Deactivated by the admin: cannot sign in, keeps everything. */
+  disabled: integer("disabled", { mode: "boolean" }).notNull().default(false),
   ...timestamps,
 });
 
