@@ -19,7 +19,13 @@ export function resetPasswordCommand(db: Db, args: string[], baseUrl: string) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const db = openDb(join(process.env.POLIFONIA_DATA ?? "/data", "polifonia.db"));
+  let db: Db;
+  try {
+    db = openDb(join(process.env.POLIFONIA_DATA ?? "/data", "polifonia.db")); // same as the app: backs up and migrates if needed
+  } catch (err) {
+    console.error((err as Error).cause ? (err as Error).message : err);
+    process.exit(1);
+  }
   const out = resetPasswordCommand(db, process.argv.slice(2), process.env.POLIFONIA_URL ?? `http://localhost:${process.env.PORT ?? 3000}`);
   (out.code ? console.error : console.log)(out.text);
   process.exit(out.code);

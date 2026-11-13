@@ -1,7 +1,6 @@
 services:
   polifonia:
     image: ghcr.io/mswell/polifonia:1
-    build: . # provisional until the image is published (#43)
     ports:
       - "3000:3000"
     env_file:

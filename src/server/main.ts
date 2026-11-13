@@ -6,7 +6,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { logger } from "hono/logger";
 import { createApp, hasAdmin, MISSING_SECRET } from "./app.ts";
-import { openDb } from "./db.ts";
+import { openDb, type Db } from "./db.ts";
 
 const secret = process.env.POLIFONIA_SECRET;
 if (!secret?.trim()) {
@@ -16,7 +16,13 @@ if (!secret?.trim()) {
 
 const dataDir = process.env.POLIFONIA_DATA ?? "/data";
 mkdirSync(dataDir, { recursive: true });
-const db = openDb(join(dataDir, "polifonia.db"));
+let db: Db;
+try {
+  db = openDb(join(dataDir, "polifonia.db"));
+} catch (err) {
+  console.error((err as Error).cause ? (err as Error).message : err); // with a cause: our restore instructions
+  process.exit(1);
+}
 
 let installCode: string | null = null;
 if (!hasAdmin(db)) {
