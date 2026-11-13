@@ -45,7 +45,8 @@ The first public release is `v1.0.0`: `compose.yaml` pulls `:1`, which a 0.x rel
 Migrations run on start and only go forward. Before migrating, the app writes
 `VACUUM INTO /data/backups/pre-<version>.db` and keeps the 3 newest copies. If a migration fails,
 the container stops and the log names the file to restore: stop the container, copy that file over
-`./data/polifonia.db`, and run the previous version.
+`./data/polifonia.db` (removing `polifonia.db-wal` and `-shm`), and run the previous version.
+The steps for whoever installed are in [self-hosting.md](self-hosting.md#upgrading).
 
 ## One-time setup
 
