@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import { leaked, reviewFailures, sessionFailures } from "../eval/rules.ts";
+
+const words = (n: number) => Array.from({ length: n }, () => "word").join(" ");
+const item = (text: string, ...personas: string[]) => ({ text, sources: personas.map((persona) => ({ persona, round: 1 })) });
+const side = (position: string, ...personas: string[]) => ({ position, argument: "because", sources: personas.map((persona) => ({ persona, round: 2 })) });
+
+/** A Session whose Synthesis passes every rule: ~650 words and a disagreement between CFO and CEO. */
+function session(over: Record<string, unknown> = {}, turns = ["Cut costs now.", "Grow first."]) {
+  const synthesis = {
+    header: {},
+    consensus: Array.from({ length: 4 }, () => item(words(40), "CFO")),
+    disagreements: [{ topic: "Spend", sides: [side("Cut", "CFO"), side("Grow", "CEO")] }],
+    risks: Array.from({ length: 4 }, () => item(words(40), "CEO")),
+    open_questions: [item(words(40))],
+    unverified: [item(words(40))],
+    recommendation: { actions: Array.from({ length: 4 }, () => item(words(40), "CFO")), conditions: [item(words(40))] },
+    ...over,
+  };
+  return [
+    ...turns.map((text, i) => ({ type: "turn", data: { round: 1, name: i ? "CEO" : "CFO", text } })),
+    { type: "moderator.summary", data: { positions: { CFO: "cut", CEO: "grow" }, clashes: [], new_arguments: [], provocation: "Why?" } },
+    { type: "synthesis", data: synthesis },
+    { type: "session.ended", data: { reason: "moderator" } },
+  ];
+}
+
+describe("leaked reasoning", () => {
+  it("catches think tags and a turn that opens by planning its answer", () => {
+    expect(leaked("<think>plan</think> Cut costs.")).toBe(true);
+    expect(leaked("Okay, so the user wants me to argue as the CFO.")).toBe(true);
+    expect(leaked("Let me think about what the CFO would say.")).toBe(true);
+    expect(leaked("The user is asking about Chile.")).toBe(true);
+    expect(leaked("Ok, então o usuário quer que eu fale como CFO.")).toBe(true);
+    expect(leaked("O usuário pediu uma análise do Chile.")).toBe(true);
+  });
+
+  it("lets ordinary debate through", () => {
+    expect(leaked("Cut costs now. The user base in Chile is small, so let me be blunt: no.")).toBe(false);
+    expect(leaked("Ok para mim, desde que o caixa aguente.")).toBe(false);
+    expect(leaked("Let me start with the numbers: cash lasts 18 months.")).toBe(false);
+    expect(leaked("We need to answer the CFO's point first.")).toBe(false);
+  });
+});
+
+describe("Session rules", () => {
+  it("pass a good Session", () => {
+    expect(sessionFailures(session())).toEqual([]);
+  });
+
+  it("fail a turn with leaked reasoning", () => {
+    expect(sessionFailures(session({}, ["<think>hmm</think>Cut.", "Grow."]))).toEqual([expect.stringContaining("CFO")]);
+  });
+
+  it("fail a Session without Synthesis", () => {
+    expect(sessionFailures(session().filter((e) => e.type !== "synthesis"))).toEqual([expect.stringContaining("Synthesis")]);
+  });
+
+  it("fail a Synthesis far from 600-700 words", () => {
+    expect(sessionFailures(session({ consensus: [], risks: [], recommendation: { actions: [], conditions: [] } }))).toEqual([expect.stringMatching(/words/)]);
+  });
+
+  it("fail a Synthesis text far past ~300 characters", () => {
+    expect(sessionFailures(session({ open_questions: [item("x".repeat(400))] }))).toEqual([expect.stringContaining("characters")]);
+  });
+
+  it("fail when no Disagreement has sources from 2 Personas", () => {
+    const oneSided = [{ topic: "Spend", sides: [side("Cut", "CFO"), side("Cut more", "CFO")] }];
+    expect(sessionFailures(session({ disagreements: oneSided }))).toEqual([expect.stringContaining("Disagreement")]);
+  });
+});
+
+describe("Table review rules", () => {
+  it("want 'balanced' for the balanced Table and 'biased' for the cost Table, in either language", () => {
+    expect(reviewFailures("balanced", "Equilibrada: interesses em direções diferentes")).toEqual([]);
+    expect(reviewFailures("cost", "Biased: 3 of 3 think about cost")).toEqual([]);
+    expect(reviewFailures("cost", "Enviesada: 3 de 3 pensam em custo")).toEqual([]);
+    expect(reviewFailures("balanced", "Balanceada")).toEqual([]);
+    expect(reviewFailures("balanced", "Enviesada: 2 de 4 pensam em custo")).toHaveLength(1);
+    expect(reviewFailures("cost", "Balanced")).toHaveLength(1);
+  });
+
+  it("only inform on the 2-Persona Table, but still catch leaks", () => {
+    expect(reviewFailures("two", "Anything")).toEqual([]);
+    expect(reviewFailures("two", "<think>x</think>Balanced")).toHaveLength(1);
+  });
+});

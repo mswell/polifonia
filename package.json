@@ -13,7 +13,8 @@
     "start": "node src/server/main.ts",
     "test": "vitest run",
     "typecheck": "tsc -p .",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "eval": "node --env-file-if-exists=.env eval/run.ts"
   },
   "dependencies": {
     "@earendil-works/pi-ai": "1.4.0",
