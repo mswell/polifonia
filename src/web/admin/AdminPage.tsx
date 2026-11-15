@@ -1,9 +1,17 @@
-import { X } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { api, COMPATIBLE, useErrorText, type CatalogModel, type EnabledModel, type ModelsInfo, type ProvidersInfo } from "../api";
+import { api, COMPATIBLE, useErrorText, type CatalogModel, type EnabledModel, type ModelRef, type ModelsInfo, type ProvidersInfo } from "../api";
 import { useMoney, useT } from "../i18n";
+import { ModelSelect } from "../library/ModelSelect";
 import type { MessageKey } from "../translations";
 import { Accounts } from "./Accounts";
 import { EstimateText } from "./FirstConnect";
@@ -131,13 +139,21 @@ function EnabledModels({ info, providers, onChange }: { info: ModelsInfo; provid
       {providers.length > 0 && (
         <div className={`${card} grid gap-3`}>
           <div className="flex gap-2">
-            <select value={provider} onChange={(e) => setProvider(e.target.value)} className="rounded-md border bg-transparent px-2 text-sm">
-              {providers.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {providerName(p)}
-                </option>
-              ))}
-            </select>
+            <DropdownMenu>
+              <DropdownMenuTrigger className="flex h-9 shrink-0 items-center gap-2 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:border-ring dark:bg-input/30">
+                {providerName(providers.find((p) => p.id === provider) ?? providers[0])}
+                <ChevronDown className="size-3.5 text-muted-foreground" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="rounded-2xl p-1.5">
+                <DropdownMenuRadioGroup value={provider} onValueChange={setProvider}>
+                  {providers.map((p) => (
+                    <DropdownMenuRadioItem key={p.id} value={p.id} className="rounded-xl">
+                      {providerName(p)}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Input placeholder={t("admin.models.search")} value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           {found
@@ -160,15 +176,10 @@ function Defaults({ info, onSaved }: { info: ModelsInfo; onSaved: () => void }) 
   const t = useT();
   const errorText = useErrorText();
   const [error, setError] = useState<string | null>(null);
-  const toRef = (key: string) => {
-    const [provider, model] = key.split("\u0000");
-    return { provider, model };
-  };
-
-  async function change(tier: "strong" | "intermediate", key: string) {
+  async function change(tier: "strong" | "intermediate", ref: ModelRef) {
     setError(null);
     try {
-      await api("PUT", "/api/admin/defaults", { ...info.defaults, [tier]: toRef(key) });
+      await api("PUT", "/api/admin/defaults", { ...info.defaults, [tier]: ref });
       onSaved();
     } catch (err) {
       setError(errorText(err));
@@ -180,20 +191,14 @@ function Defaults({ info, onSaved }: { info: ModelsInfo; onSaved: () => void }) 
       <h2 className="font-display text-2xl font-bold">{t("admin.defaults")}</h2>
       <div className={`${card} grid gap-3`}>
         {(["strong", "intermediate"] as const).map((tier) => (
-          <label key={tier} className="grid gap-1 text-sm">
-            <span className="text-muted-foreground">{t(`admin.defaults.${tier}`)}</span>
-            <select
-              value={info.defaults[tier] ? refKey(info.defaults[tier]) : ""}
-              onChange={(e) => change(tier, e.target.value)}
-              className="h-9 rounded-md border bg-transparent px-2"
-            >
-              {info.models.map((m) => (
-                <option key={refKey(m)} value={refKey(m)}>
-                  {m.name} · {m.provider}
-                </option>
-              ))}
-            </select>
-          </label>
+          <ModelSelect
+            key={tier}
+            id={`default-${tier}`}
+            label={t(`admin.defaults.${tier}`)}
+            value={info.defaults[tier]}
+            models={info.models}
+            onChange={(r) => change(tier, r)}
+          />
         ))}
         {info.estimate && (
           <p className="text-sm text-muted-foreground">

@@ -1,6 +1,16 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { ChevronDown } from "lucide-react";
 import { ErrorLine } from "../admin/ProviderForms";
 import { builtInTables } from "../../server/built-in-tables.ts";
 import { api, useErrorText, type ModelRef, type ModelsInfo, type Table } from "../api";
@@ -166,6 +176,8 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
 
   if (!tables) return null;
   const [before, after] = t("home.title", { topic: "\u0000" }).split("\u0000");
+  const choiceName =
+    choice === SUGGEST ? t("home.suggest") : (tables.find((tb) => tb.id === choice) ?? builtIn.find((r) => r.id === choice))?.name;
   const pick = (id: string) => {
     setChoice(id);
     setUnavailable(null);
@@ -192,39 +204,49 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
             className="w-full resize-none bg-transparent text-xl leading-snug outline-none"
           />
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-            <label className="flex items-center gap-2 text-sm">
+            <div className="flex items-center gap-2 text-sm">
               <span className="text-muted-foreground">{t("home.table")}</span>
-              <select value={choice} onChange={(e) => pick(e.target.value)} className="h-8 max-w-56 rounded-full border bg-transparent px-3">
-                <option value={SUGGEST}>{t("home.suggest")}</option>
-                {tables.length > 0 && (
-                  <optgroup label={t("tables.title")}>
-                    {tables.map((tb) => (
-                      <option key={tb.id} value={tb.id} disabled={tb.incomplete}>
-                        {tb.name}
-                      </option>
+              <DropdownMenu>
+                <DropdownMenuTrigger className="flex h-8 max-w-56 items-center gap-1.5 rounded-full border px-3 outline-none transition-colors hover:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:border-foreground/40">
+                  <span className="truncate">{choiceName}</span>
+                  <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-60 rounded-2xl p-1.5">
+                  <DropdownMenuRadioGroup value={choice} onValueChange={pick}>
+                    <DropdownMenuRadioItem value={SUGGEST} className="rounded-xl">
+                      {t("home.suggest")}
+                    </DropdownMenuRadioItem>
+                    {tables.length > 0 && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel className="text-xs text-muted-foreground">{t("tables.title")}</DropdownMenuLabel>
+                        {tables.map((tb) => (
+                          <DropdownMenuRadioItem key={tb.id} value={tb.id} disabled={tb.incomplete} className="rounded-xl">
+                            {tb.name}
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </>
+                    )}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuLabel className="text-xs text-muted-foreground">{t("tables.builtIn")}</DropdownMenuLabel>
+                    {builtIn.map((r) => (
+                      <DropdownMenuRadioItem key={r.id} value={r.id} className="rounded-xl">
+                        {r.name}
+                      </DropdownMenuRadioItem>
                     ))}
-                  </optgroup>
-                )}
-                <optgroup label={t("tables.builtIn")}>
-                  {builtIn.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
-            </label>
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
             <div className="flex gap-2">
               {choice === SUGGEST && (
                 <Button variant="secondary" onClick={() => running("assemble", assemble)} disabled={!!busy || !topic.trim()} className="rounded-full">
                   {busy === "assemble" ? t("home.assembling") : t("home.assemble")}
                 </Button>
               )}
-              {!(choice === SUGGEST && draft) && (
-                <Button onClick={() => start()} disabled={!!busy || !topic.trim()} className="rounded-full">
-                  {t("home.start")}
-                </Button>
-              )}
+              <Button onClick={() => start()} disabled={!!busy || !topic.trim()} className="rounded-full">
+                {t("home.start")}
+              </Button>
             </div>
           </div>
         </div>
@@ -305,11 +327,6 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
                 onChange={(e) => edit((d) => ({ ...d, spendingLimit: Number(e.target.value) }))}
               />
             </div>
-          </div>
-          <div>
-            <Button onClick={() => start()} disabled={!!busy || !topic.trim()} className="rounded-full">
-              {t("home.start")}
-            </Button>
           </div>
         </div>
       )}
