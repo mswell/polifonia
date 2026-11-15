@@ -328,10 +328,13 @@ function Sources({ sources, personas }: { sources: Source[]; personas: SnapshotP
         key={`${s.persona}-${s.round}`}
         type="button"
         onClick={() => go(turnId(s.round, p.id))}
-        className="ml-1.5 whitespace-nowrap rounded-full border border-current px-1.5 font-mono text-[11px] hover:bg-secondary"
+        title={s.persona}
+        // Capped to the column: a long Persona name truncates, the Round always shows.
+        className="ml-1.5 inline-flex max-w-[calc(100%-0.375rem)] whitespace-nowrap rounded-full border border-current px-1.5 align-baseline font-mono text-[11px] hover:bg-secondary"
         style={{ color: `var(--seat-${p.seat % 6})` }}
       >
-        {s.persona} · {t("session.round", { round: String(s.round) })}
+        <span className="truncate">{s.persona}</span>
+        <span>&nbsp;· {t("session.round", { round: String(s.round) })}</span>
       </button>
     );
   });
