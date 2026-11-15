@@ -52,6 +52,7 @@ O sucesso é a pessoa sair da Sessão com uma decisão mais bem pensada do que t
 ### Em aberto
 
 - **Uso recorrente e comparação de Sessões.** A ideia é a pessoa voltar várias vezes, refinar Personas e Mesas e comparar Sessões entre si. Ainda não foi validada. Quando for, vira issue ou spec, via `/to-tickets`. Até lá, o design otimiza para a decisão pontual.
+- **Servidor MCP.** Expor a Polifonia como servidor MCP, para que um harness (Claude Code, Codex etc.) chame uma Mesa e receba a Síntese de dentro do fluxo de trabalho do agente. Ainda não validada. Também vira spec via `/to-tickets`.
 
 ## Brand Commitments
 
