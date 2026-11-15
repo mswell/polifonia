@@ -4,6 +4,7 @@ import type { EndReason, EventType, ModeratorNotes, Synthesis } from "../../serv
 import { api, type ModelRef, type SnapshotPersona } from "../api";
 import { useLocale, useMoney, useT } from "../i18n";
 import { md } from "../lib/markdown";
+import { Report } from "./Report";
 
 const SHAPES = ["▲", "●", "◆", "■", "⬟", "★"];
 const EVENT_TYPES: EventType[] = [
@@ -149,12 +150,6 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
   const money = useMoney();
   const [synthesizing, setSynthesizing] = useState<"busy" | "failed" | null>(null);
   const [withTranscript, setWithTranscript] = useState(false);
-  // Ctrl+P too: with the transcript asked for, it prints unfolded.
-  useEffect(() => {
-    const open = () => withTranscript && document.querySelectorAll("details").forEach((d) => (d.open = true));
-    addEventListener("beforeprint", open);
-    return () => removeEventListener("beforeprint", open);
-  }, [withTranscript]);
   const synthesizeAgain = async () => {
     setSynthesizing("busy");
     const ok = await api("POST", `/api/sessions/${id}/synthesis`).then(() => true, () => false);
@@ -166,9 +161,16 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
     state.ended && state.ended !== "interrupted" && !state.synthesis && state.rounds.some((r) => r.turns.length > 0);
   const seatOf = (personaId: string) => state.personas.find((p) => p.id === personaId)?.seat ?? 0;
   const current = state.rounds.at(-1);
+  const notice =
+    state.synthesis?.header.reason === "spending_limit"
+      ? t(state.synthesis.header.rounds === 1 ? "session.limitBeforeCritique" : "session.limitReached")
+      : undefined;
 
   return (
-    <div className="mx-auto max-w-3xl pb-24">
+    <>
+    {/* With a Synthesis, paper gets the report instead of the screen (Ctrl+P too). */}
+    {state.synthesis && <Report state={state} synthesis={state.synthesis} withTranscript={withTranscript} notice={notice} />}
+    <div className={`mx-auto max-w-3xl pb-24 ${state.synthesis ? "print:hidden" : ""}`}>
       <header className="sticky top-0 z-10 rounded-[20px] print:static border bg-card px-5 py-3.5">
         <h1 className="font-display text-lg font-bold leading-snug">{state.topic}</h1>
         <p className="text-sm text-muted-foreground">{state.tableName}</p>
@@ -181,15 +183,11 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
           onWithTranscript={setWithTranscript}
           synthesis={state.synthesis}
           personas={state.personas}
-          notice={
-            state.synthesis.header.reason === "spending_limit"
-              ? t(state.synthesis.header.rounds === 1 ? "session.limitBeforeCritique" : "session.limitReached")
-              : undefined
-          }
+          notice={notice}
         />
       )}
 
-      <Collapsed when={!!state.synthesis} title={t("session.transcript")} print={withTranscript}>
+      <Collapsed when={!!state.synthesis} title={t("session.transcript")}>
         {state.rounds.map((r, i) => (
           <section key={r.round}>
             <p className="mt-6 mb-1 text-center text-xs font-semibold uppercase tracking-widest text-muted-foreground">
@@ -269,14 +267,15 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
         </div>
       )}
     </div>
+    </>
   );
 }
 
 /** The transcript folds away once the Synthesis is out; a source opens it. */
-function Collapsed({ when, title, print, children }: { when: boolean; title: string; print: boolean; children: ReactNode }) {
+function Collapsed({ when, title, children }: { when: boolean; title: string; children: ReactNode }) {
   if (!when) return <>{children}</>;
   return (
-    <details className={`mt-8 ${print ? "" : "print:hidden"}`}>
+    <details className="mt-8">
       <summary className="cursor-pointer text-center text-sm font-semibold text-muted-foreground">{title}</summary>
       {children}
     </details>

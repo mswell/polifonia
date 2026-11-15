@@ -54,7 +54,7 @@ export function Shell({
           <UserMenu {...props} />
         </div>
       </aside>
-      <main className="min-w-0 px-2.5 py-4">{children}</main>
+      <main className="min-w-0 px-2.5 py-4 print:p-0">{children}</main>
       <aside className={`${panel} hidden lg:block print:hidden`}>{aside}</aside>
     </div>
   );

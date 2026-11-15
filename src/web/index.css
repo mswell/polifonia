@@ -6,7 +6,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* Ágora (docs/v1.md §10): neutral UI, color comes only from Personas and the gradient. */
-:root {
+:root,
+.report {
+  /* .report: the printed Synthesis is always light */
   --background: #f3f3f1;
   --foreground: #141416;
   --card: #ffffff;
