@@ -1,0 +1,153 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-15T00:00:00Z",
+  "title": "Design System: Polifonia",
+  "extensions": {
+    "colorMeta": {
+      "stage-dark": { "role": "neutral", "displayName": "Palco (escuro)" },
+      "surface-dark": { "role": "neutral", "displayName": "Superfície (escuro)" },
+      "raised-dark": { "role": "neutral", "displayName": "Relevo (escuro)" },
+      "hairline-dark": { "role": "neutral", "displayName": "Fio (escuro)" },
+      "voice-dark": { "role": "neutral", "displayName": "Voz (escuro)" },
+      "whisper-dark": { "role": "neutral", "displayName": "Sussurro (escuro)" },
+      "stage-light": { "role": "neutral", "displayName": "Palco (claro)" },
+      "surface-light": { "role": "neutral", "displayName": "Superfície (claro)" },
+      "raised-light": { "role": "neutral", "displayName": "Relevo (claro)" },
+      "hairline-light": { "role": "neutral", "displayName": "Fio (claro)" },
+      "voice-light": { "role": "neutral", "displayName": "Voz (claro)" },
+      "whisper-light": { "role": "neutral", "displayName": "Sussurro (claro)" },
+      "alarm-dark": { "role": "error", "displayName": "Alarme (escuro)" },
+      "alarm-light": { "role": "error", "displayName": "Alarme (claro)" },
+      "seat-coral-dark": { "role": "primary", "displayName": "Voz 0 · Coral ▲" },
+      "seat-sky-dark": { "role": "primary", "displayName": "Voz 1 · Céu ●" },
+      "seat-violet-dark": { "role": "primary", "displayName": "Voz 2 · Violeta ◆" },
+      "seat-amber-dark": { "role": "primary", "displayName": "Voz 3 · Âmbar ■" },
+      "seat-mint-dark": { "role": "primary", "displayName": "Voz 4 · Menta ⬟" },
+      "seat-rose-dark": { "role": "primary", "displayName": "Voz 5 · Rosa ★" },
+      "seat-coral-light": { "role": "primary", "displayName": "Voz 0 · Coral ▲ (claro)" },
+      "seat-sky-light": { "role": "primary", "displayName": "Voz 1 · Céu ● (claro)" },
+      "seat-violet-light": { "role": "primary", "displayName": "Voz 2 · Violeta ◆ (claro)" },
+      "seat-amber-light": { "role": "primary", "displayName": "Voz 3 · Âmbar ■ (claro)" },
+      "seat-mint-light": { "role": "primary", "displayName": "Voz 4 · Menta ⬟ (claro)" },
+      "seat-rose-light": { "role": "primary", "displayName": "Voz 5 · Rosa ★ (claro)" }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "O título 'Qual é o Tema?'; no máximo uma vez por tela." },
+      "headline": { "displayName": "Headline", "purpose": "Títulos de seção." },
+      "title": { "displayName": "Title", "purpose": "Nomes de Persona, Mesa e cartão." },
+      "body-lead": { "displayName": "Body Lead", "purpose": "O texto do Tema no composer." },
+      "body": { "displayName": "Body", "purpose": "Falas, Interesses, formulários." },
+      "label": { "displayName": "Label (mono)", "purpose": "Modelo, custo e ids técnicos, sempre em Sussurro." }
+    },
+    "shadows": [
+      { "name": "halo-da-voz", "value": "0 0 0 4px color-mix(in srgb, var(--seat-0) 18%, transparent), 0 0 24px color-mix(in srgb, var(--seat-0) calc(var(--glow) * 100%), transparent)", "purpose": "Só no Glyph da Persona; troque --seat-0 pela cadeira." },
+      { "name": "menu", "value": "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)", "purpose": "shadow-md do shadcn nos menus flutuantes; única exceção estrutural." }
+    ],
+    "motion": [
+      { "name": "typing-hop", "value": "1s infinite, delay i*0.15s; translateY(-4px) a 30%", "purpose": "Pontos de 'digitando' na cor da cadeira." },
+      { "name": "menu-in", "value": "fade-in + zoom-in-95 + slide 2px", "purpose": "Abertura de menus Radix." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Botão primário",
+      "kind": "button",
+      "refersTo": "button-primary-dark",
+      "description": "Ação principal do fluxo (Começar Sessão). Um por área.",
+      "html": "<button class=\"ds-btn-primary\">Começar Sessão</button>",
+      "css": ".ds-btn-primary { background: var(--primary, #f2f2f2); color: var(--primary-foreground, #0b0b0c); height: 36px; padding: 8px 16px; border: none; border-radius: 9999px; font: 500 14px 'DM Sans Variable', system-ui, sans-serif; cursor: pointer; transition: background .15s, box-shadow .15s; } .ds-btn-primary:hover { background: color-mix(in srgb, var(--primary, #f2f2f2) 90%, transparent); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring, #8e8e95) 50%, transparent); }"
+    },
+    {
+      "name": "Botão secundário",
+      "kind": "button",
+      "refersTo": "button-secondary-dark",
+      "description": "Ações de apoio (Montar a Mesa, Salvar como Mesa).",
+      "html": "<button class=\"ds-btn-secondary\">Montar a Mesa</button>",
+      "css": ".ds-btn-secondary { background: var(--secondary, #1f1f22); color: var(--secondary-foreground, #ededee); height: 36px; padding: 8px 16px; border: none; border-radius: 9999px; font: 500 14px 'DM Sans Variable', system-ui, sans-serif; cursor: pointer; transition: background .15s, box-shadow .15s; } .ds-btn-secondary:hover { background: color-mix(in srgb, var(--secondary, #1f1f22) 80%, transparent); } .ds-btn-secondary:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring, #8e8e95) 50%, transparent); }"
+    },
+    {
+      "name": "Campo de texto",
+      "kind": "input",
+      "refersTo": "input-dark",
+      "description": "Input de formulário, 36px, raio 8px.",
+      "html": "<input class=\"ds-input\" placeholder=\"Buscar modelo\" />",
+      "css": ".ds-input { height: 36px; padding: 4px 12px; border: 1px solid var(--input, #2a2a2e); border-radius: 8px; background: color-mix(in srgb, var(--input, #2a2a2e) 30%, transparent); color: var(--foreground, #ededee); font: 400 14px 'DM Sans Variable', system-ui, sans-serif; outline: none; transition: border-color .15s, box-shadow .15s; } .ds-input::placeholder { color: var(--muted-foreground, #8e8e95); } .ds-input:focus-visible { border-color: var(--ring, #8e8e95); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring, #8e8e95) 50%, transparent); }"
+    },
+    {
+      "name": "Gatilho de seleção (pílula)",
+      "kind": "chip",
+      "refersTo": "menu-dark",
+      "description": "Seletor de Mesa no composer; substitui o <select> nativo.",
+      "html": "<button class=\"ds-pick\"><span>✦ sugerir pelo Tema</span><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m6 9 6 6 6-6\"/></svg></button>",
+      "css": ".ds-pick { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--border, #2a2a2e); border-radius: 9999px; background: transparent; color: var(--foreground, #ededee); font: 400 14px 'DM Sans Variable', system-ui, sans-serif; cursor: pointer; transition: border-color .15s; } .ds-pick svg { color: var(--muted-foreground, #8e8e95); } .ds-pick:hover { border-color: color-mix(in srgb, var(--foreground, #ededee) 40%, transparent); } .ds-pick:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring, #8e8e95); }"
+    },
+    {
+      "name": "Cartão de Persona",
+      "kind": "card",
+      "refersTo": "card-dark",
+      "description": "Faixa na cor da cadeira, Glyph, nome, papel, Interesse e modelo em mono.",
+      "html": "<div class=\"ds-persona\"><div class=\"ds-persona-band\"></div><div class=\"ds-persona-body\"><div class=\"ds-persona-head\"><span class=\"ds-glyph\">▲</span><div><b>Diretora de Marca</b><p class=\"ds-muted\">Responde pelo posicionamento da rede</p></div></div><p>Uma identidade nova pode reposicionar a rede.</p><p class=\"ds-mono\">Anthropic: Claude Opus 5.5</p></div></div>",
+      "css": ".ds-persona { overflow: hidden; border: 1px solid var(--border, #2a2a2e); border-radius: 22px; background: var(--card, #151517); color: var(--foreground, #ededee); font: 400 14px/1.43 'DM Sans Variable', system-ui, sans-serif; max-width: 380px; transition: border-color .15s; } .ds-persona:hover { border-color: color-mix(in srgb, var(--foreground, #ededee) 40%, transparent); } .ds-persona-band { height: 4px; background: var(--seat-0, #ff7a6e); } .ds-persona-body { display: grid; gap: 8px; padding: 16px; } .ds-persona-head { display: flex; align-items: center; gap: 12px; } .ds-persona-head b { font: 700 16px 'Bricolage Grotesque Variable', system-ui, sans-serif; } .ds-persona p { margin: 0; } .ds-muted { font-size: 12px; color: var(--muted-foreground, #8e8e95); } .ds-mono { font: 400 12px 'JetBrains Mono Variable', ui-monospace, monospace; color: var(--muted-foreground, #8e8e95); } .ds-glyph { display: inline-grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 9999px; font-size: 12.6px; color: #111; background: var(--seat-0, #ff7a6e); box-shadow: 0 0 0 4px color-mix(in srgb, var(--seat-0, #ff7a6e) 18%, transparent), 0 0 24px color-mix(in srgb, var(--seat-0, #ff7a6e) 45%, transparent); }"
+    },
+    {
+      "name": "Composer do Tema",
+      "kind": "custom",
+      "refersTo": "card-dark",
+      "description": "Caixa 'Qual é o Tema?' com contorno em gradiente (o Acorde).",
+      "html": "<div class=\"ds-composer\"><div class=\"ds-composer-inner\"><textarea rows=\"2\" placeholder=\"Qual decisão você precisa tomar?\"></textarea></div></div>",
+      "css": ".ds-composer { padding: 2px; border-radius: 24px; background: var(--gradient, linear-gradient(90deg, #ff7a6e, #ffcf4a, #3fe0c0, #4cc3ff)); max-width: 560px; } .ds-composer-inner { border-radius: 22px; background: var(--card, #151517); padding: 16px 20px; } .ds-composer textarea { width: 100%; resize: none; border: none; outline: none; background: transparent; color: var(--foreground, #ededee); font: 400 20px/1.375 'DM Sans Variable', system-ui, sans-serif; } .ds-composer textarea::placeholder { color: var(--muted-foreground, #8e8e95); }"
+    },
+    {
+      "name": "Balão de fala",
+      "kind": "custom",
+      "refersTo": "speech-bubble-dark",
+      "description": "Fala de uma Persona na Sessão ao vivo.",
+      "html": "<div class=\"ds-speech\"><span class=\"ds-speech-name\">Diretor Financeiro</span><p>Um rebranding completo em 30 lojas costuma estourar R$ 300 mil.</p><span class=\"ds-speech-meta\">GPT-5.6 Sol · US$ 0,01</span></div>",
+      "css": ".ds-speech { max-width: 620px; padding: 10px 16px; border: 1px solid var(--border, #2a2a2e); border-radius: 20px 20px 20px 6px; background: var(--card, #151517); color: var(--foreground, #ededee); font: 400 14px/1.43 'DM Sans Variable', system-ui, sans-serif; } .ds-speech p { margin: 4px 0; } .ds-speech-name { font: 700 14px 'Bricolage Grotesque Variable', system-ui, sans-serif; color: var(--seat-1, #4cc3ff); } .ds-speech-meta { font: 400 12px 'JetBrains Mono Variable', ui-monospace, monospace; color: var(--muted-foreground, #8e8e95); }"
+    },
+    {
+      "name": "Faixa do Moderador",
+      "kind": "custom",
+      "description": "Provocação entre Rodadas; tracejada e sem cor de Persona.",
+      "html": "<div class=\"ds-moderator\">Moderador: o Diretor Financeiro e a Diretora de Marca discordam sobre o escopo. Qual é o mínimo que muda a percepção?</div>",
+      "css": ".ds-moderator { max-width: 620px; margin: 20px auto; padding: 12px 16px; border: 1px dashed color-mix(in srgb, var(--foreground, #ededee) 60%, transparent); border-radius: 18px; background: color-mix(in srgb, var(--foreground, #ededee) 5%, transparent); color: var(--foreground, #ededee); font: 400 14px/1.43 'DM Sans Variable', system-ui, sans-serif; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "A Sala de Coro",
+    "overview": "Polifonia é várias vozes soando juntas sem se confundir. A interface é a sala: um palco silencioso, neutro, quase sem cor, que existe para que cada Persona seja ouvida com o seu próprio timbre. Esse timbre é visual. Cada Persona tem uma cor e uma forma (▲ ● ◆ ■ ⬟ ★), e são as únicas coisas na tela que brilham. Quando as vozes se juntam, viram o gradiente que contorna a caixa do Tema e pinta a palavra \"Tema\". É o acorde do coro.\n\nO resto é contido de propósito. As superfícies são planas e escalonadas por tom, com bordas finas e cantos generosos. A tipografia faz a hierarquia. A Bricolage Grotesque, condensada e expressiva, dá nome às coisas. A DM Sans carrega a leitura. A JetBrains Mono anota o lado técnico (modelo, custo) em voz baixa, como a partitura ao lado da música. O escuro é o palco principal, e o claro é a mesma sala com as luzes acesas.\n\nA densidade é de conversa, não de painel de controle. Os balões de fala, os cartões de Persona e a Síntese pedem leitura, então há espaço para respirar.",
+    "keyCharacteristics": [
+      "O palco é neutro, e a cor vem só das Personas e do gradiente formado por elas.",
+      "Cada Persona é identificada por forma + cor, nunca só por cor.",
+      "Superfícies planas por tom, sem sombra estrutural.",
+      "Cantos macios: painéis de 22px e controles em pílula.",
+      "Três vozes tipográficas: display para nomear, sans para ler, mono para anotar."
+    ],
+    "rules": [
+      { "name": "The Palco Neutro Rule", "body": "Nenhum elemento de interface (botão, link, foco, seleção) usa uma cor de Persona ou o gradiente. Se algo tem cor e não é uma Persona nem o Acorde, está errado.", "section": "colors" },
+      { "name": "The Cadeira Rule", "body": "A cor de uma Persona é dada pela cadeira dela na Mesa (seat % 6), nunca escolhida à mão. A mesma cadeira tem a mesma cor e a mesma forma em todas as telas da Sessão.", "section": "colors" },
+      { "name": "The Partitura Rule", "body": "Todo dado técnico (nome de modelo, custo em US$, id provedor/modelo) é JetBrains Mono em 0.75rem e na cor Sussurro. Texto humano nunca é mono.", "section": "typography" },
+      { "name": "The Só as Vozes Brilham Rule", "body": "Sombra e brilho são privilégio das Personas. Cartões, painéis, botões e o composer ficam planos. Se precisar destacar, use borda (foreground/40 no hover) ou tom, não sombra.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do dar cor só a Personas (--seat-N) e ao Acorde (--gradient), conforme The Palco Neutro Rule.",
+      "Do acompanhar toda cor de Persona da forma dela (▲ ● ◆ ■ ⬟ ★), para quem não distingue cores.",
+      "Do usar pílula nas ações do fluxo e 22px nos cartões e painéis.",
+      "Do escrever modelo, custo e ids em JetBrains Mono 0.75rem na cor Sussurro.",
+      "Do usar os primitivos Radix/shadcn de src/web/components/ui para menus, seleções e diálogos, com a pele do sistema.",
+      "Do testar toda tela nos dois temas: o claro tem cores de Persona próprias, mais saturadas."
+    ],
+    "donts": [
+      "Don't usar <select> nativo nem qualquer controle com o visual do sistema operacional.",
+      "Don't pôr sombra em cartões, painéis, botões ou no composer. Só o Glyph brilha.",
+      "Don't usar uma cor de Persona ou o gradiente em botão, link, foco ou estado de interface.",
+      "Don't usar o gradiente fora dos três lugares: contorno do Tema, título do Início e medidor de gasto.",
+      "Don't escolher a cor de uma Persona à mão: ela vem da cadeira.",
+      "Don't escrever texto humano em mono, nem dado técnico em DM Sans."
+    ]
+  }
+}
