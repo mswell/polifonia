@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import type { EndReason, EventType, ModeratorNotes, Synthesis } from "../../server/session.ts";
 import { api, type ModelRef, type SnapshotPersona } from "../api";
 import { useLocale, useMoney, useT } from "../i18n";
+import { md } from "../lib/markdown";
 
 const SHAPES = ["▲", "●", "◆", "■", "⬟", "★"];
 const EVENT_TYPES: EventType[] = [
@@ -208,7 +209,7 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
                     </span>
                   </div>
                   <p className="whitespace-pre-wrap text-[15px] leading-relaxed">
-                    {turn.text}
+                    {md(turn.text)}
                     {turn.truncated && <span className="text-muted-foreground"> {t("session.truncated")}</span>}
                   </p>
                 </div>
@@ -238,14 +239,14 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
                 <ul className="mb-2 hidden list-disc pl-5 print:block">
                   {Object.entries(r.notes.positions).map(([name, p]) => (
                     <li key={name}>
-                      {name}: {p}
+                      {name}: {md(p)}
                     </li>
                   ))}
                   {r.notes.clashes.map((c, k) => (
-                    <li key={k}>{c}</li>
+                    <li key={k}>{md(c)}</li>
                   ))}
                 </ul>
-                <b className="font-display">{t("session.moderatorAsks")}:</b> {r.notes.provocation}
+                <b className="font-display">{t("session.moderatorAsks")}:</b> {md(r.notes.provocation)}
               </div>
             )}
           </section>
@@ -298,7 +299,7 @@ function MoreLists({ synthesis, personas, head }: { synthesis: Synthesis; person
           <ul className="space-y-1.5 text-sm">
             {items.map((x, i) => (
               <li key={i}>
-                {x.text}
+                {md(x.text)}
                 <Sources sources={x.sources} personas={personas} />
               </li>
             ))}
@@ -396,7 +397,7 @@ function SynthesisView({
         <ol className="mt-1 list-decimal space-y-1 pl-5 text-[15px] font-semibold leading-snug">
           {recommendation.actions.map((a, i) => (
             <li key={i}>
-              {a.text}
+              {md(a.text)}
               <Sources sources={a.sources} personas={personas} />
             </li>
           ))}
@@ -407,7 +408,7 @@ function SynthesisView({
             <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
               {recommendation.conditions.map((c, i) => (
                 <li key={i}>
-                  {c.text}
+                  {md(c.text)}
                   <Sources sources={c.sources} personas={personas} />
                 </li>
               ))}
@@ -423,7 +424,7 @@ function SynthesisView({
             {synthesis.consensus.map((c, i) => (
               <li key={i}>
                 <Backers sources={c.sources} personas={personas} />
-                {c.text}
+                {md(c.text)}
                 <Sources sources={c.sources} personas={personas} />
               </li>
             ))}
@@ -436,7 +437,7 @@ function SynthesisView({
           <h3 className={h3}>{t("session.disagreements")}</h3>
           {synthesis.disagreements.map((d, i) => (
             <div key={i} className="mt-2">
-              <p className="text-sm font-semibold">{d.topic}</p>
+              <p className="text-sm font-semibold">{md(d.topic)}</p>
               <div className="mt-1.5 grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(0,1fr))]">
                 {d.sides.map((side, i) => {
                   const seat = personas.find((p) => p.name === side.sources[0]?.persona)?.seat;
@@ -444,8 +445,8 @@ function SynthesisView({
                   return (
                     <div key={i} className="rounded-2xl border-2 p-3 text-sm" style={{ borderColor: c }}>
                       <Backers sources={side.sources} personas={personas} />
-                      <b>{side.position}</b>
-                      <p className="mt-1">{side.argument}</p>
+                      <b>{md(side.position)}</b>
+                      <p className="mt-1">{md(side.argument)}</p>
                       <p className="-ml-1.5 mt-1">
                         <Sources sources={side.sources} personas={personas} />
                       </p>
@@ -562,7 +563,7 @@ export function SessionPanel({ id, state }: { id: string; state: SessionState })
           <p className={head}>{t("session.clashes")}</p>
           <ul className="space-y-1 text-sm">
             {clashes.map((c) => (
-              <li key={c}>{c}</li>
+              <li key={c}>{md(c)}</li>
             ))}
           </ul>
         </>
