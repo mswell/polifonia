@@ -73,7 +73,7 @@ export function TableReview({
         <Button variant="secondary" size="sm" className="rounded-full" disabled={busy} onClick={read}>
           {busy && !review ? t("review.reading") : t("review.read")}
         </Button>
-        {paidHint && !review && <span className="font-mono text-xs text-muted-foreground">{t("review.paid")}</span>}
+        {paidHint && !review && <span className="text-xs text-muted-foreground">{t("review.paid")}</span>}
       </div>
       <ErrorLine text={error} />
       {review && (

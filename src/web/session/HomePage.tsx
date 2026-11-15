@@ -259,7 +259,7 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
             )}
           </div>
           {choice === SUGGEST && !draft && (
-            <p className="mt-2 text-right font-mono text-xs text-muted-foreground">{t("home.costSuggest")}</p>
+            <p className="mt-2 text-xs text-muted-foreground sm:text-right">{t("home.costSuggest")}</p>
           )}
         </div>
       </div>

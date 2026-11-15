@@ -191,7 +191,11 @@ function Describe(props: { refining: boolean; current: () => Draft | undefined; 
         </Button>
       </div>
       <ErrorLine text={error} />
-      <p className="font-mono text-xs text-muted-foreground">{cost ? t("describe.cost", { cost: costText(cost) }) : t("review.paid")}</p>
+      {cost ? (
+        <p className="font-mono text-xs text-muted-foreground">{t("describe.cost", { cost: costText(cost) })}</p>
+      ) : (
+        <p className="text-xs text-muted-foreground">{t("review.paid")}</p>
+      )}
     </div>
   );
 }

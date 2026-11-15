@@ -54,7 +54,7 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
           {t("tables.new")}
         </Button>
       </div>
-      <p className="-mt-2 font-mono text-xs text-muted-foreground">
+      <p className="-mt-2 text-xs text-muted-foreground">
         {t("review.read")}: {t("review.paid")}
       </p>
       {list.length === 0 && <p className="text-muted-foreground">{t("tables.empty")}</p>}

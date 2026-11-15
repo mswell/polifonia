@@ -410,7 +410,7 @@ function SynthesisView({
               {p.name}
             </span>
           ))}
-          <span className="font-mono text-xs text-muted-foreground underline underline-offset-2">{t("model.details")}</span>
+          <span className="text-xs text-muted-foreground underline underline-offset-2">{t("model.details")}</span>
         </summary>
         <ul className="mt-2 grid gap-1 text-muted-foreground">
           {header.personas.map((p) => (
@@ -424,7 +424,7 @@ function SynthesisView({
 
       {first && (
         <div className="mt-6 rounded-2xl bg-secondary p-5">
-          <p className="font-mono text-xs text-muted-foreground">{t("report.firstMove")}</p>
+          <p className="text-xs font-medium text-muted-foreground">{t("report.firstMove")}</p>
           <p className="mt-1.5 font-display text-xl font-bold leading-snug text-balance">{md(first.text)}</p>
           <div className="mt-2 -ml-1">
             <Sources sources={first.sources} personas={personas} />

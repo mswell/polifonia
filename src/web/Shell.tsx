@@ -1,5 +1,5 @@
-import { ChevronsUpDown } from "lucide-react";
-import type { ReactNode } from "react";
+import { ChevronDown, ChevronsUpDown } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -29,6 +29,8 @@ export function Shell({
   ...props
 }: Props & { children?: ReactNode; aside?: ReactNode; sessions: SessionSummary[]; activeSessionId?: string }) {
   const t = useT();
+  // Open on wide screens, folded on phones and tablets; the person's toggle sticks.
+  const [wide] = useState(() => matchMedia("(min-width: 1024px)").matches);
   return (
     <>
     <button
@@ -40,13 +42,20 @@ export function Shell({
     </button>
     <div className={`grid min-h-screen gap-3.5 p-3.5 print:block print:p-0 ${aside ? "lg:grid-cols-[250px_1fr_290px]" : "lg:grid-cols-[250px_1fr]"}`}>
       <aside className={`${panel} flex flex-col print:hidden gap-1 lg:sticky lg:top-3.5 lg:h-[calc(100vh-1.75rem)]`}>
-        <div className="mb-3 font-display text-[22px] font-extrabold tracking-tight">polifonia</div>
-        <a href="#" className="mb-2.5 rounded-[14px] bg-primary p-2.5 text-center text-sm font-bold text-primary-foreground">
-          {t("sessions.new")}
-        </a>
-        <div className="px-3 py-1 text-xs text-muted-foreground">{t("sessions.title")}</div>
+        {/* Below lg: one row (logo, New Topic) and the Sessions folded, so the Topic shows in the first screen. */}
+        <div className="flex items-center justify-between gap-3 lg:block">
+          <div className="font-display text-[1.375rem] font-extrabold tracking-tight lg:mb-3">polifonia</div>
+          <a href="#" className="rounded-[14px] bg-primary px-4 py-2.5 text-center text-sm font-bold text-primary-foreground lg:mb-2.5 lg:block">
+            {t("sessions.new")}
+          </a>
+        </div>
+        <details open={wide} className="group mt-1 flex min-h-0 flex-col lg:mt-0">
+        <summary className="flex cursor-pointer list-none items-center justify-between rounded-lg px-3 py-1 text-xs text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+          {t("sessions.title")}
+          <ChevronDown aria-hidden className="size-3.5 transition-transform group-open:rotate-180" />
+        </summary>
         {sessions.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">{t("sessions.empty")}</p>}
-        <nav aria-label={t("sessions.title")} className="-mx-1 max-h-44 min-h-0 overflow-y-auto lg:max-h-none">
+        <nav aria-label={t("sessions.title")} className="-mx-1 max-h-60 min-h-0 overflow-y-auto lg:max-h-[calc(100vh-16rem)]">
           {sessions.map((s) => (
             <a
               key={s.id}
@@ -59,6 +68,7 @@ export function Shell({
             </a>
           ))}
         </nav>
+        </details>
         <div className="mt-auto">
           <UserMenu {...props} />
         </div>
