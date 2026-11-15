@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PROTÓTIPO · relatório da Síntese</title>
+<!--
+PROTÓTIPO DESCARTÁVEL: "Qual é a cara do PDF da Síntese?"
+Três relatórios para "Imprimir / Salvar como PDF", alternáveis por ?variant=A|B|C. Barra flutuante embaixo;
+← → trocam a variante, "Imprimir" abre o PDF de verdade (a barra some no papel).
+  A · Tela no papel   : a tela da Sessão com folha de impressão própria. Faixa com logo e gradiente, Mesa,
+                        cores mantidas, quebras limpas, rodapé com página. O menor passo a partir do app.
+  B · Editorial       : capa inteira (Tema, veredito, Mesa), depois uma seção por página: o que fazer,
+                        onde concordam e divergem, riscos e perguntas.
+  C · Uma página      : memorando de board. Recomendação à esquerda, à direita a matriz de quem sustenta
+                        o quê (Personas × consensos e lados), o resto em três colunas compactas.
+Dados reais: a Sessão de docs/examples/synthesis.md. Nada é gravado. Fontes do Google Fonts (precisa de internet).
+No navegador, ao imprimir: margens "Padrão" e "Gráficos de plano de fundo" marcado (as variantes já pedem as cores).
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=DM+Sans:opsz,wght@9..40,400..700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f3f3f1;--fg:#141416;--card:#fff;--muted:#6c6c72;--line:#e2e2de;--soft:#eeeeeb;
+  --gradient:linear-gradient(90deg,#ff5a4e,#f5a400,#14b89a,#1f8ff0);
+  --seat-0:#ff5a4e;--seat-1:#1f9cf0;--seat-2:#8b5cf6;--seat-3:#f5a400;--seat-4:#14b89a;--seat-5:#e0559f;
+  --display:"Bricolage Grotesque",system-ui,sans-serif;--sans:"DM Sans",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+html,body{margin:0}
+body{background:#d9d9d5;color:var(--fg);font:10.5pt/1.5 var(--sans)}
+h1,h2,h3,h4,p,ul,ol{margin:0}
+ul,ol{padding:0;list-style:none}
+
+/* On screen, each .sheet looks like A4 paper. In print, @page does the paging. */
+.sheet{width:210mm;min-height:297mm;margin:24px auto;background:#fff;box-shadow:0 2px 18px rgba(0,0,0,.18);position:relative}
+@media print{
+  body{background:#fff}
+  .sheet{margin:0;box-shadow:none;width:auto;min-height:0}
+  .switcher{display:none!important}
+}
+
+/* Shared pieces */
+.logo{font:800 15pt/1 var(--display);letter-spacing:-.03em}
+.glyph{display:inline-grid;place-items:center;width:1.55em;height:1.55em;border-radius:50%;font-size:9pt;line-height:1;color:#fff;background:var(--c);flex:none}
+.chip{display:inline-block;white-space:nowrap;border:1px solid var(--c);color:var(--c);border-radius:99px;padding:0 .5em;margin-left:.35em;font:7.5pt/1.55 var(--mono);vertical-align:1px}
+.backers{display:inline-flex;gap:2px;margin-right:.45em;vertical-align:-2px}
+.backers .glyph{width:1.35em;height:1.35em;font-size:7.5pt}
+.kicker{font:600 7.5pt/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.avoid{break-inside:avoid}
+
+/* ---------- A · Tela no papel ---------- */
+@page{size:A4;margin:16mm 15mm 18mm;@bottom-left{content:"Polifonia · Synthesis";font:8pt var(--sans);color:#6c6c72}@bottom-right{content:counter(page) " / " counter(pages);font:8pt var(--mono);color:#6c6c72}}
+.vA{padding:16mm 15mm}
+@media print{.vA{padding:0}}
+.vA .band{display:flex;align-items:center;gap:12px;padding-bottom:10px}
+.vA .band .rule{flex:1;height:5px;border-radius:9px;background:var(--gradient)}
+.vA .band .tag{font:8pt var(--mono);color:var(--muted)}
+.vA h1{font:700 18pt/1.2 var(--display);letter-spacing:-.01em;margin-top:8px}
+.vA .meta{margin-top:6px;font:8.5pt var(--mono);color:var(--muted)}
+.vA .table{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;margin:14px 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:14px}
+.vA .seat{display:flex;gap:8px;align-items:flex-start;font-size:9pt;line-height:1.35}
+.vA .seat b{font-family:var(--display)}
+.vA .seat small{display:block;color:var(--muted);font:7.5pt var(--mono)}
+.vA .rec{background:color-mix(in srgb,var(--seat-4) 14%,#fff);border-radius:16px;padding:14px 16px}
+.vA .rec h2{font:700 13pt var(--display)}
+.vA .rec ol{list-style:decimal;padding-left:1.3em;margin-top:6px;font-weight:600;font-size:10.5pt}
+.vA .rec li{margin:4px 0}
+.vA .rec h3{font:700 9.5pt var(--sans);margin-top:10px}
+.vA .rec ul{list-style:disc;padding-left:1.3em;font-size:9.5pt}
+.vA h2.sec{font:700 13pt var(--display);margin:18px 0 6px;break-after:avoid}
+.vA .list li{margin:5px 0}
+.vA .dis{margin-top:8px}
+.vA .dis h3{font:600 10pt var(--sans);margin-bottom:5px;break-after:avoid}
+.vA .sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px}
+.vA .side{border:2px solid var(--c);border-radius:14px;padding:9px 11px;font-size:9pt;break-inside:avoid}
+.vA .side b{display:block;margin-bottom:3px}
+
+/* ---------- B · Editorial ---------- */
+.vB .page{position:relative;min-height:297mm;padding:22mm 20mm 24mm;break-after:page}.vB .cover{overflow:hidden}
+@media print{.vB .page{min-height:0;padding:6mm 5mm}.vB .cover{min-height:263mm}}
+.vB .page+.page{border-top:1px dashed #ccc}
+@media print{.vB .page+.page{border-top:0}}
+.vB .cover{display:flex;flex-direction:column;padding-top:0}
+.vB .cover .wash{position:absolute;inset:0 0 auto 0;height:62mm;background:var(--gradient)}
+@media print{.vB .cover .wash{inset:-6mm -15mm auto -15mm}}
+.vB .cover .top{position:relative;display:flex;justify-content:space-between;align-items:flex-end;height:62mm;padding-bottom:7mm;color:#fff}
+.vB .cover .top .logo{font-size:22pt}
+.vB .cover .top span:not(.logo){font:600 8.5pt var(--mono);letter-spacing:.06em}
+.vB .cover h1{font:800 27pt/1.08 var(--display);letter-spacing:-.025em;margin-top:16mm;max-width:155mm}
+.vB .verdict{margin-top:12mm;padding-left:14px;border-left:5px solid var(--fg)}
+.vB .verdict p{font:600 14pt/1.35 var(--display);margin-top:6px;max-width:150mm}
+.vB .roster{margin-top:auto;display:grid;grid-template-columns:repeat(5,1fr);gap:10px;padding-top:12mm}
+.vB .roster .glyph{width:2.4em;height:2.4em;font-size:11pt}
+.vB .roster b{display:block;font:700 10pt var(--display);margin-top:6px}
+.vB .roster small{display:block;font:7pt var(--mono);color:var(--muted);margin-top:2px;word-break:break-all}
+.vB .facts{display:flex;gap:22px;margin-top:9mm;padding-top:5mm;border-top:1px solid var(--line);font:8.5pt var(--mono);color:var(--muted)}
+.vB .facts b{display:block;font:700 15pt var(--display);color:var(--fg)}
+.vB .phead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6mm}
+.vB .phead .bar{height:4px;width:28mm;border-radius:9px;background:var(--gradient)}
+.vB h2{font:800 22pt/1.1 var(--display);letter-spacing:-.02em;margin-bottom:7mm}
+.vB .actions li{display:grid;grid-template-columns:16mm 1fr;padding:5mm 0;border-top:1px solid var(--line)}
+.vB .actions .n{font:800 22pt/1 var(--display);color:var(--c)}
+.vB .actions p{font:600 12pt/1.4 var(--display)}
+.vB .cond{margin-top:8mm;background:var(--soft);border-radius:14px;padding:6mm}
+.vB .cond h3{font:700 10pt var(--sans);margin-bottom:3mm}
+.vB .cond li{margin:2.5mm 0;padding-left:5mm;position:relative}
+.vB .cond li:before{content:"→";position:absolute;left:0}
+.vB .agree li{padding:2.2mm 0;border-top:1px solid var(--line)}
+.vB .split{margin-top:5mm}
+.vB .split h3{font:700 10.5pt var(--display);margin:3.5mm 0 2mm}
+.vB .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:0;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.vB .col{padding:3mm 3.5mm;border-top:4px solid var(--c);font-size:9pt}
+.vB .col+.col{border-left:1px solid var(--line)}
+.vB .col b{display:block;font:700 9.5pt var(--sans);margin-bottom:2mm}
+.vB .three{display:grid;grid-template-columns:1fr;gap:9mm}
+.vB .three h3{font:700 13pt var(--display);margin-bottom:3mm;display:flex;align-items:center;gap:8px}
+.vB .three h3 i{width:10px;height:10px;border-radius:3px;background:var(--c)}
+.vB .three li{padding:2.6mm 0;border-top:1px solid var(--line)}
+.vB .foot{position:absolute;left:20mm;right:20mm;bottom:10mm;display:flex;justify-content:space-between;font:7.5pt var(--mono);color:var(--muted)}
+@media print{.vB .foot{display:none}}
+
+/* ---------- C · Uma página ---------- */
+.vC{padding:11mm 12mm}
+@media print{.vC{padding:0}}
+.vC header{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center}
+.vC header .rule{height:3px;background:var(--gradient);border-radius:9px}
+.vC header span:not(.logo){font:8pt var(--mono);color:var(--muted)}
+.vC h1{font:700 12.5pt/1.2 var(--display);margin:8px 0 2px}
+.vC .meta{font:7.5pt var(--mono);color:var(--muted)}
+.vC .grid{display:grid;grid-template-columns:1.15fr 1fr;gap:12px;margin-top:11px}
+.vC .rec{background:var(--fg);color:#fff;border-radius:14px;padding:12px 14px}
+.vC .rec .kicker{color:#a9a9ae}
+.vC .rec ol{counter-reset:a;margin-top:7px}
+.vC .rec li{counter-increment:a;display:grid;grid-template-columns:16px 1fr;gap:4px;font-size:8.6pt;line-height:1.35;margin:5px 0}
+.vC .rec li:before{content:counter(a);font:800 10pt var(--display);color:#f5a400}
+.vC .rec .if{margin-top:9px;padding-top:8px;border-top:1px solid #333;font-size:8.5pt;color:#d4d4d8}
+.vC .rec .if p{margin:4px 0}
+.vC .rec .chip{border-color:color-mix(in srgb,var(--c) 70%,#fff);color:color-mix(in srgb,var(--c) 60%,#fff)}
+.vC .matrix{border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.vC table{border-collapse:collapse;width:100%;margin-top:6px;font-size:7.8pt;line-height:1.3}
+.vC th{font-weight:400}
+.vC thead th{padding:0 0 5px}
+.vC thead th .glyph{width:1.6em;height:1.6em;font-size:7.5pt}
+.vC td{padding:3px 0;border-top:1px solid var(--line);vertical-align:top}
+.vC td.dot{text-align:center;width:22px;vertical-align:middle}
+.vC td.dot i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c)}
+.vC tr.grp td{border-top:1.5px solid var(--fg);font:600 7.5pt var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding-top:6px}
+.vC tr.side td:first-child{padding-left:8px;border-left:3px solid var(--c)}
+.vC .legend{display:flex;flex-wrap:wrap;gap:3px 10px;margin-top:7px;font:7pt var(--mono);color:var(--muted)}
+.vC .legend span{display:inline-flex;gap:4px;align-items:center}
+.vC .legend .glyph{width:1.3em;height:1.3em;font-size:6.5pt}
+.vC .tri{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:9px}
+.vC .tri h3{font:700 9.5pt var(--display);padding-bottom:4px;border-bottom:2px solid var(--fg);margin-bottom:3px}
+.vC .tri li{font-size:7.6pt;line-height:1.33;padding:3px 0;border-bottom:1px solid var(--line)}
+.vC .tri .chip{font-size:6.5pt;margin-left:.2em}
+.vC footer{margin-top:10px;display:flex;justify-content:space-between;font:7pt var(--mono);color:var(--muted)}
+
+/* ---------- Switcher (not part of the design) ---------- */
+.switcher{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:6px;background:#111;color:#fff;border-radius:99px;padding:6px;box-shadow:0 6px 24px rgba(0,0,0,.35);font:13px/1 system-ui,sans-serif;z-index:9}
+.switcher button{background:#2a2a2e;color:#fff;border:0;border-radius:99px;padding:8px 13px;cursor:pointer;font:inherit}
+.switcher button:hover{background:#3a3a40}
+.switcher .label{padding:0 10px;min-width:190px;text-align:center}
+.switcher .print{background:#fff;color:#111;font-weight:600}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<nav class="switcher"><button id="prev" aria-label="Previous">←</button><span class="label" id="label"></span><button id="next" aria-label="Next">→</button><button class="print" onclick="print()">Imprimir</button></nav>
+<script>
+const DATA = {"topic":"Open operations in Chile next year, or double down on Brazil? A company selling management software to clinics, BRL 40 million in annual revenue, profitable, 18 months of cash.","table":"Executive board","date":"2026-11-13T12:40:39.803Z","cost":0.25445064,"rounds":2,"reason":"the Moderator closed the Rounds","personas":[{"name":"CEO","role":"Runs the company and answers to the board.","seat":0,"model":"anthropic/claude-opus-5.5"},{"name":"CFO","role":"Owns cash, margin and fundraising.","seat":1,"model":"openai/gpt-5.6-sol"},{"name":"COO","role":"Owns operations and delivery to customers.","seat":2,"model":"google/gemini-4-argon"},{"name":"Legal","role":"Owns contracts, regulation and liabilities.","seat":3,"model":"deepseek/deepseek-v4-pro-0813"},{"name":"Devil's advocate","role":"Exists to attack the Table's dominant thesis.","seat":4,"model":"anthropic/claude-sonnet-5.5"}],"synthesis":{"header":{"topic":"Open operations in Chile next year, or double down on Brazil? A company selling management software to clinics, BRL 40 million in annual revenue, profitable, 18 months of cash.","date":"2026-11-13T12:40:39.803Z","personas":[{"name":"CEO","role":"Runs the company and answers to the board.","model":{"provider":"openrouter","model":"anthropic/claude-opus-5.5"}},{"name":"CFO","role":"Owns cash, margin and fundraising.","model":{"provider":"openrouter","model":"openai/gpt-5.6-sol"}},{"name":"COO","role":"Owns operations and delivery to customers.","model":{"provider":"openrouter","model":"google/gemini-4-argon"}},{"name":"Legal","role":"Owns contracts, regulation and liabilities.","model":{"provider":"openrouter","model":"deepseek/deepseek-v4-pro-0813"}},{"name":"Devil's advocate","role":"Exists to attack the Table's dominant thesis.","model":{"provider":"openrouter","model":"anthropic/claude-sonnet-5.5"}}],"rounds":2,"reason":"moderator","cost":0.25445064,"costUnknown":false},"consensus":[{"text":"Nobody backs a full Chile launch next year. Even the CEO only defends a capped, staged pilot and says he would defer entry if Brazil grows above 30% with low penetration.","sources":[{"persona":"CEO","round":2},{"persona":"CFO","round":1},{"persona":"COO","round":1}]},{"text":"The decision depends on data nobody has brought: Brazil's growth rate, penetration, churn, NRR and NPS. Everyone asked for these numbers.","sources":[{"persona":"CEO","round":1},{"persona":"COO","round":2},{"persona":"Devil's advocate","round":1}]},{"text":"If Brazil grows above about 30% with low penetration, Chile is premature diversification or vanity.","sources":[{"persona":"CEO","round":2},{"persona":"CFO","round":2},{"persona":"Devil's advocate","round":2}]},{"text":"Not having a local entity does not remove the exposure. Contracts, taxes and Chilean health data still apply, so a scoped legal opinion has to come before any real data processing.","sources":[{"persona":"Legal","round":2},{"persona":"CFO","round":2},{"persona":"COO","round":2}]}],"disagreements":[{"topic":"Whether a remote pilot with no entity is worth doing","sides":[{"position":"Yes, as phase one, with a spending cap and kill criteria","argument":"It is cheap, it keeps the option open, and it does not turn profit into burn if capped at 15–20% of investment.","sources":[{"persona":"CEO","round":2},{"persona":"CFO","round":2}]},{"position":"No, the test is uninformative or not feasible","argument":"Without local structure it teaches nothing about onboarding, support or Fonasa/Isapre. Enterprise clinic groups cannot be onboarded remotely.","sources":[{"persona":"Devil's advocate","round":2},{"persona":"COO","round":2}]},{"position":"Only with no data processing and after local counsel","argument":"A single signed clinic or one local hire triggers liability right away. Small size does not reduce it.","sources":[{"persona":"Legal","round":2}]}]},{"topic":"Whether a Brazilian slowdown below 15% justifies going to Chile","sides":[{"position":"Yes, staying put becomes the risk","argument":"The board will read single-market deceleration as stagnation, and the valuation multiple will suffer.","sources":[{"persona":"CEO","round":2},{"persona":"Devil's advocate","round":2}]},{"position":"Only if saturation is proven","argument":"A slowdown caused by churn, product or sales problems is not fixed by crossing a border. It just creates two fires.","sources":[{"persona":"CFO","round":2},{"persona":"COO","round":2},{"persona":"Legal","round":2}]}]},{"topic":"Reusing localization for Latin America","sides":[{"position":"Chile unlocks Colombia, Peru and Mexico","argument":"It forces the Spanish-language and regulatory work up front.","sources":[{"persona":"CEO","round":1}]},{"position":"It produces four separate customizations","argument":"Regulation, billing, integrations and sales channels are not shared across countries. It is better to test through a Brazilian vertical, protected by TISS.","sources":[{"persona":"CFO","round":2},{"persona":"Devil's advocate","round":2}]}]}],"risks":[{"text":"Operational focus splits, and NPS and churn in Brazil (the cash cow) get worse.","sources":[{"persona":"COO","round":1}]},{"text":"Personal and corporate liability for Chilean tax, labor and health-data rules starting from the first contract.","sources":[{"persona":"Legal","round":2}]},{"text":"Draining an 18-month runway in a small market with entrenched incumbents.","sources":[{"persona":"Devil's advocate","round":1},{"persona":"CFO","round":1}]},{"text":"A biased pilot: the anchor clinics are chosen by the CEO, and the month-6 stop criterion has not been defined.","sources":[{"persona":"Devil's advocate","round":2}]},{"text":"Standing still in Brazil if growth stalls, which hurts valuation.","sources":[{"persona":"CEO","round":2}]}],"open_questions":[{"text":"What are Brazil's current growth, penetration, churn, NRR and NPS?","sources":[{"persona":"COO","round":2},{"persona":"CEO","round":1}]},{"text":"Do Chile's health-data rules apply extraterritorially to a remote model with no entity?","sources":[{"persona":"CEO","round":2},{"persona":"Legal","round":2}]},{"text":"How much of Chile's regulatory and billing framework does the product support today?","sources":[{"persona":"COO","round":1}]},{"text":"What specific month-6 result would stop the pilot?","sources":[{"persona":"Devil's advocate","round":2}]}],"unverified":[{"text":"That a Chile launch needs 18–24 months to show traction. The Devil's advocate himself admitted this is a generic benchmark.","sources":[{"persona":"Devil's advocate","round":2}]},{"text":"That Brazil is far from saturated, with thousands of clinics still on spreadsheets. No data was presented.","sources":[{"persona":"Devil's advocate","round":1},{"persona":"COO","round":1}]},{"text":"That Chile requires 12–18 months of legal due diligence.","sources":[{"persona":"Legal","round":1}]}],"recommendation":{"actions":[{"text":"Pull together Brazil's metrics (growth, penetration, churn, NRR, NPS, marginal payback) before the decision.","sources":[{"persona":"CFO","round":1},{"persona":"COO","round":2}]},{"text":"Put next year's growth investment into Brazil: base expansion, new verticals and TISS integration.","sources":[{"persona":"Devil's advocate","round":1},{"persona":"COO","round":1}]},{"text":"Fund a scoped Chilean legal opinion on the remote model, including the extraterritorial reach of health-data rules.","sources":[{"persona":"Legal","round":2},{"persona":"CEO","round":2}]},{"text":"Allow only remote commercial discovery: no hiring and no patient data.","sources":[{"persona":"CFO","round":2},{"persona":"Legal","round":2}]},{"text":"If a pilot happens: separate owner and P&L, a spending cap, and an automatic stop if NPS or churn in Brazil gets worse.","sources":[{"persona":"CEO","round":2}]}],"conditions":[{"text":"Brazil grows below 15% for two consecutive quarters, with saturation proven (rising CAC, shrinking pipeline) or NRR below 100%.","sources":[{"persona":"CFO","round":2},{"persona":"Devil's advocate","round":2},{"persona":"COO","round":2}]},{"text":"Legal confirms the remote model is limited in scope, and there are 2–3 paying clients with projected payback under 18 months.","sources":[{"persona":"CFO","round":2},{"persona":"Legal","round":2}]}]}}};
+
+const SHAPES = ["▲","●","◆","■","⬟","★"];
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+const seat = (name) => DATA.personas.find((p) => p.name === name)?.seat ?? 0;
+const c = (s) => `--c:var(--seat-${s % 6})`;
+const glyph = (s) => `<span class="glyph" style="${c(s)}">${SHAPES[s % 6]}</span>`;
+const chips = (sources, short) => sources.map((x) => `<span class="chip" style="${c(seat(x.persona))}">${esc(x.persona)} · ${short ? "R" : "Round "}${x.round}</span>`).join("");
+const backers = (sources) => `<span class="backers">${[...new Set(sources.map((x) => seat(x.persona)))].map(glyph).join("")}</span>`;
+const S = DATA.synthesis, R = S.recommendation;
+const date = new Date(DATA.date).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+const money = `$${DATA.cost.toFixed(2)}`;
+const model = (m) => m.split("/").pop();
+
+function A() {
+  const list = (title, items) => items.length ? `<h2 class="sec">${title}</h2><ul class="list">${items.map((x) => `<li class="avoid">${esc(x.text)}${chips(x.sources)}</li>`).join("")}</ul>` : "";
+  return `<div class="sheet vA">
+    <div class="band"><span class="logo">polifonia</span><span class="rule"></span><span class="tag">Synthesis</span></div>
+    <h1>${esc(DATA.topic)}</h1>
+    <p class="meta">${esc(DATA.table)} · ${date} · ${DATA.rounds} Rounds · ${esc(DATA.reason)} · ${money}</p>
+    <div class="table">${DATA.personas.map((p) => `<div class="seat">${glyph(p.seat)}<div><b>${esc(p.name)}</b> ${esc(p.role)}<small>${esc(p.model)}</small></div></div>`).join("")}</div>
+    <div class="rec avoid"><h2>What to do now</h2>
+      <ol>${R.actions.map((a) => `<li>${esc(a.text)}${chips(a.sources)}</li>`).join("")}</ol>
+      <h3>What would change the decision</h3>
+      <ul>${R.conditions.map((a) => `<li>${esc(a.text)}${chips(a.sources)}</li>`).join("")}</ul></div>
+    <h2 class="sec">Everyone agrees</h2>
+    <ul class="list">${S.consensus.map((x) => `<li class="avoid">${backers(x.sources)}${esc(x.text)}${chips(x.sources)}</li>`).join("")}</ul>
+    <h2 class="sec">Where they disagree</h2>
+    ${S.disagreements.map((d) => `<div class="dis avoid"><h3>${esc(d.topic)}</h3><div class="sides">${d.sides.map((s) => `<div class="side" style="${c(seat(s.sources[0]?.persona))}">${backers(s.sources)}<b>${esc(s.position)}</b>${esc(s.argument)}<div style="margin:4px 0 0 -.35em">${chips(s.sources)}</div></div>`).join("")}</div></div>`).join("")}
+    ${list("Risks", S.risks)}${list("Open questions", S.open_questions)}${list("Not verified", S.unverified)}
+  </div>`;
+}
+
+function B() {
+  const foot = (n) => `<div class="foot"><span>Polifonia · ${esc(DATA.table)}</span><span>${n} / 4</span></div>`;
+  const head = (k) => `<div class="phead"><span class="kicker">${k}</span><span class="bar"></span></div>`;
+  const items = (xs) => `<ul>${xs.map((x) => `<li class="avoid">${esc(x.text)}${chips(x.sources, true)}</li>`).join("")}</ul>`;
+  return `<div class="sheet vB">
+    <section class="page cover">
+      <div class="wash"></div>
+      <div class="top"><span class="logo">polifonia</span><span>SYNTHESIS · ${date.toUpperCase()}</span></div>
+      <h1>${esc(DATA.topic)}</h1>
+      <div class="verdict"><span class="kicker">First move</span><p>${esc(R.actions[1].text)}</p></div>
+      <div class="roster">${DATA.personas.map((p) => `<div>${glyph(p.seat)}<b>${esc(p.name)}</b><small>${esc(model(p.model))}</small></div>`).join("")}</div>
+      <div class="facts"><span><b>${esc(DATA.table)}</b>Table</span><span><b>${DATA.personas.length}</b>Personas</span><span><b>${DATA.rounds}</b>Rounds</span><span><b>${money}</b>Cost</span><span><b>${S.consensus.length} · ${S.disagreements.length}</b>agree · split</span></div>
+      ${foot(1)}
+    </section>
+    <section class="page">${head("Recommendation")}<h2>What to do now</h2>
+      <ol class="actions">${R.actions.map((a, i) => `<li class="avoid"><span class="n" style="${c([0,3,4,1,2][i % 5])}">${i + 1}</span><div><p>${esc(a.text)}</p><div style="margin:4px 0 0 -.35em">${chips(a.sources, true)}</div></div></li>`).join("")}</ol>
+      <div class="cond avoid"><h3>What would change the decision</h3><ul>${R.conditions.map((a) => `<li>${esc(a.text)}${chips(a.sources, true)}</li>`).join("")}</ul></div>
+      ${foot(2)}
+    </section>
+    <section class="page">${head("The debate")}<h2>Where they stand</h2>
+      <h3 class="kicker" style="margin-bottom:2mm">Everyone agrees</h3>
+      <ul class="agree">${S.consensus.map((x) => `<li class="avoid">${backers(x.sources)}${esc(x.text)}</li>`).join("")}</ul>
+      <div class="split"><h3 class="kicker">Where they disagree</h3>
+      ${S.disagreements.map((d) => `<div class="avoid"><h3>${esc(d.topic)}</h3><div class="cols">${d.sides.map((s) => `<div class="col" style="${c(seat(s.sources[0]?.persona))}">${backers(s.sources)}<b>${esc(s.position)}</b>${esc(s.argument)}</div>`).join("")}</div></div>`).join("")}</div>
+      ${foot(3)}
+    </section>
+    <section class="page">${head("Before deciding")}<h2>What could go wrong</h2>
+      <div class="three">
+        <div><h3><i style="--c:var(--seat-0)"></i>Risks</h3>${items(S.risks)}</div>
+        <div><h3><i style="--c:var(--seat-1)"></i>Open questions</h3>${items(S.open_questions)}</div>
+        <div><h3><i style="--c:var(--seat-3)"></i>Not verified</h3>${items(S.unverified)}</div>
+      </div>
+      ${foot(4)}
+    </section>
+  </div>`;
+}
+
+function C() {
+  const ps = DATA.personas;
+  const row = (label, sources, cls = "", s) => {
+    const who = new Set(sources.map((x) => x.persona));
+    return `<tr class="${cls}" ${s !== undefined ? `style="${c(s)}"` : ""}><td>${esc(label)}</td>${ps.map((p) => `<td class="dot">${who.has(p.name) ? `<i style="${c(p.seat)}"></i>` : ""}</td>`).join("")}</tr>`;
+  };
+  const tri = (title, xs) => `<div><h3>${title}</h3><ul>${xs.map((x) => `<li>${esc(x.text)}${chips(x.sources, true)}</li>`).join("")}</ul></div>`;
+  return `<div class="sheet vC">
+    <header><span class="logo">polifonia</span><span class="rule"></span><span>Synthesis · ${date}</span></header>
+    <h1>${esc(DATA.topic)}</h1>
+    <p class="meta">${esc(DATA.table)} · ${DATA.personas.length} Personas · ${DATA.rounds} Rounds · ${esc(DATA.reason)} · ${money}</p>
+    <div class="grid">
+      <div class="rec"><span class="kicker">What to do now</span>
+        <ol>${R.actions.map((a) => `<li><span>${esc(a.text)}</span></li>`).join("")}</ol>
+        <div class="if"><span class="kicker">What would change the decision</span>${R.conditions.map((a) => `<p>→ ${esc(a.text)}</p>`).join("")}</div>
+      </div>
+      <div class="matrix"><span class="kicker">Who stands where</span>
+        <table><thead><tr><th></th>${ps.map((p) => `<th>${glyph(p.seat)}</th>`).join("")}</tr></thead><tbody>
+          <tr class="grp"><td colspan="${ps.length + 1}">Everyone agrees</td></tr>
+          ${S.consensus.map((x) => row(x.text.split(/[.:]/)[0], x.sources)).join("")}
+          ${S.disagreements.map((d) => `<tr class="grp"><td colspan="${ps.length + 1}">${esc(d.topic)}</td></tr>${d.sides.map((s) => row(s.position, s.sources, "side", seat(s.sources[0]?.persona))).join("")}`).join("")}
+        </tbody></table>
+        <div class="legend">${ps.map((p) => `<span>${glyph(p.seat)}${esc(p.name)}</span>`).join("")}</div>
+      </div>
+    </div>
+    <div class="tri">${tri("Risks", S.risks)}${tri("Open questions", S.open_questions)}${tri("Not verified", S.unverified)}</div>
+    <footer><span>Each dot: the Persona said it in the debate. Full sources in the Markdown export.</span><span>${ps.map((p) => `${esc(p.name)}: ${esc(model(p.model))}`).join(" · ")}</span></footer>
+  </div>`;
+}
+
+const VARIANTS = { A: ["Tela no papel", A], B: ["Editorial", B], C: ["Uma página", C] };
+const keys = Object.keys(VARIANTS);
+function render() {
+  let v = new URLSearchParams(location.search).get("variant");
+  if (!VARIANTS[v]) v = "A";
+  document.getElementById("root").innerHTML = VARIANTS[v][1]();
+  document.getElementById("label").textContent = `${v} · ${VARIANTS[v][0]}`;
+  return v;
+}
+function go(step) {
+  const v = render(), next = keys[(keys.indexOf(v) + step + keys.length) % keys.length];
+  history.replaceState(null, "", `?variant=${next}`);
+  render();
+}
+document.getElementById("prev").onclick = () => go(-1);
+document.getElementById("next").onclick = () => go(1);
+addEventListener("keydown", (e) => {
+  if (e.target.closest?.("input,textarea,[contenteditable]")) return;
+  if (e.key === "ArrowLeft") go(-1);
+  if (e.key === "ArrowRight") go(1);
+});
+render();
+</script>
+</body>
+</html>
