@@ -89,7 +89,7 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
       personas: r.personas,
       moderatorModel: models.defaults.intermediate,
       synthesisModel: models.defaults.strong,
-      spendingLimit: 1,
+      spendingLimit: models.spendingLimit,
       callCost: r,
     };
     setDraft(d);
@@ -179,7 +179,7 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
     setUnavailable(null);
   };
   // Cost before the click that spends it (PRODUCT.md, "Custo sempre à vista"). Built-in Tables get the default limit.
-  const limit = money(choice === SUGGEST ? (draft?.spendingLimit ?? 1) : (saved?.spendingLimit ?? 1));
+  const limit = money(choice === SUGGEST ? (draft?.spendingLimit ?? models.spendingLimit) : (saved?.spendingLimit ?? models.spendingLimit));
   const estimate = models.estimate;
   const costLine = !estimate
     ? t("home.costLimit", { limit })

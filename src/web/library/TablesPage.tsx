@@ -241,7 +241,7 @@ function TableForm({ table, models, onDone }: { table: Table | null; models: Mod
       </div>
       <div className="grid max-w-48 gap-1.5">
         <Label htmlFor="t-limit">{t("table.spendingLimit")}</Label>
-        <Input id="t-limit" name="spendingLimit" type="number" min="0.01" step="0.01" required defaultValue={table?.spendingLimit ?? 1} />
+        <Input id="t-limit" name="spendingLimit" type="number" min="0.01" step="0.01" required defaultValue={table?.spendingLimit ?? models.spendingLimit} />
       </div>
       <ErrorLine text={error} />
       <div className="flex gap-2">
