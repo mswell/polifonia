@@ -6,7 +6,7 @@ import { authClient } from "./auth-client";
 import { LinkScreen, LoginScreen, SetupScreen } from "./AuthScreens";
 import { PersonasPage } from "./library/PersonasPage";
 import { HomePage } from "./session/HomePage";
-import { SessionChat, SessionPanel, useSessionEvents } from "./session/SessionPage";
+import { SessionBar, SessionChat, SessionPanel, useSessionEvents } from "./session/SessionPage";
 import { TablesPage } from "./library/TablesPage";
 import { isLocale, LocaleProvider, useT } from "./i18n";
 import { Shell } from "./Shell";
@@ -136,5 +136,11 @@ function SessionScreen({ id, onEnded, children }: { id: string; onEnded: () => v
   useEffect(() => {
     if (state.ended) onEnded();
   }, [state.ended, onEnded]);
-  return <>{children(<SessionChat id={id} state={state} reload={reload} />, <SessionPanel id={id} state={state} />)}</>;
+  const main = (
+    <>
+      <SessionChat id={id} state={state} reload={reload} />
+      <SessionBar id={id} state={state} />
+    </>
+  );
+  return <>{children(main, <SessionPanel id={id} state={state} />)}</>;
 }

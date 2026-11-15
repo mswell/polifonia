@@ -20,7 +20,7 @@ const panel = "rounded-[22px] border bg-card p-4";
 
 type Props = { user: { name: string; email: string }; locale: Locale; onSignOut: () => void; isAdmin: boolean };
 
-/** Three columns (docs/v1.md §10): Sessions, content, status panel. */
+/** Three columns (docs/v1.md §10): Sessions, content, status panel. Without a panel, two. */
 export function Shell({
   children,
   aside,
@@ -30,7 +30,15 @@ export function Shell({
 }: Props & { children?: ReactNode; aside?: ReactNode; sessions: SessionSummary[]; activeSessionId?: string }) {
   const t = useT();
   return (
-    <div className="grid min-h-screen gap-3.5 p-3.5 lg:grid-cols-[250px_1fr_290px] print:block print:p-0">
+    <>
+    <button
+      type="button"
+      onClick={() => document.getElementById("content")?.focus()}
+      className="sr-only rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50"
+    >
+      {t("shell.skip")}
+    </button>
+    <div className={`grid min-h-screen gap-3.5 p-3.5 print:block print:p-0 ${aside ? "lg:grid-cols-[250px_1fr_290px]" : "lg:grid-cols-[250px_1fr]"}`}>
       <aside className={`${panel} flex flex-col print:hidden gap-1 lg:sticky lg:top-3.5 lg:h-[calc(100vh-1.75rem)]`}>
         <div className="mb-3 font-display text-[22px] font-extrabold tracking-tight">polifonia</div>
         <a href="#" className="mb-2.5 rounded-[14px] bg-primary p-2.5 text-center text-sm font-bold text-primary-foreground">
@@ -38,12 +46,13 @@ export function Shell({
         </a>
         <div className="px-3 py-1 text-xs text-muted-foreground">{t("sessions.title")}</div>
         {sessions.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">{t("sessions.empty")}</p>}
-        <nav className="-mx-1 min-h-0 overflow-y-auto">
+        <nav aria-label={t("sessions.title")} className="-mx-1 max-h-44 min-h-0 overflow-y-auto lg:max-h-none">
           {sessions.map((s) => (
             <a
               key={s.id}
               href={`#session/${s.id}`}
-              className={`block rounded-xl px-3 py-2 text-[13.5px] leading-snug hover:bg-secondary ${s.id === activeSessionId ? "bg-secondary shadow-[inset_3px_0_var(--primary)]" : ""}`}
+              className={`block rounded-xl px-3 py-2 text-[13.5px] leading-snug hover:bg-secondary ${s.id === activeSessionId ? "bg-secondary font-medium" : ""}`}
+              aria-current={s.id === activeSessionId ? "page" : undefined}
             >
               <span className="line-clamp-2">{s.topic}</span>
               <span className="block text-xs text-muted-foreground">{s.tableName}</span>
@@ -54,9 +63,12 @@ export function Shell({
           <UserMenu {...props} />
         </div>
       </aside>
-      <main className="min-w-0 px-2.5 py-4 print:p-0">{children}</main>
-      <aside className={`${panel} hidden lg:block print:hidden`}>{aside}</aside>
+      <main id="content" tabIndex={-1} className="min-w-0 px-2.5 py-4 outline-none print:p-0">
+        {children}
+      </main>
+      {aside && <aside className={`${panel} hidden print:hidden lg:sticky lg:top-3.5 lg:block lg:max-h-[calc(100vh-1.75rem)] lg:self-start lg:overflow-y-auto`}>{aside}</aside>}
     </div>
+    </>
   );
 }
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,6 +8,8 @@ import { api, useErrorText, type ModelRef, type ModelsInfo, type Persona, type T
 import { builtInTables } from "../../server/built-in-tables.ts";
 import { useLocale, useMoney, useT } from "../i18n";
 import { ModelSelect } from "./ModelSelect";
+import { ConfirmDelete } from "./PersonasPage";
+import { Glyph } from "../session/SessionPage";
 import { TableReview, type ReviewedPersona } from "./TableReview";
 
 const card = "rounded-[22px] border bg-card p-5";
@@ -19,6 +22,7 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
   const [editing, setEditing] = useState<Table | "new" | null>(null);
   const errorText = useErrorText();
   const [copyError, setCopyError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const load = useCallback(() => {
     api<{ tables: Table[] }>("GET", "/api/tables").then((r) => setList(r.tables));
   }, []);
@@ -50,6 +54,9 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
           {t("tables.new")}
         </Button>
       </div>
+      <p className="-mt-2 font-mono text-xs text-muted-foreground">
+        {t("review.read")}: {t("review.paid")}
+      </p>
       {list.length === 0 && <p className="text-muted-foreground">{t("tables.empty")}</p>}
       {list.map((tb) => (
         <div key={tb.id} className={card}>
@@ -62,24 +69,28 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
               <Button variant="ghost" size="sm" onClick={() => setEditing(tb)}>
                 {t("action.edit")}
               </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={async () => {
-                  await api("DELETE", `/api/tables/${tb.id}`);
-                  load();
-                }}
-              >
+              <Button variant="ghost" size="sm" onClick={() => setDeleting(tb.id)}>
                 {t("action.delete")}
               </Button>
             </div>
           </div>
-          <p className="mt-2 text-sm">{tb.personas.map((p) => p.name).join(" · ")}</p>
+          <Seats names={tb.personas.map((p) => p.name)} />
           <p className="mt-2 font-mono text-xs text-muted-foreground">
             {t("table.personaCount", { count: String(tb.personas.length) })} · {money(tb.spendingLimit)}
           </p>
           <Warnings table={tb} />
-          <TableReview request={{ tableId: tb.id }} seats={tb.personas.map((p) => p.name)} onAccept={accept(tb.id)} />
+          {deleting === tb.id && (
+            <ConfirmDelete
+              ask={t("tables.deleteAsk", { name: tb.name })}
+              onCancel={() => setDeleting(null)}
+              onConfirm={async () => {
+                await api("DELETE", `/api/tables/${tb.id}`);
+                setDeleting(null);
+                load();
+              }}
+            />
+          )}
+          <TableReview request={{ tableId: tb.id }} seats={tb.personas.map((p) => p.name)} onAccept={accept(tb.id)} paidHint={false} />
         </div>
       ))}
       <h2 className="mt-6 font-display text-2xl font-bold tracking-tight">{t("tables.builtIn")}</h2>
@@ -103,10 +114,10 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
                 }
               }}
             >
-              {t("action.edit")}
+              {t("tables.copyEdit")}
             </Button>
           </div>
-          <p className="mt-2 text-sm">{r.personas.map((p) => p.name).join(" · ")}</p>
+          <Seats names={r.personas.map((p) => p.name)} />
           <p className="mt-2 text-sm text-muted-foreground">{r.topic}</p>
           <TableReview
             request={{ tableId: r.id, topic: r.topic }}
@@ -114,10 +125,25 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
             onAccept={accept(r.id)}
             hint={t("review.builtInCopy")}
             closeOnAccept
+            paidHint={false}
           />
         </div>
       ))}
     </div>
+  );
+}
+
+/** Who sits where: each seat's Glyph and name, in seat order (DESIGN.md, The Cadeira Rule). */
+function Seats({ names }: { names: string[] }) {
+  return (
+    <ul className="mt-3 flex flex-wrap gap-x-3 gap-y-1.5 text-sm">
+      {names.map((name, seat) => (
+        <li key={seat} className="inline-flex items-center gap-1.5">
+          <Glyph seat={seat} size={18} halo={false} />
+          {name}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -126,7 +152,12 @@ function Warnings({ table }: { table: Pick<Table, "incomplete" | "sameModelWarni
   return (
     <>
       {table.incomplete && <p className="mt-2 text-sm text-destructive">{t("table.incomplete")}</p>}
-      {table.sameModelWarning && <p className="mt-2 text-sm text-muted-foreground">⚠ {t("table.sameModel")}</p>}
+      {table.sameModelWarning && (
+        <p className="mt-2 flex items-start gap-1.5 text-sm text-muted-foreground">
+          <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          {t("table.sameModel")}
+        </p>
+      )}
     </>
   );
 }
@@ -180,11 +211,19 @@ function TableForm({ table, models, onDone }: { table: Table | null; models: Mod
       </div>
       <fieldset className="grid gap-2 rounded-2xl border p-4">
         <legend className="px-1 text-sm font-medium">{t("table.personas")}</legend>
-        {library.length < 2 && <p className="text-sm text-muted-foreground">{t("table.needPersonas")}</p>}
+        {library.length < 2 && (
+          <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+            {t("table.needPersonas")}
+            <Button type="button" variant="secondary" size="sm" className="rounded-full" onClick={() => (location.hash = "#personas")}>
+              {t("table.goPersonas")}
+            </Button>
+          </div>
+        )}
         {library.map((p) => (
           <label key={p.id} className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
+              className="size-4 accent-foreground"
               checked={picked.includes(p.id)}
               disabled={!picked.includes(p.id) && picked.length >= 6}
               onChange={(e) => toggle(p.id, e.target.checked)}

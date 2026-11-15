@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -80,8 +80,21 @@ export function PersonasPage({ models }: { models: ModelsInfo }) {
           </p>
           {deleting?.persona.id === p.id && (
             <ConfirmDelete
-              name={p.name}
-              tables={deleting.tables}
+              ask={t("persona.deleteAsk", { name: p.name })}
+              detail={
+                deleting.tables.length ? (
+                  <>
+                    <p className="mt-1 text-muted-foreground">{t("persona.deleteTables")}</p>
+                    <ul className="mt-1 list-disc pl-5">
+                      {deleting.tables.map((tb) => (
+                        <li key={tb.name}>{tb.name}</li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  <p className="mt-1 text-muted-foreground">{t("persona.deleteNoTables")}</p>
+                )
+              }
               onCancel={() => setDeleting(null)}
               onConfirm={async () => {
                 await api("DELETE", `/api/personas/${p.id}`);
@@ -96,28 +109,26 @@ export function PersonasPage({ models }: { models: ModelsInfo }) {
   );
 }
 
-function ConfirmDelete(props: { name: string; tables: { name: string }[]; onCancel: () => void; onConfirm: () => void }) {
+/** Inline "Delete X?": focus lands on Cancel, Escape cancels. */
+export function ConfirmDelete(props: { ask: string; detail?: ReactNode; onCancel: () => void; onConfirm: () => void }) {
   const t = useT();
+  const id = useId();
   return (
-    <div role="alertdialog" className="mt-3 rounded-xl border border-destructive/50 p-3 text-sm">
-      <p className="font-medium">{t("persona.deleteAsk", { name: props.name })}</p>
-      {props.tables.length ? (
-        <>
-          <p className="mt-1 text-muted-foreground">{t("persona.deleteTables")}</p>
-          <ul className="mt-1 list-disc pl-5">
-            {props.tables.map((tb) => (
-              <li key={tb.name}>{tb.name}</li>
-            ))}
-          </ul>
-        </>
-      ) : (
-        <p className="mt-1 text-muted-foreground">{t("persona.deleteNoTables")}</p>
-      )}
+    <div
+      role="alertdialog"
+      aria-labelledby={id}
+      onKeyDown={(e) => e.key === "Escape" && props.onCancel()}
+      className="mt-3 rounded-xl border border-destructive/50 p-3 text-sm"
+    >
+      <p id={id} className="font-medium">
+        {props.ask}
+      </p>
+      {props.detail}
       <div className="mt-3 flex gap-2">
         <Button variant="destructive" size="sm" onClick={props.onConfirm}>
           {t("action.delete")}
         </Button>
-        <Button variant="ghost" size="sm" onClick={props.onCancel}>
+        <Button variant="ghost" size="sm" autoFocus onClick={props.onCancel}>
           {t("action.cancel")}
         </Button>
       </div>
@@ -180,7 +191,7 @@ function Describe(props: { refining: boolean; current: () => Draft | undefined; 
         </Button>
       </div>
       <ErrorLine text={error} />
-      {cost && <p className="font-mono text-xs text-muted-foreground">{t("describe.cost", { cost: costText(cost) })}</p>}
+      <p className="font-mono text-xs text-muted-foreground">{cost ? t("describe.cost", { cost: costText(cost) }) : t("review.paid")}</p>
     </div>
   );
 }

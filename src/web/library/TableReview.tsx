@@ -27,6 +27,7 @@ export function TableReview({
   onReviewed,
   hint,
   closeOnAccept,
+  paidHint = true,
 }: {
   request: object;
   /** Names at the Table, by seat: shown as "In place of …". */
@@ -36,6 +37,8 @@ export function TableReview({
   hint?: string;
   /** Close after one accept instead of keeping the other suggestion (a built-in Table: each accept is a new copy). */
   closeOnAccept?: boolean;
+  /** Off where the page says it once for many Tables. */
+  paidHint?: boolean;
 }) {
   const t = useT();
   const errorText = useErrorText();
@@ -66,10 +69,11 @@ export function TableReview({
 
   return (
     <div className="mt-3 grid gap-2">
-      <div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Button variant="secondary" size="sm" className="rounded-full" disabled={busy} onClick={read}>
           {busy && !review ? t("review.reading") : t("review.read")}
         </Button>
+        {paidHint && !review && <span className="font-mono text-xs text-muted-foreground">{t("review.paid")}</span>}
       </div>
       <ErrorLine text={error} />
       {review && (

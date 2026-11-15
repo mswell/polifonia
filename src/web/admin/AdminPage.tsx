@@ -89,7 +89,7 @@ function ModelLine({ m }: { m: EnabledModel | CatalogModel }) {
     <span className="min-w-0">
       <span className="block truncate">{m.name}</span>
       <span className="block truncate font-mono text-xs text-muted-foreground">
-        {m.provider} · {m.local ? t("model.local") : m.costUnknown ? t("model.costUnknown") : `${money(m.inputPrice)} / ${money(m.outputPrice)}`}
+        {m.provider} · {m.local ? t("model.local") : m.costUnknown ? t("model.costUnknown") : t("admin.pricePerM", { input: money(m.inputPrice), output: money(m.outputPrice) })}
       </span>
     </span>
   );
