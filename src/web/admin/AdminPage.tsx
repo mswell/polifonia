@@ -89,7 +89,7 @@ function ModelLine({ m }: { m: EnabledModel | CatalogModel }) {
     <span className="min-w-0">
       <span className="block truncate">{m.name}</span>
       <span className="block truncate font-mono text-xs text-muted-foreground">
-        {m.provider} · {m.local ? t("model.local") : m.costUnknown ? t("model.costUnknown") : `${money(m.inputPrice)} / ${money(m.outputPrice)}`}
+        {m.provider} · {m.local ? t("model.local") : m.costUnknown ? t("model.costUnknown") : t("admin.pricePerM", { input: money(m.inputPrice), output: money(m.outputPrice) })}
       </span>
     </span>
   );
@@ -176,6 +176,17 @@ function Defaults({ info, onSaved }: { info: ModelsInfo; onSaved: () => void }) 
   const t = useT();
   const errorText = useErrorText();
   const [error, setError] = useState<string | null>(null);
+  async function saveLimit(value: string) {
+    const usd = Number(value);
+    if (usd === info.spendingLimit) return;
+    setError(null);
+    try {
+      await api("PUT", "/api/admin/spending-limit", { spendingLimit: usd });
+      onSaved();
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
   async function change(tier: "strong" | "intermediate", ref: ModelRef) {
     setError(null);
     try {
@@ -205,6 +216,26 @@ function Defaults({ info, onSaved }: { info: ModelsInfo; onSaved: () => void }) 
             <EstimateText estimate={info.estimate} />
           </p>
         )}
+        <div className="grid gap-1.5 border-t pt-3">
+          <label htmlFor="default-limit" className="text-sm font-medium">
+            {t("admin.defaults.spendingLimit")}
+          </label>
+          <Input
+            id="default-limit"
+            type="number"
+            min="0.01"
+            step="0.01"
+            className="max-w-32"
+            key={info.spendingLimit}
+            defaultValue={info.spendingLimit}
+            onBlur={(e) => saveLimit(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            aria-describedby="default-limit-hint"
+          />
+          <p id="default-limit-hint" className="text-xs text-muted-foreground">
+            {t("admin.defaults.spendingLimitHint")}
+          </p>
+        </div>
         <ErrorLine text={error} />
       </div>
     </section>

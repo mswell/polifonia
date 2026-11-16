@@ -67,9 +67,9 @@ export function Report({
     </div>
   );
   const lists = [
-    ["session.risks", synthesis.risks, 0],
-    ["session.openQuestions", synthesis.open_questions, 1],
-    ["session.unverified", synthesis.unverified, 3],
+    ["session.risks", synthesis.risks],
+    ["session.openQuestions", synthesis.open_questions],
+    ["session.unverified", synthesis.unverified],
   ] as const;
   const first = recommendation.actions[0];
 
@@ -132,8 +132,7 @@ export function Report({
         <ol className="actions">
           {recommendation.actions.map((a, i) => (
             <li key={i} className="avoid">
-              {/* ponytail: number colors cycle through the seats in the gradient's order */}
-              <span className="n" style={seatColor([0, 3, 4, 1, 2][i % 5])}>
+              <span className="n">
                 {i + 1}
               </span>
               <div>
@@ -203,11 +202,11 @@ export function Report({
           <h2>{t("report.whatCouldGoWrong")}</h2>
           <div className="lists">
             {lists.map(
-              ([title, xs, seat]) =>
+              ([title, xs]) =>
                 xs.length > 0 && (
                   <div key={title}>
                     <h3>
-                      <i style={seatColor(seat)} />
+                      <i />
                       {t(title)}
                     </h3>
                     {items(xs)}

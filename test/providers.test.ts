@@ -179,6 +179,15 @@ describe("default models", () => {
     const res = await call(app, "PUT", "/api/admin/defaults", { strong: { provider: "faux", model: "faux-router" }, intermediate }, cookie);
     expect((await json(res)).error).toBe("not_enabled");
   });
+
+  it("keeps a default Spending limit the admin sets", async () => {
+    const { app, cookie } = await connectFaux();
+    expect((await enabled(app, cookie)).spendingLimit).toBe(1);
+    expect((await call(app, "PUT", "/api/admin/spending-limit", { spendingLimit: 2.5 }, cookie)).status).toBe(200);
+    expect((await enabled(app, cookie)).spendingLimit).toBe(2.5);
+    for (const bad of [0, -1, "3"])
+      expect((await json(await call(app, "PUT", "/api/admin/spending-limit", { spendingLimit: bad }, cookie))).error).toBe("invalid");
+  });
 });
 
 describe("OpenAI-compatible endpoint", () => {
@@ -266,7 +275,7 @@ describe("session cost estimate with the defaults", () => {
 
   it("is absent before any provider is connected", async () => {
     const { app, cookie } = await setup();
-    expect(await enabled(app, cookie)).toEqual({ models: [], defaults: { strong: null, intermediate: null }, estimate: null });
+    expect(await enabled(app, cookie)).toEqual({ models: [], defaults: { strong: null, intermediate: null }, estimate: null, spendingLimit: 1 });
   });
 });
 

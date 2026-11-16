@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useState, type ReactNode } from "react";
+import { ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { EndReason, EventType, ModeratorNotes, Synthesis } from "../../server/session.ts";
 import { api, type ModelRef, type SnapshotPersona } from "../api";
@@ -111,7 +112,7 @@ export function useSessionEvents(id: string) {
   return { state, reload };
 }
 
-export function Glyph({ seat, size = 36 }: { seat: number; size?: number }) {
+export function Glyph({ seat, size = 36, halo = true }: { seat: number; size?: number; halo?: boolean }) {
   const c = `var(--seat-${seat % 6})`;
   return (
     <span
@@ -122,10 +123,24 @@ export function Glyph({ seat, size = 36 }: { seat: number; size?: number }) {
         height: size,
         fontSize: size * 0.42,
         background: c,
-        boxShadow: `0 0 0 4px color-mix(in srgb, ${c} 18%, transparent), 0 0 24px color-mix(in srgb, ${c} calc(var(--glow) * 100%), transparent)`,
+        boxShadow: halo
+          ? `0 0 0 4px color-mix(in srgb, ${c} 18%, transparent), 0 0 24px color-mix(in srgb, ${c} calc(var(--glow) * 100%), transparent)`
+          : undefined,
       }}
     >
       {SHAPES[seat % SHAPES.length]}
+    </span>
+  );
+}
+
+/** The Table at a glance: one small Glyph per seat, without the halo (that belongs to whoever speaks). */
+export function SeatDots({ count, seats }: { count?: number; seats?: number[] }) {
+  const list = seats ?? Array.from({ length: count ?? 0 }, (_, i) => i);
+  return (
+    <span aria-hidden className="inline-flex gap-0.5 align-middle">
+      {list.map((seat) => (
+        <Glyph key={seat} seat={seat} size={16} halo={false} />
+      ))}
     </span>
   );
 }
@@ -188,6 +203,8 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
       )}
 
       <Collapsed when={!!state.synthesis} title={t("session.transcript")}>
+        {/* Live: new turns are read out; once ended, the log is quiet. */}
+        <div role="log" aria-live={state.ended ? "off" : "polite"}>
         {state.rounds.map((r, i) => (
           <section key={r.round}>
             <p className="mt-6 mb-1 text-center text-xs font-semibold uppercase tracking-widest text-muted-foreground">
@@ -199,14 +216,14 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
                 <Glyph seat={seatOf(turn.personaId)} />
                 <div className="max-w-[620px] rounded-[20px] rounded-bl-md border bg-card px-4 py-2.5">
                   <div className="flex flex-wrap items-baseline gap-x-2">
-                    <b className="font-display text-sm" style={{ color: "var(--c)" }}>
+                    <b className="font-display text-sm" style={{ color: "color-mix(in srgb, var(--c) 55%, var(--foreground))" }}>
                       {turn.name}
                     </b>
-                    <span className="font-mono text-[11.5px] text-muted-foreground">
+                    <span className="font-mono text-xs text-muted-foreground">
                       {turn.model.model} · {turn.costUnknown ? t("model.costUnknown") : money(turn.cost)}
                     </span>
                   </div>
-                  <p className="whitespace-pre-wrap text-[15px] leading-relaxed">
+                  <p className="whitespace-pre-wrap text-[0.9375rem] leading-relaxed">
                     {md(turn.text)}
                     {turn.truncated && <span className="text-muted-foreground"> {t("session.truncated")}</span>}
                   </p>
@@ -249,6 +266,7 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
             )}
           </section>
         ))}
+        </div>
       </Collapsed>
 
       {state.ended && (
@@ -282,8 +300,8 @@ function Collapsed({ when, title, children }: { when: boolean; title: string; ch
   );
 }
 
-/** Risks, open questions and not verified: in the right panel, or in the Synthesis on small screens and on paper. */
-function MoreLists({ synthesis, personas, head }: { synthesis: Synthesis; personas: SnapshotPersona[]; head: string }) {
+/** Risks, open questions and not verified: what to check before acting, under the debate. */
+function MoreLists({ synthesis, personas }: { synthesis: Synthesis; personas: SnapshotPersona[] }) {
   const t = useT();
   const lists = [
     ["session.risks", synthesis.risks],
@@ -294,10 +312,10 @@ function MoreLists({ synthesis, personas, head }: { synthesis: Synthesis; person
     ([title, items]) =>
       items.length > 0 && (
         <div key={title}>
-          <p className={head}>{t(title)}</p>
-          <ul className="space-y-1.5 text-sm">
+          <h3 className={h3}>{t(title)}</h3>
+          <ul className="mt-1 divide-y">
             {items.map((x, i) => (
-              <li key={i}>
+              <li key={i} className="py-2 text-sm leading-relaxed">
                 {md(x.text)}
                 <Sources sources={x.sources} personas={personas} />
               </li>
@@ -311,7 +329,10 @@ function MoreLists({ synthesis, personas, head }: { synthesis: Synthesis; person
 const turnId = (round: number, personaId: string) => `turn-${round}-${personaId}`;
 type Source = { persona: string; round: number };
 
-/** Each source leads to its turn. A button, not a link: the hash is the app's route. */
+/**
+ * Each source leads to its turn: the speaker's shape and the Round, the name for screen readers and on hover.
+ * A button, not a link: the hash is the app's route.
+ */
 function Sources({ sources, personas }: { sources: Source[]; personas: SnapshotPersona[] }) {
   const t = useT();
   const go = (id: string) => {
@@ -319,41 +340,36 @@ function Sources({ sources, personas }: { sources: Source[]; personas: SnapshotP
     el?.closest("details")?.setAttribute("open", "");
     el?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
-  return sources.map((s) => {
-    const p = personas.find((x) => x.name === s.persona);
-    if (!p) return null;
-    return (
-      <button
-        key={`${s.persona}-${s.round}`}
-        type="button"
-        onClick={() => go(turnId(s.round, p.id))}
-        title={s.persona}
-        // Capped to the column: a long Persona name truncates, the Round always shows.
-        className="ml-1.5 inline-flex max-w-[calc(100%-0.375rem)] whitespace-nowrap rounded-full border border-current px-1.5 align-baseline font-mono text-[11px] hover:bg-secondary"
-        style={{ color: `var(--seat-${p.seat % 6})` }}
-      >
-        <span className="truncate">{s.persona}</span>
-        <span>&nbsp;· {t("session.round", { round: String(s.round) })}</span>
-      </button>
-    );
-  });
-}
-
-/** Who backs an item, as their shapes. */
-function Backers({ sources, personas }: { sources: Source[]; personas: SnapshotPersona[] }) {
-  const seats = [...new Set(sources.map((s) => personas.find((p) => p.name === s.persona)?.seat).filter((x) => x !== undefined))];
   return (
-    <span className="mr-2 inline-flex gap-1 align-middle">
-      {seats.map((seat) => (
-        <Glyph key={seat} seat={seat} size={18} />
-      ))}
+    <span className="ml-1 inline-flex flex-wrap gap-1 align-middle">
+      {sources.map((s) => {
+        const p = personas.find((x) => x.name === s.persona);
+        if (!p) return null;
+        const label = t("session.source", { name: s.persona, round: String(s.round) });
+        return (
+          <button
+            key={`${s.persona}-${s.round}`}
+            type="button"
+            onClick={() => go(turnId(s.round, p.id))}
+            title={label}
+            aria-label={label}
+            className="inline-flex items-center gap-1 rounded-full border py-px pr-1.5 pl-px font-mono text-xs text-muted-foreground outline-none transition-colors hover:border-foreground/40 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Glyph seat={p.seat} size={16} halo={false} />
+            {t("session.roundShort", { round: String(s.round) })}
+          </button>
+        );
+      })}
     </span>
   );
 }
 
-const h3 = "mt-5 font-display text-base font-bold";
+const h3 = "mt-8 font-display text-lg font-bold";
 
-/** The Synthesis at the top of the Session: what to do, where they agree, where they disagree (docs/v1.md §10). */
+/**
+ * The Synthesis at the top of the Session, in the printed report's order: the first move, the rest of the plan,
+ * where they agree and disagree, then what to check before acting. Export closes it.
+ */
 function SynthesisView({
   id,
   withTranscript,
@@ -373,10 +389,12 @@ function SynthesisView({
   const money = useMoney();
   const locale = useLocale();
   const { header, recommendation } = synthesis;
+  const [first, ...rest] = recommendation.actions;
+  const seatOf = (name: string) => personas.find((p) => p.name === name)?.seat;
   return (
-    <section className="mt-4 rounded-[22px] border bg-card p-5">
+    <section className="mt-4 rounded-[22px] border bg-card p-5 sm:p-6">
       <h2 className="font-display text-2xl font-extrabold">{t("session.synthesis")}</h2>
-      <p className="mt-1 font-mono text-[11.5px] text-muted-foreground">
+      <p className="mt-1 font-mono text-xs text-muted-foreground">
         {t("session.header", {
           date: new Date(header.date).toLocaleDateString(locale),
           rounds: String(header.rounds),
@@ -384,48 +402,71 @@ function SynthesisView({
           cost: money(header.cost) + (header.costUnknown ? ` ${t("session.costUnknown")}` : ""),
         })}
       </p>
-      <ul className="mt-1 font-mono text-[11.5px] text-muted-foreground">
-        {header.personas.map((p) => (
-          <li key={p.name}>
-            {p.name} — {p.role} · {p.model.model}
-          </li>
-        ))}
-      </ul>
-      {notice && <p className="mt-2 text-sm font-semibold">{notice}</p>}
-      <ExportBar id={id} withTranscript={withTranscript} onWithTranscript={onWithTranscript} />
-
-      <div className="mt-4 rounded-2xl p-4" style={{ background: "color-mix(in srgb, var(--seat-4) 14%, var(--card))" }}>
-        <h3 className="font-display text-base font-bold">{t("session.recommendation")}</h3>
-        <ol className="mt-1 list-decimal space-y-1 pl-5 text-[15px] font-semibold leading-snug">
-          {recommendation.actions.map((a, i) => (
-            <li key={i}>
-              {md(a.text)}
-              <Sources sources={a.sources} personas={personas} />
+      <details className="mt-3 text-sm">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1.5 [&::-webkit-details-marker]:hidden">
+          {header.personas.map((p) => (
+            <span key={p.name} className="inline-flex items-center gap-1.5">
+              <Glyph seat={seatOf(p.name) ?? 0} size={18} halo={false} />
+              {p.name}
+            </span>
+          ))}
+          <span className="text-xs text-muted-foreground underline underline-offset-2">{t("model.details")}</span>
+        </summary>
+        <ul className="mt-2 grid gap-1 text-muted-foreground">
+          {header.personas.map((p) => (
+            <li key={p.name}>
+              <b className="font-medium text-foreground">{p.name}</b> — {p.role} <span className="font-mono text-xs">· {p.model.model}</span>
             </li>
           ))}
-        </ol>
-        {recommendation.conditions.length > 0 && (
-          <>
-            <h4 className="mt-3 text-sm font-bold">{t("session.conditions")}</h4>
-            <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
-              {recommendation.conditions.map((c, i) => (
-                <li key={i}>
-                  {md(c.text)}
-                  <Sources sources={c.sources} personas={personas} />
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </div>
+        </ul>
+      </details>
+      {notice && <p className="mt-3 text-sm font-semibold">{notice}</p>}
+
+      {first && (
+        <div className="mt-6 rounded-2xl bg-secondary p-5">
+          <p className="text-xs font-medium text-muted-foreground">{t("report.firstMove")}</p>
+          <p className="mt-1.5 font-display text-xl font-bold leading-snug text-balance">{md(first.text)}</p>
+          <div className="mt-2 -ml-1">
+            <Sources sources={first.sources} personas={personas} />
+          </div>
+        </div>
+      )}
+      {rest.length > 0 && (
+        <>
+          <h3 className={h3}>{t("session.recommendation")}</h3>
+          <ol className="mt-1 divide-y">
+            {rest.map((a, i) => (
+              <li key={i} className="grid grid-cols-[1.75rem_1fr] py-2.5">
+                <span className="font-display text-lg font-extrabold leading-snug">{i + 2}</span>
+                <span className="text-[0.9375rem] leading-relaxed font-medium">
+                  {md(a.text)}
+                  <Sources sources={a.sources} personas={personas} />
+                </span>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+      {recommendation.conditions.length > 0 && (
+        <>
+          <h3 className={h3}>{t("session.conditions")}</h3>
+          <ul className="mt-1 divide-y">
+            {recommendation.conditions.map((c, i) => (
+              <li key={i} className="py-2 text-sm leading-relaxed">
+                {md(c.text)}
+                <Sources sources={c.sources} personas={personas} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
       {synthesis.consensus.length > 0 && (
         <>
           <h3 className={h3}>{t("session.consensus")}</h3>
-          <ul className="mt-1 space-y-1.5 text-[15px]">
+          <ul className="mt-1 divide-y">
             {synthesis.consensus.map((c, i) => (
-              <li key={i}>
-                <Backers sources={c.sources} personas={personas} />
+              <li key={i} className="py-2 text-[0.9375rem] leading-relaxed">
                 {md(c.text)}
                 <Sources sources={c.sources} personas={personas} />
               </li>
@@ -438,20 +479,19 @@ function SynthesisView({
         <>
           <h3 className={h3}>{t("session.disagreements")}</h3>
           {synthesis.disagreements.map((d, i) => (
-            <div key={i} className="mt-2">
+            <div key={i} className="mt-3">
               <p className="text-sm font-semibold">{md(d.topic)}</p>
-              <div className="mt-1.5 grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(0,1fr))]">
+              <div className="mt-2 grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(0,1fr))]">
                 {d.sides.map((side, i) => {
-                  const seat = personas.find((p) => p.name === side.sources[0]?.persona)?.seat;
+                  const seat = seatOf(side.sources[0]?.persona ?? "");
                   const c = seat === undefined ? "var(--border)" : `var(--seat-${seat % 6})`;
                   return (
-                    <div key={i} className="rounded-2xl border-2 p-3 text-sm" style={{ borderColor: c }}>
-                      <Backers sources={side.sources} personas={personas} />
+                    <div key={i} className="min-w-0 rounded-2xl border border-t-4 p-3 text-sm" style={{ borderTopColor: c }}>
                       <b>{md(side.position)}</b>
-                      <p className="mt-1">{md(side.argument)}</p>
-                      <p className="-ml-1.5 mt-1">
+                      <p className="mt-1 leading-relaxed">{md(side.argument)}</p>
+                      <div className="mt-1.5 -ml-1">
                         <Sources sources={side.sources} personas={personas} />
-                      </p>
+                      </div>
                     </div>
                   );
                 })}
@@ -461,9 +501,8 @@ function SynthesisView({
         </>
       )}
 
-      <div className="lg:hidden print:block">
-        <MoreLists synthesis={synthesis} personas={personas} head={h3} />
-      </div>
+      <MoreLists synthesis={synthesis} personas={personas} />
+      <ExportBar id={id} withTranscript={withTranscript} onWithTranscript={onWithTranscript} />
     </section>
   );
 }
@@ -483,9 +522,9 @@ function ExportBar({ id, withTranscript, onWithTranscript }: { id: string; withT
   };
   const print = () => window.print();
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2 print:hidden">
+    <div className="mt-8 flex flex-wrap items-center gap-2 border-t pt-4 print:hidden">
       <label className="mr-1 flex items-center gap-1.5 text-sm">
-        <input type="checkbox" checked={withTranscript} onChange={(e) => onWithTranscript(e.target.checked)} />
+        <input type="checkbox" className="size-4 accent-foreground" checked={withTranscript} onChange={(e) => onWithTranscript(e.target.checked)} />
         {t("export.transcript")}
       </label>
       <Button asChild variant="outline" size="sm" className="rounded-full">
@@ -500,6 +539,34 @@ function ExportBar({ id, withTranscript, onWithTranscript }: { id: string; withT
         {t("export.print")}
       </Button>
     </div>
+  );
+}
+
+/**
+ * Below lg the right column is gone: while the Session runs, a bar at the bottom keeps the Round, the spend
+ * against the limit and, one tap away, the whole panel with "End and synthesize".
+ */
+export function SessionBar({ id, state }: { id: string; state: SessionState }) {
+  const t = useT();
+  const money = useMoney();
+  if (state.ended || state.personas.length === 0) return null;
+  const current = state.rounds.at(-1);
+  const roundsCost = state.cost.total - state.suggestionCost;
+  return (
+    <details className="group fixed inset-x-3 bottom-3 z-20 rounded-[22px] border bg-card lg:hidden print:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden">
+        <span className="font-semibold">
+          {current ? t("session.roundOf", { round: String(current.round), max: String(state.maxRounds) }) : t("session.now")}
+        </span>
+        <span className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
+          {t("session.spentOf", { spent: money(roundsCost), limit: money(state.spendingLimit) })}
+          <ChevronUp aria-hidden className="size-4 transition-transform group-open:rotate-180" />
+        </span>
+      </summary>
+      <div className="max-h-[65vh] overflow-y-auto border-t px-4 pt-3 pb-4">
+        <SessionPanel id={id} state={state} />
+      </div>
+    </details>
   );
 }
 
@@ -519,8 +586,8 @@ export function SessionPanel({ id, state }: { id: string; state: SessionState })
   const head = "mt-4 mb-1 font-display text-xs font-bold uppercase tracking-wider text-muted-foreground";
   return (
     <div>
-      <p className={`${head} mt-0`}>{t("session.now")}</p>
-      {current && (
+      <p className={`${head} mt-0`}>{t(state.ended ? "session.done" : "session.now")}</p>
+      {current && !state.ended && (
         <span className="inline-block rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold">
           ● {t("session.roundOf", { round: String(current.round), max: String(state.maxRounds) })}
         </span>
@@ -534,9 +601,11 @@ export function SessionPanel({ id, state }: { id: string; state: SessionState })
               <Glyph seat={p.seat} size={22} />
               {p.name}
             </span>
-            <span className="text-xs text-muted-foreground">
-              {spoke ? t("session.spoke") : failed ? t("session.failed") : state.ended || current?.notes ? t("session.waiting") : t("session.typing")}
-            </span>
+            {!state.ended && (
+              <span className="text-xs text-muted-foreground">
+                {spoke ? t("session.spoke") : failed ? t("session.failed") : current?.notes ? t("session.waiting") : t("session.typing")}
+              </span>
+            )}
           </div>
         );
       })}
@@ -551,6 +620,7 @@ export function SessionPanel({ id, state }: { id: string; state: SessionState })
         aria-valuemin={0}
         aria-valuemax={state.spendingLimit}
         aria-valuenow={roundsCost}
+        aria-valuetext={t("session.spentOf", { spent: money(roundsCost), limit: money(state.spendingLimit) })}
         className="mt-1.5 h-2 overflow-hidden rounded-full bg-secondary"
       >
         <div className="h-full rounded-full" style={{ width: `${limitUsed * 100}%`, background: "var(--gradient)" }} />
@@ -559,7 +629,6 @@ export function SessionPanel({ id, state }: { id: string; state: SessionState })
       {!state.ended && state.cost.estimate !== null && (
         <p className="mt-1 text-xs text-muted-foreground">{t("session.estimate", { cost: money(state.cost.estimate) })}</p>
       )}
-      {state.synthesis && <MoreLists synthesis={state.synthesis} personas={state.personas} head={head} />}
       {!state.synthesis && clashes.length > 0 && (
         <>
           <p className={head}>{t("session.clashes")}</p>

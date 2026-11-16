@@ -324,7 +324,7 @@ describe("the export", () => {
     expect(md).toContain("- **CFO**: CFO · faux-strong");
     expect(md).toContain("## O que fazer agora\n\n1. Pilot first. (CFO · Rodada 2)");
     expect(md).toContain("### O que mudaria a decisão\n\n- Unless cash doubles.\n");
-    expect(md).toContain("## Todo mundo concorda\n\n- Wait a quarter (CFO · Rodada 1; CEO · Rodada 1)");
+    expect(md).toContain("## Onde concordam\n\n- Wait a quarter (CFO · Rodada 1; CEO · Rodada 1)");
     expect(md).toContain("### Spend\n\n- **Cut**: Cash is short (CFO · Rodada 2)\n- **Grow**: The market will not wait (CEO · Rodada 2)");
     for (const h of ["## Riscos", "## Perguntas em aberto", "## Não verificado"]) expect(md).toContain(h);
     expect(md).not.toContain("CFO says something");

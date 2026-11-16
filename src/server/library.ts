@@ -142,7 +142,7 @@ export function builtInTableView(llm: Llm, id: string): TableView | undefined {
     moderatorModelAvailable: true,
     synthesisModel: defaults.strong,
     synthesisModelAvailable: true,
-    spendingLimit: 1,
+    spendingLimit: llm.defaultSpendingLimit(),
     incomplete: false,
     sameModelWarning: sameModel(personas),
   };
@@ -180,7 +180,7 @@ function tableSettings(llm: Llm, body: Record<string, unknown>, current: typeof 
   const { defaults } = llm.enabledModels();
   const moderator = modelField(llm, body, "moderatorModel", current && { provider: current.moderatorProvider, model: current.moderatorModel }, defaults.intermediate);
   const synthesis = modelField(llm, body, "synthesisModel", current && { provider: current.synthesisProvider, model: current.synthesisModel }, defaults.strong);
-  const limit = body.spendingLimit ?? current?.spendingLimit ?? 1;
+  const limit = body.spendingLimit ?? current?.spendingLimit ?? llm.defaultSpendingLimit();
   if (typeof limit !== "number" || !Number.isFinite(limit) || limit <= 0)
     throw new InputError({ error: "invalid", field: "spendingLimit" });
   return {

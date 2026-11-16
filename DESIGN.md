@@ -139,7 +139,7 @@ A densidade é de conversa, não de painel de controle. Os balões de fala, os c
 Uma paleta de cinzas quase sem matiz, onde seis cores saturadas são reservadas às Personas.
 
 ### Primary
-- **As Seis Vozes** (`seat-coral`, `seat-sky`, `seat-violet`, `seat-amber`, `seat-mint`, `seat-rose`): a cor de cada cadeira da Mesa, atribuída por posição (`--seat-0` a `--seat-5`). Aparecem no Glyph, na faixa de 4px no topo do cartão de Persona, no nome dentro do balão de fala, nos pontos de "digitando" e nos lados de "Onde discordam". No claro elas são mais saturadas e escuras, para manter o contraste sobre o papel.
+- **As Seis Vozes** (`seat-coral`, `seat-sky`, `seat-violet`, `seat-amber`, `seat-mint`, `seat-rose`): a cor de cada cadeira da Mesa, atribuída por posição (`--seat-0` a `--seat-5`). Aparecem no Glyph, na faixa de 4px no topo do cartão de Persona, no nome dentro do balão de fala, nos pontos de "digitando" e na faixa do topo de cada lado de "Onde discordam". No claro elas são mais saturadas e escuras, para manter o contraste sobre o papel. Como **texto** (nome no balão, chips do impresso), a cor da cadeira vai misturada à Voz (`color-mix(in srgb, <seat> 55%, var(--foreground))`), para passar AA também no âmbar e no menta.
 - **O Acorde** (`--gradient`: coral → âmbar → menta → céu): as vozes juntas. Ele só aparece em três lugares: o contorno da caixa do Tema, o título "Qual é o Tema?" e o medidor de gasto.
 
 ### Neutral
@@ -191,7 +191,7 @@ Uma paleta de cinzas quase sem matiz, onde seis cores saturadas são reservadas 
 O sistema é plano. A profundidade vem de camadas de tom (Palco → Superfície → Relevo) separadas por um fio de 1px, nunca de sombra. A única exceção estrutural são os menus flutuantes: Superfície com borda e a `shadow-md` do shadcn, porque eles flutuam sobre o conteúdo. A única luz da interface é o halo do Glyph: um anel de 4px da cor da Persona a 18%, mais um brilho difuso de 24px. A intensidade do brilho sobe no escuro (`--glow` 0.45) e desce no claro (0.25).
 
 ### Shadow Vocabulary
-- **Halo da Voz** (`box-shadow: 0 0 0 4px color-mix(in srgb, <seat> 18%, transparent), 0 0 24px color-mix(in srgb, <seat> calc(var(--glow) * 100%), transparent)`): só no Glyph da Persona.
+- **Halo da Voz** (`box-shadow: 0 0 0 4px color-mix(in srgb, <seat> 18%, transparent), 0 0 24px color-mix(in srgb, <seat> calc(var(--glow) * 100%), transparent)`): só no Glyph da Persona que fala (balão, cartão, painel). Glyphs pequenos de autoria e de escalação (≤18px: fontes da Síntese, elenco das Mesas, exemplos do Início) vão sem halo.
 
 ### Named Rules
 **The Só as Vozes Brilham Rule.** Sombra e brilho são privilégio das Personas. Cartões, painéis, botões e o composer ficam planos. Se precisar destacar, use borda (`foreground/40` no hover) ou tom, não sombra.

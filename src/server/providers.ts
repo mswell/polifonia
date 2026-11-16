@@ -48,6 +48,11 @@ export function adminRoutes(llm: Llm) {
     return c.json({ ok: true });
   });
 
+  app.put("/spending-limit", async (c) => {
+    llm.setDefaultSpendingLimit((await body(c)).spendingLimit);
+    return c.json({ ok: true });
+  });
+
   return app;
 }
 

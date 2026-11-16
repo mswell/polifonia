@@ -334,6 +334,9 @@ export function createLlm(db: Db, secret: string, opts: LlmOptions = {}) {
     return { strong: read("default_strong"), intermediate: read("default_intermediate") };
   }
 
+  /** The Spending limit new, suggested and built-in Tables start with; the admin sets it (US$ 1 until then). */
+  const defaultSpendingLimit = () => Number(getSetting("default_spending_limit") ?? 1);
+
   /** Fills an empty (or no longer enabled) default with the first enabled recommended model of that tier, else the first enabled one. */
   function ensureDefaults() {
     const rows = enabledRows();
@@ -566,7 +569,7 @@ export function createLlm(db: Db, secret: string, opts: LlmOptions = {}) {
         return found ? [describe(found)] : []; // ponytail: hidden when gone; "modelo indisponível" comes with Personas
       });
       const defaults = getDefaults();
-      return { models: list, defaults, estimate: estimateSession(defaults) };
+      return { models: list, defaults, estimate: estimateSession(defaults), spendingLimit: defaultSpendingLimit() };
     },
 
     /** Searches a provider's catalog by id or name. */
@@ -595,6 +598,13 @@ export function createLlm(db: Db, secret: string, opts: LlmOptions = {}) {
         .where(and(eq(enabledModel.providerId, ref.provider), eq(enabledModel.modelId, ref.model)))
         .run();
       if (ref.provider === COMPATIBLE) registerCompatible(); // its catalog is the marked models
+    },
+
+    defaultSpendingLimit,
+
+    setDefaultSpendingLimit(usd: unknown) {
+      if (typeof usd !== "number" || !Number.isFinite(usd) || usd <= 0) throw new LlmError("invalid");
+      putSetting("default_spending_limit", String(usd));
     },
 
     setDefaults(input: { strong?: ModelRef; intermediate?: ModelRef }) {
