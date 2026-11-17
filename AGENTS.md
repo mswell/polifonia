@@ -1,6 +1,6 @@
 # Polifonia
 
-Comece lendo `HANDOFF.md`: contexto, decisões e onde a Wayfinder parou.
+A ideia original e as primeiras decisões (21/10, anteriores ao código): `docs/conceito/handoff-2026-10-21.md`.
 
 ## Agent skills
 

@@ -57,7 +57,7 @@ O sucesso é a pessoa sair da Sessão com uma decisão mais bem pensada do que t
 ## Brand Commitments
 
 - O nome é **Polifonia**, e em inglês "AI persona table".
-- A interface bonita e agradável é parte central do produto (`HANDOFF.md`, decisão 3).
+- A interface bonita e agradável é parte central do produto (`docs/conceito/handoff-2026-10-21.md`, decisão 3).
 - A direção visual registrada em `docs/v1.md` §10 (variante D, "Ágora") é a vigente. O que ela define:
   - a interface é neutra, e a cor vem só das Personas e do gradiente formado por elas;
   - cada Persona tem uma cor e uma forma.
