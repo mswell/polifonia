@@ -39,8 +39,17 @@ export function personaSystem(tableName: string, p: PromptPersona) {
     `${LANGUAGE} Use at most ${TURN_WORDS} words.`,
     "Defend the position your Stake supports, with concrete arguments. Do not agree out of politeness: if you disagree, say with whom and why.",
     "Do not repeat arguments already on record; bring something new or concede explicitly.",
-    "Never invent facts about the person who asked. Use only what they told you; if you need something you don't know, ask.",
+    "Never invent facts about the person who asked. Use only what they told you. If something you need is missing, do not ask: state your assumption (\"assuming …\") and argue from it.",
   ].join("\n\n");
+}
+
+export type Answer = { persona: string; question: string; answer: string };
+
+/** The Topic as the models see it: the person's answers before the Session follow it. */
+export function topicWithAnswers(topic: string, answers: Answer[] | undefined) {
+  if (!answers?.length) return topic;
+  const lines = answers.map((a) => `- ${a.persona} asked: ${a.question}\n  Answer: ${a.answer}`).join("\n");
+  return `${topic}\n\nThe person answered these questions before the Session:\n${lines}`;
 }
 
 export function openingPrompt(topic: string) {
@@ -90,7 +99,7 @@ export const SYNTHESIS_SYSTEM = [
   `Call the tool ${SYNTHESIS_TOOL.name}. If you cannot call tools, reply with only the JSON object it describes.`,
   "consensus (up to 5): points everyone accepts.",
   "disagreements (up to 4): what about, with up to 3 sides each; a side has its position and its strongest argument. Never dilute a disagreement into consensus.",
-  "risks (up to 5). open_questions (up to 4): what the Table could not answer. unverified (up to 3): numbers and claims stated as fact that nobody backed up.",
+  "risks (up to 5). open_questions (up to 4): what the Table could not answer, including facts about the person it had to assume. unverified (up to 3): numbers and claims stated as fact that nobody backed up.",
   "recommendation: up to 5 actions to take now, and up to 2 conditions that would change the decision.",
   "Every item and every side has sources: the turns behind it, each as the Persona's name and the Round number, as in the transcript.",
   "Keep each text under about 300 characters, and the whole Synthesis around 600 to 700 words.",
@@ -175,4 +184,19 @@ export function describePrompt(text: string, current: PromptPersona | null) {
     .map((k) => `${k}: ${current[k] ?? "(empty)"}`)
     .join("\n");
   return `Current card:\n${fields}\n\nSentence: ${text}\n\nRecord only the fields this sentence changes.`;
+}
+
+export const QUESTIONS_TOOL = { name: "record_questions", description: "Record the questions for the person." };
+
+export const QUESTIONS_SYSTEM = [
+  "Before a Table of Personas debates a Topic, it may ask the person who brought it up to 3 questions.",
+  `Call the tool ${QUESTIONS_TOOL.name}. If you cannot call tools, reply with only the JSON object it describes.`,
+  "Ask only for facts about the person's situation that the Topic does not give and that would change a Persona's position. No questions when the Topic already has what the Table needs.",
+  "Each question: persona (the name of the Persona at the Table who needs it), text (one short question, answerable in a line).",
+  "Never ask what the Topic already says.",
+  LANGUAGE,
+].join("\n");
+
+export function questionsPrompt(topic: string, personas: CardText[]) {
+  return `Topic: ${topic}\n\nPersonas at the Table:\n${cards(personas)}\n\nAsk up to 3 questions, or none.`;
 }

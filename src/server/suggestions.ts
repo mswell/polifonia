@@ -6,7 +6,7 @@ import { nextModel, spreadModels } from "./built-in-tables.ts";
 import type { Db } from "./db.ts";
 import { builtInTableView, findTable, InputError, libraryErrors, NotFound, readBody, type AuthedEnv } from "./library.ts";
 import type { Llm, ModelRef } from "./llm.ts";
-import { DESCRIBE_SYSTEM, describePrompt, onePersonaPrompt, PERSONA_TOOL, PERSONAS_TOOL, REVIEW_SYSTEM, REVIEW_TOOL, reviewPrompt, SUGGESTION_SYSTEM, suggestionPrompt } from "./prompts.ts";
+import { DESCRIBE_SYSTEM, describePrompt, onePersonaPrompt, PERSONA_TOOL, PERSONAS_TOOL, QUESTIONS_SYSTEM, QUESTIONS_TOOL, questionsPrompt, REVIEW_SYSTEM, REVIEW_TOOL, reviewPrompt, SUGGESTION_SYSTEM, suggestionPrompt } from "./prompts.ts";
 import { suggestion } from "./schema.ts";
 import { modelCalls } from "./session.ts";
 
@@ -87,6 +87,18 @@ export function suggestionRoutes(db: Db, llm: Llm, retryDelayMs: number) {
   const suggest = (userId: string, prompt: string, schema: z.ZodType<Suggested[]>) =>
     strongCall(userId, SUGGESTION_SYSTEM, prompt, { ...PERSONAS_TOOL, schema });
 
+  /** A saved or built-in Table (`tableId`), or the one being assembled (`personas`): 2 to 6 Personas. */
+  function tableCards(body: Record<string, unknown>, userId: string): (Suggested & { model?: ModelRef })[] {
+    let current: (Suggested & { model?: ModelRef })[];
+    if (typeof body.tableId === "string") {
+      const tb = builtInTableView(llm, body.tableId) ?? findTable(db, llm, userId, body.tableId);
+      if (!tb) throw new NotFound();
+      current = tb.personas;
+    } else current = cardsField(body);
+    if (current.length < 2 || current.length > MAX_PERSONAS) throw new InputError({ error: "persona_count", field: "personas" });
+    return current;
+  }
+
   const withModel = (p: Suggested, m: { provider: string; id: string }) => ({ ...p, model: { provider: m.provider, model: m.id } });
 
   /** The first suggestion: 4 new Personas, the enabled models spread over them. */
@@ -129,13 +141,7 @@ export function suggestionRoutes(db: Db, llm: Llm, retryDelayMs: number) {
   app.post("/suggestions/review", async (c) => {
     const body: Record<string, unknown> = await readBody(c);
     const topic = typeof body.topic === "string" && body.topic.trim() ? topicField(body) : null;
-    let current: (Suggested & { model?: ModelRef })[];
-    if (typeof body.tableId === "string") {
-      const tb = builtInTableView(llm, body.tableId) ?? findTable(db, llm, c.get("userId"), body.tableId);
-      if (!tb) throw new NotFound();
-      current = tb.personas;
-    } else current = cardsField(body);
-    if (current.length < 2 || current.length > MAX_PERSONAS) throw new InputError({ error: "persona_count", field: "personas" });
+    const current = tableCards(body, c.get("userId"));
     const full = current.length >= MAX_PERSONAS;
     const lower = (s: string) => s.toLowerCase();
     const names = current.map((p) => lower(p.name));
@@ -164,6 +170,30 @@ export function suggestionRoutes(db: Db, llm: Llm, retryDelayMs: number) {
       return { ...persona, replaces: seat < 0 ? null : seat };
     });
     return c.json({ id: r.id, note: r.result.note, personas, cost: r.cost, costUnknown: r.costUnknown }, 201);
+  });
+
+  /**
+   * Questions before the Session: up to 3 facts the Table needs from the person, each from a Persona at it.
+   * None when the Topic is enough. Questions from a name not at the Table are dropped.
+   */
+  app.post("/suggestions/questions", async (c) => {
+    const body: Record<string, unknown> = await readBody(c);
+    const topic = topicField(body);
+    const current = tableCards(body, c.get("userId"));
+    const names = new Map(current.map((p) => [p.name.toLowerCase(), p.name]));
+    const schema = z
+      .object({ questions: z.array(z.object({ persona: z.string(), text: z.string().trim().min(1).max(300) })).default([]) })
+      .transform((r) =>
+        r.questions
+          .flatMap((q) => {
+            const persona = names.get(q.persona.trim().toLowerCase());
+            return persona ? [{ persona, text: q.text }] : [];
+          })
+          .slice(0, 3), // ponytail: extras dropped, not an error
+      );
+    const r = await strongCall(c.get("userId"), QUESTIONS_SYSTEM, questionsPrompt(topic, current), { ...QUESTIONS_TOOL, schema });
+    if (!r.result) return c.json({ error: "suggestion_failed", cost: r.cost, costUnknown: r.costUnknown }, 502);
+    return c.json({ id: r.id, questions: r.result, cost: r.cost, costUnknown: r.costUnknown }, 201);
   });
 
   /**

@@ -20,6 +20,8 @@ import {
   TURN_WORDS,
   SUMMARY_TOOL,
   SYNTHESIS_TOOL,
+  topicWithAnswers,
+  type Answer,
   type ModeratorNotes,
   type PromptPersona,
 } from "./prompts.ts";
@@ -84,7 +86,15 @@ export type Snapshot = {
   moderatorModel: ModelRef;
   synthesisModel: ModelRef;
   spendingLimit: number;
+  /** The person's answers to the Table's questions before the Session; absent on older Sessions. */
+  answers?: Answer[];
 };
+
+/** Answered questions only; the rest were skipped. */
+const AnswersSchema = z
+  .array(z.object({ persona: z.string().trim().min(1).max(80), question: z.string().trim().min(1).max(300), answer: z.string().trim().max(1000) }))
+  .max(3)
+  .transform((list) => list.filter((a) => a.answer));
 
 export type EndReason = "no_new_arguments" | "moderator" | "max_rounds" | "spending_limit" | "stopped_by_user" | "failure";
 
@@ -113,7 +123,7 @@ type Prepaid = { cost: number; costUnknown: boolean };
 
 const synthesisRequest = (topic: string, transcript: TranscriptLine[]) => ({
   system: SYNTHESIS_SYSTEM,
-  prompt: synthesisPrompt(topic, transcript),
+  prompt: synthesisPrompt(topic, transcript), // the Topic as the models see it, with the person's answers
   reasoning: "low" as const,
   maxTokens: SYNTHESIS_MAX_TOKENS,
 });
@@ -247,7 +257,7 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
   async function synthesize(s: RunInfo, transcript: TranscriptLine[], meter: CostMeter, reason: EndReason) {
     const sections = await structured(
       s.snap.synthesisModel,
-      synthesisRequest(s.topic, transcript),
+      synthesisRequest(topicWithAnswers(s.topic, s.snap.answers), transcript),
       { ...SYNTHESIS_TOOL, schema: synthesisSchema(transcript) },
       meter.spend,
     );
@@ -268,7 +278,8 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
   }
 
   async function run(info: RunInfo, prepaid: Prepaid) {
-    const { id, topic, snap } = info;
+    const { id, snap } = info;
+    const topic = topicWithAnswers(info.topic, snap.answers);
     const meter = costMeter(id, { total: prepaid.cost, costUnknown: prepaid.costUnknown });
     const transcript: TranscriptLine[] = [];
     const lastTurn = new Map<string, string>();
@@ -433,10 +444,12 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
     },
 
     /** Validates the Table, freezes it and starts the loop in the background. */
-    start(userId: string, input: { tableId?: unknown; table?: unknown; topic?: unknown; suggestionIds?: unknown; useDefaultForUnavailable?: unknown }) {
+    start(userId: string, input: { tableId?: unknown; table?: unknown; topic?: unknown; suggestionIds?: unknown; useDefaultForUnavailable?: unknown; answers?: unknown }) {
       const topic = typeof input.topic === "string" ? input.topic.trim() : "";
       if (!topic) throw new InputError({ error: "required", field: "topic" });
       if (topic.length > 4000) throw new InputError({ error: "too_long", field: "topic" });
+      const answers = AnswersSchema.safeParse(input.answers ?? []);
+      if (!answers.success) throw new InputError({ error: "invalid", field: "answers" });
       // A suggested Table comes whole in the body; a saved or built-in one by id.
       const table =
         input.table && typeof input.table === "object"
@@ -476,6 +489,7 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
         moderatorModel: table.moderatorModelAvailable ? table.moderatorModel : defaults.intermediate!,
         synthesisModel: table.synthesisModelAvailable ? table.synthesisModel : defaults.strong!,
         spendingLimit: table.spendingLimit,
+        ...(answers.data.length ? { answers: answers.data } : {}),
       };
       const id = crypto.randomUUID();
       const createdAt = new Date();

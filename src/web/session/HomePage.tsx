@@ -46,6 +46,9 @@ type Draft = {
   savedTableId?: string;
 };
 
+/** The Table's questions before the Session; `id` is null when asking failed (the Session starts without them). */
+type Questions = { id: string | null; list: { persona: string; text: string }[]; answers: string[]; cost: Cost | null };
+
 /** "What is the Topic?", then a suggested Table assembled on the same screen, or a saved or built-in one (docs/v1.md §10). */
 export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted: (id: string) => void }) {
   const t = useT();
@@ -62,12 +65,17 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
   const [busy, setBusy] = useState<string | null>(null); // what is running: "assemble", "start", a seat…
   const [error, setError] = useState<string | null>(null);
   const [unavailable, setUnavailable] = useState<string[] | null>(null); // Persona names, or the Moderator / Synthesis
+  /** Asked on the first "Start Session"; any change to the Topic or the Table asks again. */
+  const [questions, setQuestions] = useState<Questions | null>(null);
 
   useEffect(() => {
     api<{ tables: Table[] }>("GET", "/api/tables").then((r) => setTables(r.tables));
   }, []);
 
-  const edit = (change: (d: Draft) => Draft) => setDraft((d) => d && { ...change(d), savedTableId: undefined });
+  const edit = (change: (d: Draft) => Draft) => {
+    setDraft((d) => d && { ...change(d), savedTableId: undefined });
+    setQuestions(null);
+  };
 
   async function running<T>(what: string, job: () => Promise<T>) {
     setBusy(what);
@@ -84,6 +92,7 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
 
   async function assemble() {
     const r = await api<Cost & { id: string; personas: DraftPersona[] }>("POST", "/api/suggestions", { topic });
+    setQuestions(null);
     setSuggestionIds([r.id]); // a new draft: earlier calls (maybe for another Topic) don't join this Session
     const d: Draft = {
       personas: r.personas,
@@ -140,19 +149,41 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
       setDraft((d) => d && { ...d, savedTableId: r.table.id });
     });
 
-  async function start(useDefaultForUnavailable = false) {
-    setBusy("start");
-    setError(null);
+  /** One call: what the Table needs from the person. A failure never blocks the Session. */
+  async function ask(): Promise<Questions> {
+    const tableRef = choice === SUGGEST && draft ? { personas: draft.personas } : { tableId: choice };
     try {
+      const r = await api<Cost & { id: string; questions: Questions["list"] }>("POST", "/api/suggestions/questions", { topic, ...tableRef });
+      return { id: r.id, list: r.questions, answers: r.questions.map(() => ""), cost: r };
+    } catch {
+      return { id: null, list: [], answers: [], cost: null };
+    }
+  }
+
+  /** The first click asks the Table's questions; with any to answer, the next click (or "Skip") starts. */
+  async function start(useDefaultForUnavailable = false, skip = false) {
+    setError(null);
+    let q = questions;
+    if (!q) {
+      setBusy("asking");
+      q = await ask();
+      setQuestions(q);
+      if (q.list.length) return setBusy(null);
+    }
+    setBusy("start");
+    try {
+      const answers = skip ? [] : q.list.map((x, i) => ({ persona: x.persona, question: x.text, answer: q.answers[i] }));
+      const asked = q.id ? [q.id] : [];
       // The Table is always on screen before this click: a draft from the Topic, or a saved or built-in one.
       const body =
         choice === SUGGEST && draft
           ? {
               topic,
               table: { name: t("home.suggestedTable"), personas: draft.personas, moderatorModel: draft.moderatorModel, synthesisModel: draft.synthesisModel, spendingLimit: draft.spendingLimit },
-              suggestionIds,
+              suggestionIds: [...suggestionIds, ...asked],
+              answers,
             }
-          : { topic, tableId: choice, useDefaultForUnavailable };
+          : { topic, tableId: choice, useDefaultForUnavailable, suggestionIds: asked, answers };
       const r = await api<{ session: { id: string } }>("POST", "/api/sessions", body);
       onStarted(r.session.id);
     } catch (err) {
@@ -177,6 +208,7 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
   const pick = (id: string) => {
     setChoice(id);
     setUnavailable(null);
+    setQuestions(null);
   };
   // Cost before the click that spends it (PRODUCT.md, "Custo sempre à vista"). Built-in Tables get the default limit.
   const limit = money(choice === SUGGEST ? (draft?.spendingLimit ?? models.spendingLimit) : (saved?.spendingLimit ?? models.spendingLimit));
@@ -207,6 +239,7 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
             onChange={(e) => {
               setTopic(e.target.value);
               setUnavailable(null);
+              setQuestions(null);
             }}
             onKeyDown={(e) => {
               // ⌘/Ctrl+Enter sets up the Table; starting stays a click with the Table and its cost on screen.
@@ -326,6 +359,31 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
 
       {tableShown && (
         <div className="mt-5 grid gap-3">
+          {questions && questions.list.length > 0 && (
+            <div className="grid gap-3 rounded-panel border bg-card px-5 py-4">
+              <div>
+                <h2 className="font-display font-bold">{t("home.questions")}</h2>
+                <p className="text-sm text-muted-foreground">{t("home.questionsHint")}</p>
+              </div>
+              {questions.list.map((q, i) => (
+                <label key={i} className="grid gap-1.5 text-sm">
+                  <span>
+                    <b>{q.persona}:</b> {q.text}
+                  </span>
+                  <Input
+                    value={questions.answers[i]}
+                    maxLength={1000}
+                    placeholder={t("home.answer")}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setQuestions((s) => s && { ...s, answers: s.answers.map((a, j) => (j === i ? value : a)) });
+                    }}
+                  />
+                </label>
+              ))}
+              {questions.cost && <p className="font-mono text-xs text-muted-foreground">{t("home.questionsCost", { cost: costText(questions.cost) })}</p>}
+            </div>
+          )}
           {unavailable && (
             <div role="alert" className="rounded-2xl border p-4 text-sm">
               <p>{t("home.unavailable", { names: unavailable.join(", ") })}</p>
@@ -349,8 +407,13 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
               </label>
             )}
             <span className="font-mono text-xs text-muted-foreground">{costLine}</span>
+            {questions && questions.list.length > 0 && (
+              <Button variant="ghost" onClick={() => start(false, true)} disabled={!!busy || !topic.trim()}>
+                {t("home.skip")}
+              </Button>
+            )}
             <Button onClick={() => start()} disabled={!!busy || !topic.trim()}>
-              {busy === "start" ? t("home.starting") : t("home.start")}
+              {busy === "asking" ? t("home.asking") : busy === "start" ? t("home.starting") : t("home.start")}
             </Button>
           </div>
         </div>
