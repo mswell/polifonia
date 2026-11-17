@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AdminPage } from "./admin/AdminPage";
 import { FirstConnect } from "./admin/FirstConnect";
 import { api, type ModelsInfo, type SessionSummary } from "./api";
@@ -82,6 +82,18 @@ function SignedIn({ user, locale, onSignOut, hash }: { user: User; locale: Retur
     api<{ sessions: SessionSummary[] }>("GET", "/api/sessions").then((r) => setSessions(r.sessions));
   }, []);
   useEffect(loadSessions, [loadSessions]);
+
+  // Each route names the tab (a Session names it after its Topic, in SessionChat) and, after a move, takes the focus
+  // to the content, so a screen reader starts reading the new page instead of a menu item that is gone.
+  const section = { "#personas": t("personas.title"), "#tables": t("tables.title"), "#admin": t("admin.title") }[hash];
+  useEffect(() => {
+    if (!hash.startsWith("#session/")) document.title = section ? `${section} · Polifonia` : "Polifonia";
+  }, [hash, section]);
+  const moved = useRef(false);
+  useEffect(() => {
+    if (moved.current) document.getElementById("content")?.focus();
+    moved.current = true;
+  }, [hash]);
 
   if (!models) return null;
   const ready = !!models.defaults.strong;

@@ -151,8 +151,8 @@ function Typing({ seat }: { seat: number }) {
       {[0, 1, 2].map((i) => (
         <span
           key={i}
-          className="size-1.5 rounded-full"
-          style={{ background: `var(--seat-${seat % 6})`, animation: `typing-hop 1s ${i * 0.15}s infinite` }}
+          className="typing-dot size-1.5 rounded-full"
+          style={{ background: `var(--seat-${seat % 6})`, animationDelay: `${i * 0.15}s` }}
         />
       ))}
     </span>
@@ -176,6 +176,9 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
     state.ended && state.ended !== "interrupted" && !state.synthesis && state.rounds.some((r) => r.turns.length > 0);
   const seatOf = (personaId: string) => state.personas.find((p) => p.id === personaId)?.seat ?? 0;
   const current = state.rounds.at(-1);
+  useEffect(() => {
+    if (state.topic) document.title = `${state.topic} · Polifonia`;
+  }, [state.topic]);
   const notice =
     state.synthesis?.header.reason === "spending_limit"
       ? t(state.synthesis.header.rounds === 1 ? "session.limitBeforeCritique" : "session.limitReached")
@@ -186,7 +189,7 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
     {/* With a Synthesis, paper gets the report instead of the screen (Ctrl+P too). */}
     {state.synthesis && <Report state={state} synthesis={state.synthesis} withTranscript={withTranscript} notice={notice} />}
     <div className={`mx-auto max-w-3xl pb-24 ${state.synthesis ? "print:hidden" : ""}`}>
-      <header className="sticky top-0 z-10 rounded-[20px] print:static border bg-card px-5 py-3.5">
+      <header className="sticky top-0 z-10 rounded-bubble print:static border bg-card px-5 py-3.5">
         <h1 className="font-display text-lg font-bold leading-snug">{state.topic}</h1>
         <p className="text-sm text-muted-foreground">{state.tableName}</p>
       </header>
@@ -212,9 +215,9 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
               {r.round === 1 && ` · ${t("session.opening")}`}
             </p>
             {r.turns.map((turn) => (
-              <div key={turn.personaId} id={turnId(r.round, turn.personaId)} className="my-3.5 flex scroll-mt-24 items-end gap-3" style={{ ["--c" as string]: `var(--seat-${seatOf(turn.personaId) % 6})` }}>
+              <div key={turn.personaId} id={turnId(r.round, turn.personaId)} className="turn-in my-3.5 flex scroll-mt-24 items-end gap-3" style={{ ["--c" as string]: `var(--seat-${seatOf(turn.personaId) % 6})` }}>
                 <Glyph seat={seatOf(turn.personaId)} />
-                <div className="max-w-[620px] rounded-[20px] rounded-bl-md border bg-card px-4 py-2.5">
+                <div className="max-w-[620px] rounded-bubble rounded-bl-md border bg-card px-4 py-2.5">
                   <div className="flex flex-wrap items-baseline gap-x-2">
                     <b className="font-display text-sm" style={{ color: "color-mix(in srgb, var(--c) 55%, var(--foreground))" }}>
                       {turn.name}
@@ -223,7 +226,7 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
                       {turn.model.model} · {turn.costUnknown ? t("model.costUnknown") : money(turn.cost)}
                     </span>
                   </div>
-                  <p className="whitespace-pre-wrap text-[0.9375rem] leading-relaxed">
+                  <p className="whitespace-pre-wrap text-reading">
                     {md(turn.text)}
                     {turn.truncated && <span className="text-muted-foreground"> {t("session.truncated")}</span>}
                   </p>
@@ -240,7 +243,7 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
               state.personas
                 .filter((p) => !r.turns.some((x) => x.personaId === p.id) && !r.failed.some((x) => x.personaId === p.id))
                 .map((p) => (
-                  <div key={p.id} className="my-3.5 flex items-center gap-3 text-sm text-muted-foreground">
+                  <div key={p.id} aria-hidden className="my-3.5 flex items-center gap-3 text-sm text-muted-foreground">
                     <Glyph seat={p.seat} size={28} />
                     <span>{p.name}</span>
                     <Typing seat={p.seat} />
@@ -249,7 +252,7 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
             {r.notes && (
               // The last Round's provocation is never asked; on paper, the whole summary goes (docs/v1.md §6).
               <div
-                className={`mx-auto my-5 max-w-[620px] rounded-[18px] border border-dashed border-foreground/60 bg-foreground/5 px-4 py-3 text-sm ${i < state.rounds.length - 1 ? "" : "hidden print:block"}`}
+                className={`mx-auto my-5 max-w-[620px] rounded-bubble border border-dashed border-foreground/60 bg-foreground/5 px-4 py-3 text-sm ${i < state.rounds.length - 1 ? "" : "hidden print:block"}`}
               >
                 <ul className="mb-2 hidden list-disc pl-5 print:block">
                   {Object.entries(r.notes.positions).map(([name, p]) => (
@@ -279,7 +282,7 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
       {canSynthesizeAgain && (
         <div className="mt-3 text-center">
           <p className="text-sm">{t(synthesizing === "failed" ? "session.synthesisFailedAgain" : "session.synthesisFailed")}</p>
-          <Button className="mt-2 rounded-full" disabled={synthesizing === "busy"} onClick={synthesizeAgain}>
+          <Button className="mt-2" disabled={synthesizing === "busy"} onClick={synthesizeAgain}>
             {t("session.synthesizeAgain")}
           </Button>
         </div>
@@ -294,7 +297,7 @@ function Collapsed({ when, title, children }: { when: boolean; title: string; ch
   if (!when) return <>{children}</>;
   return (
     <details className="mt-8">
-      <summary className="cursor-pointer text-center text-sm font-semibold text-muted-foreground">{title}</summary>
+      <summary className="hit cursor-pointer text-center text-sm font-semibold text-muted-foreground">{title}</summary>
       {children}
     </details>
   );
@@ -338,7 +341,8 @@ function Sources({ sources, personas }: { sources: Source[]; personas: SnapshotP
   const go = (id: string) => {
     const el = document.getElementById(id);
     el?.closest("details")?.setAttribute("open", "");
-    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
   };
   return (
     <span className="ml-1 inline-flex flex-wrap gap-1 align-middle">
@@ -353,7 +357,7 @@ function Sources({ sources, personas }: { sources: Source[]; personas: SnapshotP
             onClick={() => go(turnId(s.round, p.id))}
             title={label}
             aria-label={label}
-            className="inline-flex items-center gap-1 rounded-full border py-px pr-1.5 pl-px font-mono text-xs text-muted-foreground outline-none transition-colors hover:border-foreground/40 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className="hit inline-flex items-center gap-1 rounded-full border py-px pr-1.5 pl-px font-mono text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
           >
             <Glyph seat={p.seat} size={16} halo={false} />
             {t("session.roundShort", { round: String(s.round) })}
@@ -392,7 +396,7 @@ function SynthesisView({
   const [first, ...rest] = recommendation.actions;
   const seatOf = (name: string) => personas.find((p) => p.name === name)?.seat;
   return (
-    <section className="mt-4 rounded-[22px] border bg-card p-5 sm:p-6">
+    <section className="synthesis-in mt-4 rounded-panel border bg-card p-5 sm:p-6">
       <h2 className="font-display text-2xl font-extrabold">{t("session.synthesis")}</h2>
       <p className="mt-1 font-mono text-xs text-muted-foreground">
         {t("session.header", {
@@ -403,7 +407,7 @@ function SynthesisView({
         })}
       </p>
       <details className="mt-3 text-sm">
-        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1.5 [&::-webkit-details-marker]:hidden">
+        <summary className="hit flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1.5 [&::-webkit-details-marker]:hidden">
           {header.personas.map((p) => (
             <span key={p.name} className="inline-flex items-center gap-1.5">
               <Glyph seat={seatOf(p.name) ?? 0} size={18} halo={false} />
@@ -438,7 +442,7 @@ function SynthesisView({
             {rest.map((a, i) => (
               <li key={i} className="grid grid-cols-[1.75rem_1fr] py-2.5">
                 <span className="font-display text-lg font-extrabold leading-snug">{i + 2}</span>
-                <span className="text-[0.9375rem] leading-relaxed font-medium">
+                <span className="text-reading font-medium">
                   {md(a.text)}
                   <Sources sources={a.sources} personas={personas} />
                 </span>
@@ -466,7 +470,7 @@ function SynthesisView({
           <h3 className={h3}>{t("session.consensus")}</h3>
           <ul className="mt-1 divide-y">
             {synthesis.consensus.map((c, i) => (
-              <li key={i} className="py-2 text-[0.9375rem] leading-relaxed">
+              <li key={i} className="py-2 text-reading">
                 {md(c.text)}
                 <Sources sources={c.sources} personas={personas} />
               </li>
@@ -511,33 +515,45 @@ function SynthesisView({
 function ExportBar({ id, withTranscript, onWithTranscript }: { id: string; withTranscript: boolean; onWithTranscript: (on: boolean) => void }) {
   const t = useT();
   const locale = useLocale();
-  const [copied, setCopied] = useState(false);
+  const [copy, setCopy] = useState<"copied" | "failed" | null>(null);
   const url = `/api/sessions/${id}/export?lang=${locale}${withTranscript ? "&transcript=1" : ""}`;
-  const copy = async () => {
+  useEffect(() => {
+    if (copy !== "copied") return;
+    const timer = setTimeout(() => setCopy(null), 2500);
+    return () => clearTimeout(timer);
+  }, [copy]);
+  const copyMarkdown = async () => {
     // ponytail: fetch then write; Safari may refuse the clipboard after an await. A ClipboardItem with a promise if it does.
-    const res = await fetch(url);
-    if (!res.ok) return;
-    await navigator.clipboard.writeText(await res.text());
-    setCopied(true);
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(String(res.status));
+      await navigator.clipboard.writeText(await res.text());
+      setCopy("copied");
+    } catch {
+      setCopy("failed");
+    }
   };
   const print = () => window.print();
   return (
     <div className="mt-8 flex flex-wrap items-center gap-2 border-t pt-4 print:hidden">
-      <label className="mr-1 flex items-center gap-1.5 text-sm">
+      <label className="hit mr-1 flex items-center gap-1.5 text-sm">
         <input type="checkbox" className="size-4 accent-foreground" checked={withTranscript} onChange={(e) => onWithTranscript(e.target.checked)} />
         {t("export.transcript")}
       </label>
-      <Button asChild variant="outline" size="sm" className="rounded-full">
+      <Button asChild variant="outline" size="sm">
         <a href={url} download>
           {t("export.download")}
         </a>
       </Button>
-      <Button variant="outline" size="sm" className="rounded-full" onClick={copy}>
-        {copied ? t("export.copied") : t("export.copy")}
+      <Button variant="outline" size="sm" onClick={copyMarkdown}>
+        {copy === "copied" ? t("export.copied") : t("export.copy")}
       </Button>
-      <Button variant="outline" size="sm" className="rounded-full" onClick={print}>
+      <Button variant="outline" size="sm" onClick={print}>
         {t("export.print")}
       </Button>
+      <p role="status" className={copy === "failed" ? "basis-full text-sm text-destructive" : "sr-only"}>
+        {copy === "copied" ? t("export.copied") : copy === "failed" ? t("export.copyFailed") : ""}
+      </p>
     </div>
   );
 }
@@ -553,7 +569,7 @@ export function SessionBar({ id, state }: { id: string; state: SessionState }) {
   const current = state.rounds.at(-1);
   const roundsCost = state.cost.total - state.suggestionCost;
   return (
-    <details className="group fixed inset-x-3 bottom-3 z-20 rounded-[22px] border bg-card lg:hidden print:hidden">
+    <details className="group fixed inset-x-3 bottom-3 z-20 rounded-panel border bg-card lg:hidden print:hidden">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden">
         <span className="font-semibold">
           {current ? t("session.roundOf", { round: String(current.round), max: String(state.maxRounds) }) : t("session.now")}
@@ -640,7 +656,7 @@ export function SessionPanel({ id, state }: { id: string; state: SessionState })
         </>
       )}
       {!state.ended && state.personas.length > 0 && (
-        <Button variant="outline" className="mt-5 w-full rounded-full" disabled={stopping} onClick={stop}>
+        <Button variant="outline" className="mt-5 w-full" disabled={stopping} onClick={stop}>
           {stopping ? t("session.stopping") : t("session.stop")}
         </Button>
       )}

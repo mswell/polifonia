@@ -52,7 +52,7 @@ export function KeyForm({ providerId, onSaved, label }: { providerId: string; on
       <Label htmlFor={`key-${providerId}`}>{label ?? t("field.apiKey")}</Label>
       <div className="flex gap-2">
         <Input id={`key-${providerId}`} name="apiKey" type="password" autoComplete="off" required className="font-mono" />
-        <Button type="submit" disabled={busy} className="rounded-full">
+        <Button type="submit" disabled={busy}>
           {busy ? t("action.testing") : t("action.save")}
         </Button>
       </div>
@@ -126,7 +126,7 @@ export function CompatibleForm({ initialUrl, onSaved }: { initialUrl: string; on
         </div>
       </div>
       <div>
-        <Button type="button" variant="secondary" disabled={busy || !baseUrl} onClick={read} className="rounded-full">
+        <Button type="button" variant="secondary" disabled={busy || !baseUrl} onClick={read}>
           {t("admin.compatible.readModels")}
         </Button>
       </div>
@@ -137,13 +137,13 @@ export function CompatibleForm({ initialUrl, onSaved }: { initialUrl: string; on
           {models.map((m) => (
             <div key={m.id} className="rounded-xl border p-3">
               <label className="flex items-center gap-2 font-mono text-sm">
-                <input type="checkbox" checked={m.on} onChange={(e) => update(m.id, { on: e.target.checked })} />
+                <input type="checkbox" className="size-4 accent-foreground" checked={m.on} onChange={(e) => update(m.id, { on: e.target.checked })} />
                 {m.id}
               </label>
               {m.on && (
                 <div className="mt-2 grid gap-2 pl-6 text-sm">
                   <label className="flex items-center gap-2">
-                    <input type="checkbox" checked={m.local} onChange={(e) => update(m.id, { local: e.target.checked })} />
+                    <input type="checkbox" className="size-4 accent-foreground" checked={m.local} onChange={(e) => update(m.id, { local: e.target.checked })} />
                     {t("admin.compatible.local")}
                   </label>
                   {!m.local && (
@@ -153,7 +153,7 @@ export function CompatibleForm({ initialUrl, onSaved }: { initialUrl: string; on
                     </div>
                   )}
                   <details>
-                    <summary className="cursor-pointer text-muted-foreground">{t("admin.compatible.advanced")}</summary>
+                    <summary className="hit w-fit cursor-pointer text-muted-foreground">{t("admin.compatible.advanced")}</summary>
                     <div className="mt-2 grid gap-2 sm:grid-cols-2">
                       <NumberField label={t("admin.compatible.contextWindow")} value={m.contextWindow} placeholder="32768" onChange={(v) => update(m.id, { contextWindow: v })} />
                       <NumberField label={t("admin.compatible.maxTokens")} value={m.maxTokens} placeholder="4096" onChange={(v) => update(m.id, { maxTokens: v })} />
@@ -164,7 +164,7 @@ export function CompatibleForm({ initialUrl, onSaved }: { initialUrl: string; on
             </div>
           ))}
           <div>
-            <Button type="button" disabled={busy || !models.some((m) => m.on)} onClick={save} className="rounded-full">
+            <Button type="button" disabled={busy || !models.some((m) => m.on)} onClick={save}>
               {busy ? t("action.testing") : t("action.save")}
             </Button>
           </div>

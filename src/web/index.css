@@ -20,14 +20,14 @@
   --secondary: #eeeeeb;
   --secondary-foreground: #141416;
   --muted: #eeeeeb;
-  --muted-foreground: #6c6c72;
+  --muted-foreground: #6a6a70;
   --accent: #eeeeeb;
   --accent-foreground: #141416;
-  --destructive: #d93a2f;
+  --destructive: #c8342a; /* 4.5:1 or better on stage, card and its own 10% tint (WCAG 1.4.3) */
   --border: #e2e2de;
-  --input: #e2e2de;
-  --ring: #6c6c72;
-  --gradient: linear-gradient(90deg, #ff5a4e, #f5a400, #14b89a, #1f8ff0);
+  --input: #8a8a90; /* field outline: 3:1 on card and stage (WCAG 1.4.11) */
+  --ring: #6a6a70;
+  --gradient: linear-gradient(90deg, #ff5a4e, #f5a400, #14b89a, #1f9cf0);
   /* Persona seats: color + shape, more saturated in light (docs/v1.md §10). */
   --seat-0: #ff5a4e;
   --seat-1: #1f9cf0;
@@ -45,7 +45,7 @@
   --card-foreground: #ededee;
   --popover: #151517;
   --popover-foreground: #ededee;
-  --primary: #f2f2f2;
+  --primary: #ededee;
   --primary-foreground: #0b0b0c;
   --secondary: #1f1f22;
   --secondary-foreground: #ededee;
@@ -55,7 +55,7 @@
   --accent-foreground: #ededee;
   --destructive: #ff7a6e;
   --border: #2a2a2e;
-  --input: #2a2a2e;
+  --input: #646469;
   --ring: #8e8e95;
   --gradient: linear-gradient(90deg, #ff7a6e, #ffcf4a, #3fe0c0, #4cc3ff);
   --seat-0: #ff7a6e;
@@ -89,6 +89,11 @@
   --font-display: "Bricolage Grotesque Variable", system-ui, sans-serif;
   --font-sans: "DM Sans Variable", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  /* DESIGN.md scale: rounded-bubble (speech), rounded-panel (cards, columns); text-reading (speech and Synthesis items) */
+  --radius-bubble: 20px;
+  --radius-panel: 22px;
+  --text-reading: 0.9375rem;
+  --text-reading--line-height: 1.625;
 }
 
 @layer base {
@@ -120,7 +125,80 @@
   color: transparent;
 }
 
+/* Touch: small controls keep their look but get a 44px hit area on coarse pointers (WCAG 2.5.5). */
+@media (pointer: coarse) {
+  .hit {
+    position: relative;
+  }
+  .hit::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* Motion (DESIGN.md, Motion): feedback and continuity only. Reduced motion keeps every state change as opacity, never as movement. */
 @keyframes typing-hop {
   0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
   30% { transform: translateY(-4px); opacity: 1; }
+}
+@keyframes typing-breathe {
+  0%, 60%, 100% { opacity: 0.35; }
+  30% { opacity: 1; }
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(var(--rise, 6px)); }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+@keyframes menu-in {
+  from { opacity: 0; transform: scale(0.96) translateY(var(--menu-dy, 0)); }
+}
+@keyframes fade-out {
+  to { opacity: 0; }
+}
+
+/* Whoever is about to speak: three dots in the seat color, hopping in turn. */
+.typing-dot {
+  animation: typing-hop 1s infinite;
+}
+/* A turn arrives in the live chat, in place of the dots. */
+.turn-in {
+  animation: rise-in 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* The Synthesis arrives: the one moment the Session builds to. */
+.synthesis-in {
+  --rise: 14px;
+  animation: rise-in 520ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* Menus grow from their trigger (Radix sets the origin and waits for the exit). */
+.menu-pop[data-state="open"] {
+  animation: menu-in 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.menu-pop[data-state="open"][data-side="bottom"] {
+  --menu-dy: -4px;
+}
+.menu-pop[data-state="open"][data-side="top"] {
+  --menu-dy: 4px;
+}
+.menu-pop[data-state="closed"] {
+  animation: fade-out 100ms ease-in;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .typing-dot {
+    animation: typing-breathe 1.6s infinite;
+  }
+  .turn-in,
+  .synthesis-in {
+    animation-name: fade-in;
+  }
+  .menu-pop[data-state="open"] {
+    animation: fade-in 120ms ease-out;
+  }
 }

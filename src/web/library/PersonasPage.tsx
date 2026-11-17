@@ -7,8 +7,8 @@ import { api, useErrorText, type ModelRef, type ModelsInfo, type Persona } from 
 import { useCostText, useT, type Cost } from "../i18n";
 import { ModelSelect } from "./ModelSelect";
 
-const card = "rounded-[22px] border bg-card p-5";
-const area = "min-h-16 w-full rounded-md border bg-transparent px-3 py-2 text-sm";
+const card = "rounded-panel border bg-card p-5";
+const area = "min-h-16 w-full rounded-lg border border-input bg-transparent px-3 py-2 text-base md:text-sm placeholder:text-muted-foreground focus-visible:border-ring dark:bg-secondary/30";
 
 /** A Persona card before it is saved: what the form shows. */
 type Card = Omit<Persona, "id" | "modelAvailable">;
@@ -49,7 +49,7 @@ export function PersonasPage({ models }: { models: ModelsInfo }) {
     <div className="mx-auto grid max-w-3xl gap-4 py-6">
       <div className="flex items-center justify-between gap-3">
         <h1 className="font-display text-4xl font-extrabold tracking-tight">{t("personas.title")}</h1>
-        <Button onClick={() => setEditing("new")} className="rounded-full">
+        <Button onClick={() => setEditing("new")}>
           {t("personas.new")}
         </Button>
       </div>
@@ -65,10 +65,10 @@ export function PersonasPage({ models }: { models: ModelsInfo }) {
               <p className="text-sm text-muted-foreground">{p.role}</p>
             </div>
             <div className="flex gap-1">
-              <Button variant="ghost" size="sm" onClick={() => setEditing(p)}>
+              <Button variant="ghost" size="sm" aria-label={t("action.editNamed", { name: p.name })} onClick={() => setEditing(p)}>
                 {t("action.edit")}
               </Button>
-              <Button variant="ghost" size="sm" onClick={() => askDelete(p)}>
+              <Button variant="ghost" size="sm" aria-label={t("action.deleteNamed", { name: p.name })} onClick={() => askDelete(p)}>
                 {t("action.delete")}
               </Button>
             </div>
@@ -110,9 +110,22 @@ export function PersonasPage({ models }: { models: ModelsInfo }) {
 }
 
 /** Inline "Delete X?": focus lands on Cancel, Escape cancels. */
-export function ConfirmDelete(props: { ask: string; detail?: ReactNode; onCancel: () => void; onConfirm: () => void }) {
+export function ConfirmDelete(props: { ask: string; detail?: ReactNode; onCancel: () => void; onConfirm: () => Promise<void> | void }) {
   const t = useT();
   const id = useId();
+  const errorText = useErrorText();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function confirm() {
+    setBusy(true);
+    setError(null);
+    try {
+      await props.onConfirm();
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  }
   return (
     <div
       role="alertdialog"
@@ -124,8 +137,11 @@ export function ConfirmDelete(props: { ask: string; detail?: ReactNode; onCancel
         {props.ask}
       </p>
       {props.detail}
+      <div className="mt-2">
+        <ErrorLine text={error} />
+      </div>
       <div className="mt-3 flex gap-2">
-        <Button variant="destructive" size="sm" onClick={props.onConfirm}>
+        <Button variant="destructive" size="sm" disabled={busy} onClick={confirm}>
           {t("action.delete")}
         </Button>
         <Button variant="ghost" size="sm" autoFocus onClick={props.onCancel}>
@@ -186,7 +202,7 @@ function Describe(props: { refining: boolean; current: () => Draft | undefined; 
             if (text.trim() && !busy) go();
           }}
         />
-        <Button type="button" variant="secondary" className="rounded-full" disabled={busy || !text.trim()} onClick={go}>
+        <Button type="button" variant="secondary" disabled={busy || !text.trim()} onClick={go}>
           {busy ? t("describe.writing") : refining ? t("describe.refine") : t("describe.create")}
         </Button>
       </div>
@@ -287,7 +303,7 @@ function PersonaForm({ persona, described, models, onDone }: { persona: Persona 
       </div>
       <ErrorLine text={error} />
       <div className="flex gap-2">
-        <Button type="submit" className="rounded-full">
+        <Button type="submit">
           {persona ? t("action.saveChanges") : t("action.create")}
         </Button>
         <Button type="button" variant="ghost" onClick={onDone}>

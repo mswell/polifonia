@@ -70,7 +70,7 @@ export function TableReview({
   return (
     <div className="mt-3 grid gap-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Button variant="secondary" size="sm" className="rounded-full" disabled={busy} onClick={read}>
+        <Button variant="secondary" size="sm" disabled={busy} onClick={read}>
           {busy && !review ? t("review.reading") : t("review.read")}
         </Button>
         {paidHint && !review && <span className="text-xs text-muted-foreground">{t("review.paid")}</span>}
