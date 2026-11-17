@@ -13,9 +13,9 @@ colors:
   raised-light: "#eeeeeb"
   hairline-light: "#e2e2de"
   voice-light: "#141416"
-  whisper-light: "#6c6c72"
+  whisper-light: "#6a6a70"
   alarm-dark: "#ff7a6e"
-  alarm-light: "#d93a2f"
+  alarm-light: "#c8342a"
   seat-coral-dark: "#ff7a6e"
   seat-sky-dark: "#4cc3ff"
   seat-violet-dark: "#b49bff"
@@ -55,6 +55,11 @@ typography:
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.43
+  reading:
+    fontFamily: "DM Sans Variable, system-ui, sans-serif"
+    fontSize: "0.9375rem"
+    fontWeight: 400
+    lineHeight: 1.625
   label:
     fontFamily: "JetBrains Mono Variable, ui-monospace, monospace"
     fontSize: "0.75rem"
@@ -169,7 +174,8 @@ Uma paleta de cinzas quase sem matiz, onde seis cores saturadas são reservadas 
 - **Headline** (700, 1.5rem): títulos de seção (Admin, Personas, cabeçalhos da Síntese).
 - **Title** (700, 1rem, Bricolage): nomes de Persona, de Mesa e de cartão.
 - **Body Lead** (400, 1.25rem, 1.375): o texto do Tema dentro do composer.
-- **Body** (400, 0.875rem): o texto padrão, inclusive as falas, os Interesses e os formulários.
+- **Body** (400, 0.875rem): o texto padrão, inclusive os Interesses e os formulários.
+- **Leitura** (400, 0.9375rem, 1.625): as falas e os itens da Síntese, o texto que se lê de ponta a ponta. Classe `text-reading`.
 - **Label** (400, 0.75rem, mono): modelo, fornecedor, custo e ids técnicos. Sempre na cor Sussurro.
 
 ### Named Rules
@@ -184,6 +190,7 @@ Uma paleta de cinzas quase sem matiz, onde seis cores saturadas são reservadas 
 - **Abaixo de 1024px:** as colunas empilham, e o painel direito some.
 - **Leitura:** balões de fala e a faixa do Moderador têm no máximo 620px de largura.
 - **Grades de cartões** (Personas e Mesas prontas): uma coluna no celular e duas a partir de 640px, com 12px de vão.
+- **Toque** (`pointer: coarse`): todo controle pequeno ganha uma área de toque de 44px pela classe `.hit`, sem mudar o visual. Itens de menu e linhas de lista crescem de verdade (`pointer-coarse:py-2.5`), para que a área de um não invada a do vizinho. Campos têm 16px de fonte abaixo de `md`, para o iOS não dar zoom.
 - **Impressão:** o layout vira uma coluna, sem os painéis laterais, e a Síntese impressa usa sempre o tema claro.
 
 ## Elevation & Depth
@@ -200,8 +207,8 @@ O sistema é plano. A profundidade vem de camadas de tom (Palco → Superfície 
 
 Cantos macios e generosos em todo lugar. A escala vai do controle pequeno ao painel grande:
 - **Pílula (9999px):** botões de ação do fluxo e gatilhos de seleção inline.
-- **Painel (22px):** cartões e colunas.
-- **Balão (20px):** a fala, com o canto inferior esquerdo em 6px, apontando para quem falou.
+- **Painel (22px, `rounded-panel`):** cartões e colunas.
+- **Balão (20px, `rounded-bubble`):** a fala, com o canto inferior esquerdo em 6px, apontando para quem falou.
 - **Composer (24px):** a caixa do Tema, com 2px de contorno em gradiente.
 - **Menus (16px):** com itens de 12px dentro.
 - **Campos de formulário (8px).**
@@ -212,11 +219,11 @@ As bordas são sempre de 1px. A exceção é a provocação do Moderador, numa f
 
 ### Buttons
 - **Character:** macios e contidos. Na tela, o texto pesa mais que a forma.
-- **Shape:** pílula (`rounded-full`) nas ações de fluxo: Montar a Mesa, Começar Sessão, Salvar como Mesa. Os botões ghost dentro dos cartões (Trocar, Salvar Persona) usam 8px.
+- **Shape:** a forma vem da variante do `Button`, sem `rounded-*` na chamada. Primary, secondary, outline e destructive são pílula (Montar a Mesa, Começar Sessão, Salvar como Mesa). Ghost usa 8px (Trocar, Salvar Persona, Editar). Sem sombra em nenhuma variante.
 - **Primary:** o fundo é a cor Voz e o texto é a cor Palco. É branco no escuro e preto no claro. Há só um por área de ação.
 - **Secondary:** fundo Relevo e texto Voz.
 - **Ghost:** transparente, com fundo Relevo no hover.
-- **Hover / Focus:** no hover, a opacidade do fundo cai para 90%. No foco, a borda vira `ring` com um anel de 3px a 50%. Desabilitado fica a 50% de opacidade.
+- **Hover / Focus:** no hover, a opacidade do fundo cai para 90%. No foco, aparece o contorno único do app: 2px na cor `ring`, afastado 2px. Desabilitado fica a 50% de opacidade.
 
 ### Cards / Containers
 - **Corner Style:** 22px.
@@ -225,11 +232,12 @@ As bordas são sempre de 1px. A exceção é a provocação do Moderador, numa f
 - **Internal Padding:** 16px. Na Síntese e no Admin, 20px.
 - **Cartão de Persona:** uma faixa de 4px na cor da cadeira no topo, o Glyph de 30px, o nome em Title, o papel em Sussurro, o Interesse em Body, o modelo e o custo em Label, e as ações ghost.
 - **Cartão selecionável** (Mesa pronta): no hover, a borda vai para `foreground/40`. Quando selecionado (`aria-pressed`), a borda fica na cor Voz.
+- **Lado da divergência** (Síntese): cartão de 16px com a mesma faixa de 4px no topo, na cor da cadeira de quem sustenta aquele lado.
 
 ### Inputs / Fields
-- **Style:** 36px de altura, raio de 8px, borda Fio e fundo transparente. No escuro, o fundo é Relevo a 30%.
-- **Focus:** a borda vira `ring`, com anel de 3px a 50%.
-- **Composer do Tema:** um textarea sem borda em Body Lead, dentro de um cartão de 22px envolto por 2px de gradiente.
+- **Style:** 36px de altura, raio de 8px e fundo transparente. A borda é o token `--input` (`#8a8a90` no claro, `#646469` no escuro), mais forte que o Fio para passar 3:1 (WCAG 1.4.11). No escuro, o fundo é Relevo a 30%.
+- **Focus:** a borda vira `ring`, mais o contorno único do app (2px `ring`, afastado 2px).
+- **Composer do Tema:** um textarea sem borda em Body Lead, dentro de um cartão de 22px envolto por 2px de gradiente. No foco, o gradiente engrossa para 3px e o cartão ganha o contorno único do app (2px `ring`, afastado 2px), como todo campo de texto em foco.
 
 ### Seleção (menu)
 - **Gatilho inline** (Mesa no composer): pílula de 32px com borda Fio, o rótulo da escolha e um chevron de 14px em Sussurro.
@@ -249,6 +257,16 @@ Na Sessão ao vivo, cada fala é um balão de Superfície com raio de 20px e o c
 
 ### Faixa do Moderador
 Fica entre as Rodadas: uma faixa de raio de 18px, com borda tracejada `foreground/60` e fundo `foreground/5`. Tem até 620px e fica centralizada. Não tem cor de Persona.
+
+## Motion
+
+O movimento só explica estado e continuidade. Não há coreografia de entrada nem efeito decorativo. Tudo fica em `src/web/index.css`, em CSS puro.
+- **Digitando:** três pontos na cor da cadeira, saltando em sequência (`typing-hop`, 1s, defasagem de 0.15s).
+- **Fala chegando:** o balão sobe 6px e aparece (`turn-in`, 280ms), no lugar dos pontos.
+- **Síntese chegando:** o momento para o qual a Sessão inteira trabalha. Sobe 14px e aparece (`synthesis-in`, 520ms). É o único movimento longo do app.
+- **Menus:** crescem a partir do gatilho, de 96% para 100%, em 160ms (`menu-pop`), e somem em 100ms.
+- **Curva:** `cubic-bezier(0.16, 1, 0.3, 1)` nas entradas, sem bounce. A saída é sempre mais rápida que a entrada.
+- **Movimento reduzido** (`prefers-reduced-motion: reduce`): nada se desloca. Os pontos pulsam só em opacidade (`typing-breathe`, 1.6s), as entradas viram fade, e o salto até a fonte de uma conclusão é instantâneo.
 
 ## Do's and Don'ts
 

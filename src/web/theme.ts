@@ -22,8 +22,16 @@ export function useTheme() {
     try {
       theme === "system" ? localStorage.removeItem("theme") : localStorage.setItem("theme", theme);
     } catch {}
+    // Paper is white: print the report in light whatever the screen theme.
+    const light = () => document.documentElement.classList.remove("dark");
     media.addEventListener("change", apply);
-    return () => media.removeEventListener("change", apply);
+    addEventListener("beforeprint", light);
+    addEventListener("afterprint", apply);
+    return () => {
+      media.removeEventListener("change", apply);
+      removeEventListener("beforeprint", light);
+      removeEventListener("afterprint", apply);
+    };
   }, [theme]);
   return [theme, setTheme] as const;
 }

@@ -9,7 +9,7 @@ import type { MessageKey } from "./translations";
 function Card({ title, intro, children }: { title: string; intro?: string; children: ReactNode }) {
   return (
     <main className="grid min-h-screen place-items-center p-4">
-      <div className="w-full max-w-sm rounded-3xl border bg-card p-8 shadow-sm">
+      <div className="w-full max-w-sm rounded-panel border bg-card p-8">
         <div className="mb-6 font-display text-2xl font-extrabold tracking-tight">polifonia</div>
         <h1 className="font-display text-3xl font-bold tracking-tight">{title}</h1>
         {intro && <p className="mt-2 text-sm text-muted-foreground">{intro}</p>}
@@ -73,7 +73,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
         <Field id="password" label={t("field.password")} type="password" minLength={8} autoComplete="new-password" />
         <Field id="code" label={t("field.installCode")} autoComplete="off" className="font-mono uppercase" />
         {form.error && <p role="alert" className="text-sm text-destructive">{t(form.error)}</p>}
-        <Button type="submit" disabled={form.busy} className="mt-2 rounded-full">
+        <Button type="submit" disabled={form.busy} className="mt-2">
           {t("setup.submit")}
         </Button>
       </form>
@@ -94,7 +94,7 @@ export function LoginScreen({ onDone }: { onDone: () => void }) {
         <Field id="email" label={t("field.email")} type="email" autoComplete="email" />
         <Field id="password" label={t("field.password")} type="password" autoComplete="current-password" />
         {form.error && <p role="alert" className="text-sm text-destructive">{t(form.error)}</p>}
-        <Button type="submit" disabled={form.busy} className="mt-2 rounded-full">
+        <Button type="submit" disabled={form.busy} className="mt-2">
           {t("login.submit")}
         </Button>
       </form>
@@ -136,7 +136,7 @@ export function LinkScreen({ token, onDone }: { token: string; onDone: () => voi
         {invite && <Field id="email" label={t("field.email")} type="email" autoComplete="email" />}
         <Field id="password" label={t("field.password")} type="password" minLength={8} autoComplete="new-password" />
         {form.error && <p role="alert" className="text-sm text-destructive">{t(form.error)}</p>}
-        <Button type="submit" disabled={form.busy} className="mt-2 rounded-full">
+        <Button type="submit" disabled={form.busy} className="mt-2">
           {t(invite ? "link.invite.submit" : "link.reset.submit")}
         </Button>
       </form>

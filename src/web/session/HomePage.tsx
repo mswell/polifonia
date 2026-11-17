@@ -198,8 +198,8 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
         <span className="text-gradient">{t("home.topicWord")}</span>
         {after}
       </h1>
-      <div className="rounded-3xl p-0.5 transition-[padding] focus-within:p-[3px]" style={{ background: "var(--gradient)" }}>
-        <div className="rounded-[22px] bg-card px-5 py-4">
+      <div className="rounded-3xl p-0.5 outline-offset-2 outline-ring focus-within:p-[3px] has-[textarea:focus-visible]:outline-2" style={{ background: "var(--gradient)" }}>
+        <div className="rounded-panel bg-card px-5 py-4">
           <textarea
             aria-label={t("home.topicWord")}
             rows={3}
@@ -221,30 +221,30 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
             <div className="flex min-w-0 items-center gap-2 text-sm">
               <span className="text-muted-foreground">{t("home.table")}</span>
               <DropdownMenu>
-                <DropdownMenuTrigger className="flex h-8 max-w-56 items-center gap-1.5 rounded-full border px-3 outline-none transition-colors hover:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:border-foreground/40">
+                <DropdownMenuTrigger className="flex h-8 max-w-56 items-center gap-1.5 rounded-full border px-3 transition-colors hover:border-foreground/40 data-[state=open]:border-foreground/40">
                   <span className="truncate">{choiceName}</span>
                   <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-60 rounded-2xl p-1.5">
+                <DropdownMenuContent align="start" className="w-60">
                   <DropdownMenuRadioGroup value={choice} onValueChange={pick}>
-                    <DropdownMenuRadioItem value={SUGGEST} className="rounded-xl">
+                    <DropdownMenuRadioItem value={SUGGEST}>
                       {t("home.suggest")}
                     </DropdownMenuRadioItem>
                     {tables.length > 0 && (
                       <>
                         <DropdownMenuSeparator />
-                        <DropdownMenuLabel className="text-xs text-muted-foreground">{t("tables.title")}</DropdownMenuLabel>
+                        <DropdownMenuLabel>{t("tables.title")}</DropdownMenuLabel>
                         {tables.map((tb) => (
-                          <DropdownMenuRadioItem key={tb.id} value={tb.id} disabled={tb.incomplete} className="rounded-xl">
+                          <DropdownMenuRadioItem key={tb.id} value={tb.id} disabled={tb.incomplete}>
                             {tb.name}
                           </DropdownMenuRadioItem>
                         ))}
                       </>
                     )}
                     <DropdownMenuSeparator />
-                    <DropdownMenuLabel className="text-xs text-muted-foreground">{t("tables.builtIn")}</DropdownMenuLabel>
+                    <DropdownMenuLabel>{t("tables.builtIn")}</DropdownMenuLabel>
                     {builtIn.map((r) => (
-                      <DropdownMenuRadioItem key={r.id} value={r.id} className="rounded-xl">
+                      <DropdownMenuRadioItem key={r.id} value={r.id}>
                         {r.name}
                       </DropdownMenuRadioItem>
                     ))}
@@ -253,7 +253,7 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
               </DropdownMenu>
             </div>
             {choice === SUGGEST && !draft && (
-              <Button onClick={() => running("assemble", assemble)} disabled={!!busy || !topic.trim()} className="rounded-full">
+              <Button onClick={() => running("assemble", assemble)} disabled={!!busy || !topic.trim()}>
                 {busy === "assemble" ? t("home.assembling") : t("home.assemble")}
               </Button>
             )}
@@ -279,7 +279,7 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
                 </p>
                 <div className="-ml-3 flex gap-1">
                   <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => onePersona(seat)}>
-                    {busy === `seat-${seat}` ? "…" : t("home.swap")}
+                    {busy === `seat-${seat}` ? t("home.swapping") : t("home.swap")}
                   </Button>
                   <Button variant="ghost" size="sm" disabled={!!busy || !!p.savedId} onClick={() => running(`save-${seat}`, () => savePersona(p))}>
                     {p.savedId ? t("home.saved") : t("home.savePersona")}
@@ -290,11 +290,11 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
           </div>
           <div className="flex flex-wrap gap-2">
             {draft.personas.length < MAX_PERSONAS && (
-              <Button variant="secondary" className="rounded-full" disabled={!!busy} onClick={() => onePersona()}>
-                {busy === "seat-new" ? "…" : t("home.addPersona")}
+              <Button variant="secondary" disabled={!!busy} onClick={() => onePersona()}>
+                {busy === "seat-new" ? t("home.adding") : t("home.addPersona")}
               </Button>
             )}
-            <Button variant="secondary" className="rounded-full" disabled={!!busy || !!draft.savedTableId} onClick={saveTable}>
+            <Button variant="secondary" disabled={!!busy || !!draft.savedTableId} onClick={saveTable}>
               {draft.savedTableId ? t("home.saved") : t("home.saveTable")}
             </Button>
           </div>
@@ -305,7 +305,7 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
             onAccept={acceptReviewed}
           />
           <details>
-            <summary className="w-fit cursor-pointer rounded-full text-sm text-muted-foreground hover:text-foreground">{t("home.advanced")}</summary>
+            <summary className="hit w-fit cursor-pointer rounded-full text-sm text-muted-foreground hover:text-foreground">{t("home.advanced")}</summary>
             <div className="mt-3 grid gap-4 sm:grid-cols-2">
               <ModelSelect id="h-moderator" label={t("table.moderator")} value={draft.moderatorModel} models={models.models} onChange={(m) => edit((d) => ({ ...d, moderatorModel: m }))} />
               <ModelSelect id="h-synthesis" label={t("table.synthesis")} value={draft.synthesisModel} models={models.models} onChange={(m) => edit((d) => ({ ...d, synthesisModel: m }))} />
@@ -329,12 +329,12 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
           {unavailable && (
             <div role="alert" className="rounded-2xl border p-4 text-sm">
               <p>{t("home.unavailable", { names: unavailable.join(", ") })}</p>
-              <Button variant="secondary" size="sm" className="mt-3 rounded-full" disabled={!!busy} onClick={() => start(true)}>
+              <Button variant="secondary" size="sm" className="mt-3" disabled={!!busy} onClick={() => start(true)}>
                 {t("home.useDefault")}
               </Button>
             </div>
           )}
-          <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 rounded-[22px] border bg-card px-5 py-3">
+          <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 rounded-panel border bg-card px-5 py-3">
             {choice === SUGGEST && draft && (
               <label className="mr-auto flex items-center gap-2 text-sm">
                 {t("table.spendingLimit")}
@@ -349,7 +349,7 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
               </label>
             )}
             <span className="font-mono text-xs text-muted-foreground">{costLine}</span>
-            <Button onClick={() => start()} disabled={!!busy || !topic.trim()} className="rounded-full">
+            <Button onClick={() => start()} disabled={!!busy || !topic.trim()}>
               {busy === "start" ? t("home.starting") : t("home.start")}
             </Button>
           </div>
@@ -368,7 +368,7 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
                   setTopic(r.topic);
                   pick(r.id);
                 }}
-                className="rounded-[22px] border bg-card p-4 text-left transition-colors outline-none hover:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring"
+                className="rounded-panel border bg-card p-4 text-left transition-colors hover:border-foreground/40"
               >
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-display font-bold">{r.name}</span>
@@ -387,7 +387,7 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
 /** A seat at the Table: its color band, Glyph, name, role and Stake. */
 export function SeatCard({ seat, name, role, stake, children }: { seat: number; name: string; role: string; stake: string; children?: ReactNode }) {
   return (
-    <div className="overflow-hidden rounded-[22px] border bg-card">
+    <div role="group" aria-label={name} className="overflow-hidden rounded-panel border bg-card">
       <div className="h-1" style={{ background: `var(--seat-${seat % 6})` }} />
       <div className="grid gap-2 p-4">
         <div className="flex items-center gap-3">

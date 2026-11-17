@@ -17,7 +17,7 @@ import { Accounts } from "./Accounts";
 import { EstimateText } from "./FirstConnect";
 import { CompatibleForm, ErrorLine, KEY_LINKS, KeyForm, KeyLink } from "./ProviderForms";
 
-const card = "rounded-[22px] border bg-card p-5";
+const card = "rounded-panel border bg-card p-5";
 const refKey = (r: { provider: string; model?: string; id?: string }) => `${r.provider}\u0000${r.model ?? r.id}`;
 
 /** Providers, models and defaults (docs/v1.md §4). Keys are write-only: the page never sees them. */
@@ -55,7 +55,7 @@ export function AdminPage({ onChange, me }: { onChange: () => void; me: string }
       <section className="grid gap-3">
         <h2 className="font-display text-2xl font-bold">{t("admin.providers")}</h2>
         {providers.providers.map((p) => (
-          <div key={p.id} className={card}>
+          <div key={p.id} role="group" aria-label={providerName(p)} className={card}>
             <div className="flex items-baseline justify-between gap-3">
               <h3 className="font-display text-lg font-bold">{providerName(p)}</h3>
               <span className="text-sm text-muted-foreground">{t(`admin.status.${p.status}` as MessageKey)}</span>
@@ -86,7 +86,7 @@ function ModelLine({ m }: { m: EnabledModel | CatalogModel }) {
   const t = useT();
   const money = useMoney();
   return (
-    <span className="min-w-0">
+    <span className="min-w-0 flex-1 contain-inline-size">{/* long names truncate instead of widening the page on phones */}
       <span className="block truncate">{m.name}</span>
       <span className="block truncate font-mono text-xs text-muted-foreground">
         {m.provider} · {m.local ? t("model.local") : m.costUnknown ? t("model.costUnknown") : t("admin.pricePerM", { input: money(m.inputPrice), output: money(m.outputPrice) })}
@@ -130,7 +130,7 @@ function EnabledModels({ info, providers, onChange }: { info: ModelsInfo; provid
         {info.models.map((m) => (
           <div key={refKey(m)} className="flex items-center justify-between gap-3 py-1">
             <ModelLine m={m} />
-            <Button variant="ghost" size="icon-sm" aria-label={t("action.remove")} onClick={() => toggle(m, false)}>
+            <Button variant="ghost" size="icon-sm" aria-label={t("action.removeNamed", { name: m.name })} onClick={() => toggle(m, false)}>
               <X />
             </Button>
           </div>
@@ -140,28 +140,28 @@ function EnabledModels({ info, providers, onChange }: { info: ModelsInfo; provid
         <div className={`${card} grid gap-3`}>
           <div className="flex gap-2">
             <DropdownMenu>
-              <DropdownMenuTrigger className="flex h-9 shrink-0 items-center gap-2 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:border-ring dark:bg-input/30">
+              <DropdownMenuTrigger className="flex h-9 shrink-0 items-center gap-2 rounded-lg border border-input bg-transparent px-3 text-sm focus-visible:border-ring data-[state=open]:border-ring dark:bg-secondary/30">
                 {providerName(providers.find((p) => p.id === provider) ?? providers[0])}
                 <ChevronDown className="size-3.5 text-muted-foreground" />
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="rounded-2xl p-1.5">
+              <DropdownMenuContent align="start">
                 <DropdownMenuRadioGroup value={provider} onValueChange={setProvider}>
                   {providers.map((p) => (
-                    <DropdownMenuRadioItem key={p.id} value={p.id} className="rounded-xl">
+                    <DropdownMenuRadioItem key={p.id} value={p.id}>
                       {providerName(p)}
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
               </DropdownMenuContent>
             </DropdownMenu>
-            <Input placeholder={t("admin.models.search")} value={q} onChange={(e) => setQ(e.target.value)} />
+            <Input type="search" aria-label={t("admin.models.search")} placeholder={t("admin.models.search")} value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           {found
             .filter((m) => !m.enabled)
             .map((m) => (
               <div key={refKey(m)} className="flex items-center justify-between gap-3">
                 <ModelLine m={m} />
-                <Button variant="secondary" size="sm" className="rounded-full" onClick={() => toggle(m, true)}>
+                <Button variant="secondary" size="sm" onClick={() => toggle(m, true)}>
                   {t("action.add")}
                 </Button>
               </div>

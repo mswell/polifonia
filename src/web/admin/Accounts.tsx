@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { api, useErrorText } from "../api";
 import { useCostText, useT, type Cost } from "../i18n";
@@ -13,7 +13,7 @@ type Account = {
   spend: { sessions: Cost; suggestions: Cost };
 };
 
-const card = "rounded-[22px] border bg-card p-5";
+const card = "rounded-panel border bg-card p-5";
 
 /** Invites, roles, deactivation, deletion and spend (docs/v1.md §3). Never anyone's content. */
 export function Accounts({ me }: { me: string }) {
@@ -53,7 +53,6 @@ export function Accounts({ me }: { me: string }) {
         <Button
           variant="secondary"
           size="sm"
-          className="rounded-full"
           onClick={() => act(() => api<{ path: string }>("POST", "/api/admin/accounts/invites").then(showLink(t("admin.accounts.inviteLink"))))}
         >
           {t("admin.accounts.invite")}
@@ -65,7 +64,7 @@ export function Accounts({ me }: { me: string }) {
         {accounts.map((a) => {
           const patch = (body: object) => act(() => api("PATCH", `/api/admin/accounts/${a.id}`, body));
           return (
-            <div key={a.id} className="grid gap-2 py-3 first:pt-0 last:pb-0">
+            <div key={a.id} role="group" aria-label={a.name} className="grid gap-2 py-3 first:pt-0 last:pb-0">
               <div className="min-w-0">
                 <span className="font-medium">{a.name}</span>
                 {a.email === me && <span className="text-muted-foreground"> ({t("admin.accounts.you")})</span>}
@@ -80,16 +79,15 @@ export function Accounts({ me }: { me: string }) {
                 </span>
               </div>
               <div className="flex flex-wrap gap-1.5">
-                <Button variant="outline" size="sm" className="rounded-full" onClick={() => patch({ role: a.role === "admin" ? "user" : "admin" })}>
+                <Button variant="outline" size="sm" onClick={() => patch({ role: a.role === "admin" ? "user" : "admin" })}>
                   {t(a.role === "admin" ? "admin.accounts.removeAdmin" : "admin.accounts.makeAdmin")}
                 </Button>
-                <Button variant="outline" size="sm" className="rounded-full" onClick={() => patch({ disabled: !a.disabled })}>
+                <Button variant="outline" size="sm" onClick={() => patch({ disabled: !a.disabled })}>
                   {t(a.disabled ? "admin.accounts.reactivate" : "admin.accounts.deactivate")}
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
-                  className="rounded-full"
                   onClick={() => act(() => api<{ path: string }>("POST", `/api/admin/accounts/${a.id}/reset-link`).then(showLink(t("admin.accounts.resetLink", { name: a.name }))))}
                 >
                   {t("admin.accounts.resetPassword")}
@@ -113,17 +111,32 @@ export function Accounts({ me }: { me: string }) {
 
 function LinkBox({ text, url }: { text: string; url: string }) {
   const t = useT();
-  const [copied, setCopied] = useState(false);
-  useEffect(() => setCopied(false), [url]);
+  const [copy, setCopy] = useState<"copied" | "failed" | null>(null);
+  useEffect(() => setCopy(null), [url]);
+  const input = useRef<HTMLInputElement>(null);
   return (
     <div className={`${card} grid gap-2`}>
       <p className="text-sm">{text}</p>
       <div className="flex gap-2">
-        <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 rounded-md border bg-transparent px-2 font-mono text-xs" />
-        <Button size="sm" className="rounded-full" onClick={() => navigator.clipboard.writeText(url).then(() => setCopied(true))}>
-          {t(copied ? "admin.accounts.copied" : "admin.accounts.copy")}
+        <input ref={input} readOnly aria-label={text} value={url} onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 rounded-lg border border-input bg-transparent px-2 font-mono text-base md:text-xs dark:bg-secondary/30" />
+        <Button
+          size="sm"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(url); // undefined over plain HTTP: falls to the catch
+              setCopy("copied");
+            } catch {
+              setCopy("failed");
+              input.current?.focus(); // selects it, ready for a manual copy
+            }
+          }}
+        >
+          {t(copy === "copied" ? "admin.accounts.copied" : "admin.accounts.copy")}
         </Button>
       </div>
+      <p role="status" className={copy === "failed" ? "text-sm text-destructive" : "sr-only"}>
+        {copy === "failed" ? t("admin.accounts.copyFailed") : copy === "copied" ? t("admin.accounts.copied") : ""}
+      </p>
     </div>
   );
 }

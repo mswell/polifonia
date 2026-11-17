@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronsUpDown } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,7 +16,7 @@ import { useTheme, type Theme } from "./theme";
 import type { SessionSummary } from "./api";
 import { LOCALES, type Locale } from "./translations";
 
-const panel = "rounded-[22px] border bg-card p-4";
+const panel = "rounded-panel border bg-card p-4";
 
 type Props = { user: { name: string; email: string }; locale: Locale; onSignOut: () => void; isAdmin: boolean };
 
@@ -29,8 +29,14 @@ export function Shell({
   ...props
 }: Props & { children?: ReactNode; aside?: ReactNode; sessions: SessionSummary[]; activeSessionId?: string }) {
   const t = useT();
-  // Open on wide screens, folded on phones and tablets; the person's toggle sticks.
-  const [wide] = useState(() => matchMedia("(min-width: 1024px)").matches);
+  // Open on wide screens, folded on phones and tablets; the person's toggle sticks until the layout crosses lg.
+  const [wide, setWide] = useState(() => matchMedia("(min-width: 1024px)").matches);
+  useEffect(() => {
+    const media = matchMedia("(min-width: 1024px)");
+    const on = () => setWide(media.matches);
+    media.addEventListener("change", on);
+    return () => media.removeEventListener("change", on);
+  }, []);
   return (
     <>
     <button
@@ -44,13 +50,13 @@ export function Shell({
       <aside className={`${panel} flex flex-col print:hidden gap-1 lg:sticky lg:top-3.5 lg:h-[calc(100vh-1.75rem)]`}>
         {/* Below lg: one row (logo, New Topic) and the Sessions folded, so the Topic shows in the first screen. */}
         <div className="flex items-center justify-between gap-3 lg:block">
-          <div className="font-display text-[1.375rem] font-extrabold tracking-tight lg:mb-3">polifonia</div>
-          <a href="#" className="rounded-[14px] bg-primary px-4 py-2.5 text-center text-sm font-bold text-primary-foreground lg:mb-2.5 lg:block">
+          <div className="font-display text-2xl font-extrabold tracking-tight lg:mb-3">polifonia</div>
+          <a href="#" className="rounded-full bg-primary px-4 py-2.5 text-center text-sm font-bold text-primary-foreground lg:mb-2.5 lg:block">
             {t("sessions.new")}
           </a>
         </div>
         <details open={wide} className="group mt-1 flex min-h-0 flex-col lg:mt-0">
-        <summary className="flex cursor-pointer list-none items-center justify-between rounded-lg px-3 py-1 text-xs text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between rounded-lg px-3 py-1 text-xs pointer-coarse:py-3 text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
           {t("sessions.title")}
           <ChevronDown aria-hidden className="size-3.5 transition-transform group-open:rotate-180" />
         </summary>
@@ -60,7 +66,7 @@ export function Shell({
             <a
               key={s.id}
               href={`#session/${s.id}`}
-              className={`block rounded-xl px-3 py-2 text-[13.5px] leading-snug hover:bg-secondary ${s.id === activeSessionId ? "bg-secondary font-medium" : ""}`}
+              className={`block rounded-xl px-3 py-2 text-sm leading-snug hover:bg-secondary ${s.id === activeSessionId ? "bg-secondary font-medium" : ""}`}
               aria-current={s.id === activeSessionId ? "page" : undefined}
             >
               <span className="line-clamp-2">{s.topic}</span>
@@ -100,7 +106,7 @@ function UserMenu({ user, locale, onSignOut, isAdmin }: Props) {
         <DropdownMenuItem onSelect={() => (location.hash = "#tables")}>{t("menu.tables")}</DropdownMenuItem>
         {isAdmin && <DropdownMenuItem onSelect={() => (location.hash = "#admin")}>{t("menu.admin")}</DropdownMenuItem>}
         <DropdownMenuSeparator />
-        <DropdownMenuLabel className="text-xs text-muted-foreground">{t("menu.language")}</DropdownMenuLabel>
+        <DropdownMenuLabel>{t("menu.language")}</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={locale}
           onValueChange={(v) => isLocale(v) && authClient.updateUser({ locale: v })}
@@ -112,7 +118,7 @@ function UserMenu({ user, locale, onSignOut, isAdmin }: Props) {
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuLabel className="text-xs text-muted-foreground">{t("menu.theme")}</DropdownMenuLabel>
+        <DropdownMenuLabel>{t("menu.theme")}</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={theme} onValueChange={(v) => setTheme(v as Theme)}>
           {(["system", "light", "dark"] as const).map((v) => (
             <DropdownMenuRadioItem key={v} value={v}>

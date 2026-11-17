@@ -20,7 +20,7 @@ export function FirstConnect({ onDone }: { onDone: () => void }) {
         <p className="mt-3 text-lg">
           <EstimateText estimate={info.estimate} />
         </p>
-        <Button onClick={onDone} className="mt-6 rounded-full">
+        <Button onClick={onDone} className="mt-6">
           {t("action.continue")}
         </Button>
       </section>
@@ -32,7 +32,7 @@ export function FirstConnect({ onDone }: { onDone: () => void }) {
       <h1 className="font-display text-4xl font-extrabold tracking-tight">{t("connect.title")}</h1>
       <p className="mt-3 text-muted-foreground">{t("connect.intro")}</p>
 
-      <div className="mt-8 rounded-[22px] border bg-card p-5">
+      <div className="mt-8 rounded-panel border bg-card p-5">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="font-display text-xl font-bold">OpenRouter</h2>
           <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold">{t("connect.recommended")}</span>
@@ -44,7 +44,7 @@ export function FirstConnect({ onDone }: { onDone: () => void }) {
         </div>
       </div>
 
-      <div className="mt-4 rounded-[22px] border bg-card p-5">
+      <div className="mt-4 rounded-panel border bg-card p-5">
         <h2 className="font-display text-xl font-bold">Ollama</h2>
         <p className="mb-4 text-sm text-muted-foreground">
           {t("connect.alternative")} {t("connect.ollamaPitch")}

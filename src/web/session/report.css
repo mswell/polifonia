@@ -17,12 +17,12 @@
   @bottom-left {
     content: "Polifonia";
     font: 8pt "DM Sans Variable", sans-serif;
-    color: #6c6c72;
+    color: #6a6a70;
   }
   @bottom-right {
     content: counter(page) " / " counter(pages);
     font: 8pt "JetBrains Mono Variable", monospace;
-    color: #6c6c72;
+    color: #6a6a70;
   }
 }
 
@@ -117,7 +117,7 @@
   align-items: flex-end;
   height: 56mm;
   padding-bottom: 7mm;
-  color: #fff;
+  color: #141416; /* Voz (light): 6:1 or better on every gradient stop; white failed on amber */
 }
 .report .logo {
   font: 800 22pt/1 var(--font-display);
@@ -210,7 +210,7 @@
 .report .phead i {
   height: 4px;
   width: 28mm;
-  border-radius: 9px;
+  border-radius: 9999px;
   background: var(--gradient);
 }
 .report h2 {
@@ -237,7 +237,7 @@
 .report .cond {
   margin-top: 8mm;
   background: var(--secondary);
-  border-radius: 14px;
+  border-radius: 12px;
   padding: 6mm;
 }
 .report .cond h3 {
@@ -338,6 +338,6 @@
   margin: 3mm 0;
   padding: 3mm 4mm;
   border: 1px dashed var(--foreground);
-  border-radius: 10px;
+  border-radius: 8px;
   font-size: 9pt;
 }

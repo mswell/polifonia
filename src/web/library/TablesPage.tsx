@@ -12,7 +12,7 @@ import { ConfirmDelete } from "./PersonasPage";
 import { Glyph } from "../session/SessionPage";
 import { TableReview, type ReviewedPersona } from "./TableReview";
 
-const card = "rounded-[22px] border bg-card p-5";
+const card = "rounded-panel border bg-card p-5";
 
 export function TablesPage({ models }: { models: ModelsInfo }) {
   const t = useT();
@@ -50,7 +50,7 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
     <div className="mx-auto grid max-w-3xl gap-4 py-6">
       <div className="flex items-center justify-between gap-3">
         <h1 className="font-display text-4xl font-extrabold tracking-tight">{t("tables.title")}</h1>
-        <Button onClick={() => setEditing("new")} className="rounded-full">
+        <Button onClick={() => setEditing("new")}>
           {t("tables.new")}
         </Button>
       </div>
@@ -66,10 +66,10 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
               {tb.description && <p className="text-sm text-muted-foreground">{tb.description}</p>}
             </div>
             <div className="flex gap-1">
-              <Button variant="ghost" size="sm" onClick={() => setEditing(tb)}>
+              <Button variant="ghost" size="sm" aria-label={t("action.editNamed", { name: tb.name })} onClick={() => setEditing(tb)}>
                 {t("action.edit")}
               </Button>
-              <Button variant="ghost" size="sm" onClick={() => setDeleting(tb.id)}>
+              <Button variant="ghost" size="sm" aria-label={t("action.deleteNamed", { name: tb.name })} onClick={() => setDeleting(tb.id)}>
                 {t("action.delete")}
               </Button>
             </div>
@@ -99,10 +99,11 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
       {builtInTables(locale).map((r) => (
         <div key={r.id} className={card}>
           <div className="flex items-start justify-between gap-3">
-            <h2 className="font-display text-lg font-bold">{r.name}</h2>
+            <h3 className="font-display text-lg font-bold">{r.name}</h3>
             <Button
               variant="ghost"
               size="sm"
+              aria-label={t("tables.copyEditNamed", { name: r.name })}
               onClick={async () => {
                 setCopyError(null);
                 try {
@@ -214,13 +215,13 @@ function TableForm({ table, models, onDone }: { table: Table | null; models: Mod
         {library.length < 2 && (
           <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
             {t("table.needPersonas")}
-            <Button type="button" variant="secondary" size="sm" className="rounded-full" onClick={() => (location.hash = "#personas")}>
+            <Button type="button" variant="secondary" size="sm" onClick={() => (location.hash = "#personas")}>
               {t("table.goPersonas")}
             </Button>
           </div>
         )}
         {library.map((p) => (
-          <label key={p.id} className="flex items-center gap-2 text-sm">
+          <label key={p.id} className="flex min-h-8 items-center gap-2 text-sm pointer-coarse:min-h-11">
             <input
               type="checkbox"
               className="size-4 accent-foreground"
@@ -245,7 +246,7 @@ function TableForm({ table, models, onDone }: { table: Table | null; models: Mod
       </div>
       <ErrorLine text={error} />
       <div className="flex gap-2">
-        <Button type="submit" className="rounded-full">
+        <Button type="submit">
           {table ? t("action.saveChanges") : t("action.create")}
         </Button>
         <Button type="button" variant="ghost" onClick={onDone}>
