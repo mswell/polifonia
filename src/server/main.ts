@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
+import { compress } from "hono/compress";
 import { logger } from "hono/logger";
 import { createApp, hasAdmin, MISSING_SECRET } from "./app.ts";
 import { openDb, type Db } from "./db.ts";
@@ -36,8 +37,18 @@ const web = "dist/web";
 const root = new Hono();
 root.use(logger());
 root.route("/", createApp({ secret, db, installCode, baseURL: process.env.POLIFONIA_URL }));
+// Hashed file names: compress once, then the browser keeps them for good. index.html revalidates, so an upgrade shows up.
+root.use("/assets/*", compress(), async (c, next) => {
+  await next();
+  if (c.res.ok) c.header("Cache-Control", "public, max-age=31536000, immutable");
+});
+root.use("*", async (c, next) => {
+  await next();
+  if (c.res.headers.get("content-type")?.startsWith("text/html")) c.header("Cache-Control", "no-cache");
+});
 root.use("/*", serveStatic({ root: web }));
 root.get("/api/*", (c) => c.notFound());
+root.get("/assets/*", (c) => c.notFound()); // a stale chunk name must not get index.html cached for a year
 root.get("*", serveStatic({ path: join(web, "index.html") })); // SPA fallback
 
 const port = Number(process.env.PORT ?? 3000);
