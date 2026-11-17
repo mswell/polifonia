@@ -2,7 +2,7 @@ import { useEffect, useReducer, useState, type ReactNode } from "react";
 import { ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { EndReason, EventType, ModeratorNotes, Synthesis } from "../../server/session.ts";
-import { api, type ModelRef, type SnapshotPersona } from "../api";
+import { api, type ModelRef, type Snapshot, type SnapshotPersona } from "../api";
 import { useLocale, useMoney, useT } from "../i18n";
 import { md } from "../lib/markdown";
 import { Report } from "./Report";
@@ -41,6 +41,8 @@ export type SessionState = {
   /** Spent on the suggestion from the Topic: in the total, outside the Spending limit. */
   suggestionCost: number;
   personas: SnapshotPersona[];
+  /** The person's answers to the Table's questions before the Session. */
+  answers?: Snapshot["answers"];
   /** failed: Personas that still failed after the retries in that Round. */
   rounds: { round: number; turns: Turn[]; failed: { personaId: string; name: string }[]; notes?: Notes }[];
   synthesis?: Synthesis;
@@ -70,7 +72,7 @@ function apply(s: SessionState, e: { seq: number; type: EventType; data: any }):
     next.rounds.map((r) => (r.round === round ? fn(r) : r));
   switch (e.type) {
     case "session.started":
-      return { ...next, topic: d.topic, tableName: d.tableName, maxRounds: d.maxRounds, spendingLimit: d.spendingLimit, suggestionCost: d.suggestionCost ?? 0, personas: d.personas };
+      return { ...next, topic: d.topic, tableName: d.tableName, maxRounds: d.maxRounds, spendingLimit: d.spendingLimit, suggestionCost: d.suggestionCost ?? 0, personas: d.personas, answers: d.answers };
     case "round.started":
       return { ...next, rounds: [...next.rounds, { round: d.round, turns: [], failed: [] }] };
     case "turn":
@@ -193,6 +195,21 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
         <h1 className="font-display text-lg font-bold leading-snug">{state.topic}</h1>
         <p className="text-sm text-muted-foreground">{state.tableName}</p>
       </header>
+      {!!state.answers?.length && (
+        <details className="mt-3 rounded-panel border bg-card px-5 py-3 text-sm print:hidden">
+          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">{t("session.answers", { count: String(state.answers.length) })}</summary>
+          <dl className="mt-2 grid gap-2">
+            {state.answers.map((a, i) => (
+              <div key={i}>
+                <dt className="text-muted-foreground">
+                  {a.persona}: {a.question}
+                </dt>
+                <dd>{a.answer}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
 
       {state.synthesis && (
         <SynthesisView

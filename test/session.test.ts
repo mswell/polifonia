@@ -14,7 +14,7 @@ import { suggestion } from "../src/server/schema.ts";
 import { addAccount, appWithFaux, call, json, makeApp, makeFaux, signUpAdmin, type App } from "./helpers.ts";
 
 type Summary = { positions: Record<string, string>; clashes: string[]; new_arguments: string[]; continue: boolean; provocation: string };
-type Seen = { role: "persona" | "moderator" | "synthesis" | "suggestion" | "review" | "describe"; system: string; prompt: string; reasoning?: string; name?: string };
+type Seen = { role: "persona" | "moderator" | "synthesis" | "suggestion" | "review" | "describe" | "questions"; system: string; prompt: string; reasoning?: string; name?: string };
 
 const summary = (s: Partial<Summary> = {}): Summary => ({
   positions: { CFO: "cut costs", CEO: "grow" },
@@ -72,6 +72,8 @@ function script(
     reviewed?: (n: number) => unknown;
     /** What each "describe a Persona" call records, by call number from 1. */
     described?: (n: number) => unknown;
+    /** What the questions call records; none by default. */
+    asked?: unknown;
     /** Overrides a reply: `n` counts the calls so far for that role (or that Persona), from 1. */
     reply?: (who: string, n: number) => AssistantMessage | undefined;
   } = {},
@@ -110,6 +112,10 @@ function script(
       seen.push({ role: "describe", system, prompt, reasoning });
       const n = seen.filter((x) => x.role === "describe").length;
       return fauxAssistantMessage([fauxToolCall("record_persona", (opts.described?.(n) ?? SUGGESTED[0]) as never)], { stopReason: "toolUse" });
+    }
+    if (system.startsWith("Before a Table")) {
+      seen.push({ role: "questions", system, prompt, reasoning });
+      return fauxAssistantMessage([fauxToolCall("record_questions", (opts.asked ?? { questions: [] }) as never)], { stopReason: "toolUse" });
     }
     if (system.startsWith("You write the Synthesis")) {
       seen.push({ role: "synthesis", system, prompt, reasoning });
@@ -977,5 +983,52 @@ describe("a Persona from a sentence", () => {
     const prompt = seen.find((s) => s.role === "describe")!.prompt;
     expect(prompt).toContain("Make them sarcastic");
     expect(prompt).toContain("Prudence");
+  });
+});
+
+describe("questions before the Session", () => {
+  const asked = {
+    questions: [
+      { persona: "cfo", text: "How many months of cash?" },
+      { persona: "Ghost", text: "Not at the Table" },
+      { persona: "CEO", text: "Is there a board vote?" },
+    ],
+  };
+
+  it("come from Personas at the Table, and their cost joins the Session", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const seen = script(faux, [summary({ new_arguments: [] })], { asked });
+    const tb = await leadership(app, cookie);
+    const res = await call(app, "POST", "/api/suggestions/questions", { topic: "Expand to Chile?", tableId: tb.id }, cookie);
+    expect(res.status).toBe(201);
+    const body = await json(res);
+    expect(body.questions).toEqual([
+      { persona: "CFO", text: "How many months of cash?" },
+      { persona: "CEO", text: "Is there a board vote?" },
+    ]);
+    expect(seen.find((s) => s.role === "questions")!.prompt).toContain("CFO");
+
+    const answers = [
+      { persona: "CFO", question: "How many months of cash?", answer: "Nine months." },
+      { persona: "CEO", question: "Is there a board vote?", answer: "  " },
+    ];
+    const started = await json(await call(app, "POST", "/api/sessions", { topic: "Expand to Chile?", tableId: tb.id, suggestionIds: [body.id], answers }, cookie));
+    expect(started.session.cost).toBe(body.cost);
+    const { events } = await finished(app, cookie, started.session.id);
+    // Blank answers are skipped; the answered one reaches every prompt, while the Topic on record stays as typed.
+    expect(events.find((e: any) => e.type === "session.started").data.answers).toEqual([answers[0]]);
+    for (const role of ["persona", "moderator", "synthesis"] as const) {
+      const prompt = seen.find((s) => s.role === role)!.prompt;
+      expect(prompt).toContain("Nine months.");
+      expect(prompt).not.toContain("board vote");
+    }
+    expect(events.find((e: any) => e.type === "synthesis").data.header.topic).toBe("Expand to Chile?");
+  });
+
+  it("rejects malformed answers", async () => {
+    const { app, cookie } = await appWithFaux();
+    const tb = await leadership(app, cookie);
+    const res = await call(app, "POST", "/api/sessions", { topic: "T", tableId: tb.id, answers: [{ persona: "CFO" }] }, cookie);
+    expect(res.status).toBe(400);
   });
 });
