@@ -101,7 +101,15 @@ function SignedIn({ user, locale, onSignOut, hash }: { user: User; locale: Retur
   const sessionId = /^#session\/(.+)$/.exec(hash)?.[1];
   if (ready && sessionId)
     return (
-      <SessionScreen key={sessionId} id={sessionId} onEnded={loadSessions}>
+      <SessionScreen
+        key={sessionId}
+        id={sessionId}
+        onEnded={loadSessions}
+        onDeleted={() => {
+          location.hash = "";
+          loadSessions();
+        }}
+      >
         {(main, aside) => (
           <Shell user={user} locale={locale} onSignOut={onSignOut} isAdmin={isAdmin} sessions={sessions} activeSessionId={sessionId} aside={aside}>
             {main}
@@ -143,14 +151,24 @@ function SignedIn({ user, locale, onSignOut, hash }: { user: User; locale: Retur
 }
 
 /** Keeps one live event stream per open Session; refreshes the list when it ends. */
-function SessionScreen({ id, onEnded, children }: { id: string; onEnded: () => void; children: (main: ReactNode, aside: ReactNode) => ReactNode }) {
+function SessionScreen({
+  id,
+  onEnded,
+  onDeleted,
+  children,
+}: {
+  id: string;
+  onEnded: () => void;
+  onDeleted: () => void;
+  children: (main: ReactNode, aside: ReactNode) => ReactNode;
+}) {
   const { state, reload } = useSessionEvents(id);
   useEffect(() => {
     if (state.ended) onEnded();
   }, [state.ended, onEnded]);
   const main = (
     <>
-      <SessionChat id={id} state={state} reload={reload} />
+      <SessionChat id={id} state={state} reload={reload} onDeleted={onDeleted} />
       <SessionBar id={id} state={state} />
     </>
   );

@@ -558,6 +558,14 @@ export function sessionRoutes(db: Db, sessions: Sessions) {
     return c.json({ session: view(row), events: sessions.events(row.id) });
   });
 
+  /** Deletes the Session and its events (cascade). Its cost leaves the admin's spend totals with it. */
+  app.delete("/sessions/:id", (c) => {
+    const row = own(c.get("userId"), c.req.param("id"));
+    if (sessions.isActive(row.id)) return c.json({ error: "running" }, 409);
+    db.delete(sessionRun).where(eq(sessionRun.id, row.id)).run();
+    return c.json({ ok: true });
+  });
+
   app.post("/sessions/:id/stop", (c) => {
     const row = own(c.get("userId"), c.req.param("id"));
     return sessions.stop(row.id) ? c.json({ ok: true }, 202) : c.json({ error: "not_running" }, 409);

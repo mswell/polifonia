@@ -10,7 +10,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
 import { findBuiltIn } from "../src/server/built-in-tables.ts";
-import { suggestion } from "../src/server/schema.ts";
+import { sessionEvent, suggestion } from "../src/server/schema.ts";
 import { addAccount, appWithFaux, call, json, makeApp, makeFaux, signUpAdmin, type App } from "./helpers.ts";
 
 type Summary = { positions: Record<string, string>; clashes: string[]; new_arguments: string[]; continue: boolean; provocation: string };
@@ -373,6 +373,29 @@ describe("the export", () => {
     const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
     await finished(app, cookie, session.id);
     expect((await call(app, "GET", `/api/sessions/${session.id}/export`, undefined, cookie)).status).toBe(409);
+  });
+
+  it("can be deleted once ended: the Session and its events go, only for its owner and its events, only for its owner", async () => {
+    const { app, db, cookie, faux } = await appWithFaux();
+    const id = await synthesized(faux, app, cookie);
+    const other = await addAccount(app, db, "bob@example.com");
+    expect((await call(app, "DELETE", `/api/sessions/${id}`, undefined, other)).status).toBe(404);
+
+    expect((await call(app, "DELETE", `/api/sessions/${id}`, undefined, cookie)).status).toBe(200);
+    expect((await call(app, "GET", `/api/sessions/${id}`, undefined, cookie)).status).toBe(404);
+    expect((await json(await call(app, "GET", "/api/sessions", undefined, cookie))).sessions).toEqual([]);
+    expect(db.select().from(sessionEvent).all()).toEqual([]);
+  });
+
+  it("cannot be deleted while running", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    let open!: () => void;
+    script(faux, [summary()], { gate: new Promise<void>((r) => (open = r)) });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    expect((await call(app, "DELETE", `/api/sessions/${session.id}`, undefined, cookie)).status).toBe(409);
+    open();
+    await finished(app, cookie, session.id);
   });
 });
 

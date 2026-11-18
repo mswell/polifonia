@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import type { EndReason, EventType, ModeratorNotes, Synthesis } from "../../server/session.ts";
 import { api, type ModelRef, type Snapshot, type SnapshotPersona } from "../api";
 import { useLocale, useMoney, useT } from "../i18n";
+import { ConfirmDelete } from "../library/PersonasPage";
 import { md } from "../lib/markdown";
 import { Report } from "./Report";
 
@@ -162,9 +163,20 @@ function Typing({ seat }: { seat: number }) {
 }
 
 /** The live Session as a group chat (docs/v1.md §10). */
-export function SessionChat({ id, state, reload }: { id: string; state: SessionState; reload: () => Promise<void> }) {
+export function SessionChat({
+  id,
+  state,
+  reload,
+  onDeleted,
+}: {
+  id: string;
+  state: SessionState;
+  reload: () => Promise<void>;
+  onDeleted: () => void;
+}) {
   const t = useT();
   const money = useMoney();
+  const [deleting, setDeleting] = useState(false);
   const [synthesizing, setSynthesizing] = useState<"busy" | "failed" | null>(null);
   const [withTranscript, setWithTranscript] = useState(false);
   const synthesizeAgain = async () => {
@@ -302,6 +314,24 @@ export function SessionChat({ id, state, reload }: { id: string; state: SessionS
           <Button className="mt-2" disabled={synthesizing === "busy"} onClick={synthesizeAgain}>
             {t("session.synthesizeAgain")}
           </Button>
+        </div>
+      )}
+      {state.ended && (
+        <div className="mx-auto mt-6 max-w-sm text-center print:hidden">
+          {deleting ? (
+            <ConfirmDelete
+              ask={t("session.deleteAsk")}
+              onCancel={() => setDeleting(false)}
+              onConfirm={async () => {
+                await api("DELETE", `/api/sessions/${id}`);
+                onDeleted();
+              }}
+            />
+          ) : (
+            <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setDeleting(true)}>
+              {t("session.delete")}
+            </Button>
+          )}
         </div>
       )}
     </div>
