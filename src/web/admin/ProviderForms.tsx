@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api, useErrorText } from "../api";
@@ -18,7 +19,7 @@ export function ErrorLine({ text }: { text: string | null }) {
 
 export function KeyLink({ href, label }: { href: string; label: string }) {
   return (
-    <a href={href} target="_blank" rel="noreferrer" className="text-sm text-muted-foreground underline underline-offset-4">
+    <a href={href} target="_blank" rel="noreferrer" className="hit inline-flex items-center text-sm text-muted-foreground underline underline-offset-4">
       {label}
     </a>
   );
@@ -50,7 +51,7 @@ export function KeyForm({ providerId, onSaved, label }: { providerId: string; on
   return (
     <form onSubmit={submit} className="grid gap-2">
       <Label htmlFor={`key-${providerId}`}>{label ?? t("field.apiKey")}</Label>
-      <div className="flex gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row">
         <Input id={`key-${providerId}`} name="apiKey" type="password" autoComplete="off" required className="font-mono" />
         <Button type="submit" disabled={busy}>
           {busy ? t("action.testing") : t("action.save")}
@@ -127,7 +128,7 @@ export function CompatibleForm({ initialUrl, onSaved }: { initialUrl: string; on
       </div>
       <div>
         <Button type="button" variant="secondary" disabled={busy || !baseUrl} onClick={read}>
-          {t("admin.compatible.readModels")}
+          {busy ? t("common.loading") : t("admin.compatible.readModels")}
         </Button>
       </div>
 
@@ -136,14 +137,22 @@ export function CompatibleForm({ initialUrl, onSaved }: { initialUrl: string; on
           <p className="text-sm text-muted-foreground">{t("admin.compatible.pick")}</p>
           {models.map((m) => (
             <div key={m.id} className="rounded-xl border p-3">
-              <label className="flex items-center gap-2 font-mono text-sm">
-                <input type="checkbox" className="size-4 accent-foreground" checked={m.on} onChange={(e) => update(m.id, { on: e.target.checked })} />
+              <label htmlFor={`compat-model-${m.id}`} className="flex items-center gap-2 font-mono text-xs text-muted-foreground pointer-coarse:min-h-11">
+                <Checkbox
+                  id={`compat-model-${m.id}`}
+                  checked={m.on}
+                  onCheckedChange={(v) => update(m.id, { on: v === true })}
+                />
                 {m.id}
               </label>
               {m.on && (
                 <div className="mt-2 grid gap-2 pl-6 text-sm">
-                  <label className="flex items-center gap-2">
-                    <input type="checkbox" className="size-4 accent-foreground" checked={m.local} onChange={(e) => update(m.id, { local: e.target.checked })} />
+                  <label htmlFor={`compat-local-${m.id}`} className="flex items-center gap-2 pointer-coarse:min-h-11">
+                    <Checkbox
+                      id={`compat-local-${m.id}`}
+                      checked={m.local}
+                      onCheckedChange={(v) => update(m.id, { local: v === true })}
+                    />
                     {t("admin.compatible.local")}
                   </label>
                   {!m.local && (

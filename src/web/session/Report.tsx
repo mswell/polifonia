@@ -31,7 +31,7 @@ export function Report({
   const seatOf = (name: string) =>
     state.personas.find((p) => p.name === name)?.seat ?? 0;
   const glyph = (seat: number) => (
-    <span key={seat} className="glyph" style={seatColor(seat)}>
+    <span key={seat} aria-hidden="true" className="glyph" style={seatColor(seat)}>
       {SHAPES[seat % 6]}
     </span>
   );
@@ -47,7 +47,7 @@ export function Report({
         className="chip"
         style={seatColor(seatOf(s.persona))}
       >
-        {s.persona} · R{s.round}
+        {s.persona} · {t("session.roundShort", { round: String(s.round) })}
       </span>
     ));
   const items = (xs: { text: string; sources: Source[] }[]) => (
@@ -85,6 +85,26 @@ export function Report({
               dateStyle: "long",
             })}
           </span>
+        </div>
+        <div className="mesa-badge">
+          <div className="mesa-oval" aria-hidden="true">
+            <span className="mesa-count">{header.personas.length}/6</span>
+            {header.personas.map((p, idx) => (
+              <span
+                key={p.name}
+                className={`mesa-seat mesa-seat-${idx % 6}`}
+                style={seatColor(seatOf(p.name))}
+              >
+                {SHAPES[seatOf(p.name) % 6]}
+              </span>
+            ))}
+          </div>
+          <div className="mesa-meta">
+            <span className="kicker">{state.tableName}</span>
+            <p>
+              {header.rounds} {t("report.rounds")} · {money(header.cost)}
+            </p>
+          </div>
         </div>
         <h1 className={header.topic.length > 260 ? "longer" : header.topic.length > 140 ? "long" : ""}>{header.topic}</h1>
         {first && (
@@ -175,7 +195,7 @@ export function Report({
               <h3 className="kicker">{t("session.disagreements")}</h3>
               {synthesis.disagreements.map((d, i) => (
                 <div key={i} className="avoid">
-                  <h3>{md(d.topic)}</h3>
+                  <h4>{md(d.topic)}</h4>
                   <div className="cols">
                     {d.sides.map((s, j) => (
                       <div

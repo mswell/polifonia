@@ -29,13 +29,13 @@ export function ModelSelect(props: { id: string; label: string; value: ModelRef 
         {/* Same box as <Input> so it lines up with the spending limit beside it. */}
         <DropdownMenuTrigger
           id={props.id}
-          className="flex h-9 w-full min-w-0 items-center gap-2 rounded-lg border border-input bg-transparent px-3 text-left text-sm transition-[color,box-shadow] focus-visible:border-ring data-[state=open]:border-ring dark:bg-secondary/30"
+          className="hit flex h-9 w-full min-w-0 items-center gap-2 rounded-lg border border-input bg-transparent px-3 text-left text-sm transition-[color,box-shadow] focus-visible:border-ring data-[state=open]:border-ring dark:bg-secondary/30"
         >
           <span className="min-w-0 flex-1 truncate">
             {current ? current.name : value ? `${value.model} · ${t("model.unavailable")}` : ""}
           </span>
-          {current && <span className="shrink-0 text-xs text-muted-foreground">{price(current)}</span>}
-          <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+          {current && <span className="shrink-0 font-mono text-xs text-muted-foreground">{price(current)}</span>}
+          <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-64">
           <DropdownMenuRadioGroup
@@ -51,7 +51,7 @@ export function ModelSelect(props: { id: string; label: string; value: ModelRef 
                   <span className="block truncate">{m.name}</span>
                   <span className="block truncate text-xs text-muted-foreground">{m.vendor}</span>
                 </span>
-                <span className="shrink-0 text-xs text-muted-foreground">{price(m)}</span>
+                <span className="shrink-0 font-mono text-xs text-muted-foreground">{price(m)}</span>
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>

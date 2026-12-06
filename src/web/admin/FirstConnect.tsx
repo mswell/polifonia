@@ -63,5 +63,14 @@ export function EstimateText({ estimate }: { estimate: NonNullable<ModelsInfo["e
   const money = useMoney();
   if (estimate.free) return <>{t("connect.sessionFree")}</>;
   const cost = money(estimate.usd);
-  return <>{estimate.costUnknown ? t("connect.sessionUnknown", { cost }) : t("connect.sessionCosts", { cost })}</>;
+  const parts = (
+    estimate.costUnknown ? t("connect.sessionUnknown", { cost: "\u0000" }) : t("connect.sessionCosts", { cost: "\u0000" })
+  ).split("\u0000");
+  return (
+    <>
+      {parts[0]}
+      <span className="font-mono text-xs text-muted-foreground">{cost}</span>
+      {parts[1]}
+    </>
+  );
 }

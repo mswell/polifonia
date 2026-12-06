@@ -67,6 +67,8 @@ export function TableReview({
       setReview(r);
     });
 
+  const costParts = review ? t("review.cost", { cost: "\u0000" }).split("\u0000") : null;
+
   return (
     <div className="mt-3 grid gap-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -76,29 +78,41 @@ export function TableReview({
         {paidHint && !review && <span className="text-xs text-muted-foreground">{t("review.paid")}</span>}
       </div>
       <ErrorLine text={error} />
-      {review && (
-        <div className="grid gap-2 rounded-2xl border p-3 text-sm">
-          <p className="font-medium">{review.note}</p>
-          {review.personas.map((p) => (
-            <div key={p.name} className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <b className="font-display">{p.name}</b> <span className="text-muted-foreground">{p.role}</span>
-                <p>{p.stake}</p>
+      <div aria-live="polite">
+        {review && costParts && (
+          <div className="grid gap-2 rounded-panel border p-3 text-sm">
+            <p className="font-medium">{review.note}</p>
+            {review.personas.map((p) => (
+              <div key={p.name} className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <b className="font-display">{p.name}</b> <span className="text-muted-foreground">{p.role}</span>
+                  <p>{p.stake}</p>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy}
+                  aria-label={p.replaces === null ? `${t("review.add")} ${p.name}` : undefined}
+                  onClick={() =>
+                    run(async () => {
+                      await onAccept(p);
+                      setReview((r) => (closeOnAccept || !r ? null : { ...r, personas: r.personas.filter((x) => x !== p) }));
+                    })
+                  }
+                >
+                  {p.replaces === null ? t("review.add") : t("review.inPlaceOf", { name: seats[p.replaces] ?? "" })}
+                </Button>
               </div>
-              <Button variant="ghost" size="sm" disabled={busy} onClick={() =>
-                  run(async () => {
-                    await onAccept(p);
-                    setReview((r) => (closeOnAccept || !r ? null : { ...r, personas: r.personas.filter((x) => x !== p) }));
-                  })
-                }>
-                {p.replaces === null ? t("review.add") : t("review.inPlaceOf", { name: seats[p.replaces] ?? "" })}
-              </Button>
-            </div>
-          ))}
-          {hint && review.personas.length > 0 && <p className="text-muted-foreground">{hint}</p>}
-          <p className="font-mono text-xs text-muted-foreground">{t("review.cost", { cost: costText(review) })}</p>
-        </div>
-      )}
+            ))}
+            {hint && review.personas.length > 0 && <p className="text-muted-foreground">{hint}</p>}
+            <p className="text-xs text-muted-foreground">
+              {costParts[0]}
+              <span className="font-mono text-xs text-muted-foreground">{costText(review)}</span>
+              {costParts[1]}
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

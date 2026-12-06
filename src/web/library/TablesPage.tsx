@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ErrorLine } from "../admin/ProviderForms";
@@ -19,12 +20,17 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
   const money = useMoney();
   const locale = useLocale();
   const [list, setList] = useState<Table[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [editing, setEditing] = useState<Table | "new" | null>(null);
   const errorText = useErrorText();
   const [copyError, setCopyError] = useState<string | null>(null);
+  const [copyingId, setCopyingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const load = useCallback(() => {
-    api<{ tables: Table[] }>("GET", "/api/tables").then((r) => setList(r.tables));
+    setLoadError(false);
+    api<{ tables: Table[] }>("GET", "/api/tables")
+      .then((r) => setList(r.tables))
+      .catch(() => setLoadError(true));
   }, []);
   useEffect(load, [load]);
   /** Accepting a Persona from the Table review; on a built-in Table this makes a copy. */
@@ -33,7 +39,29 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
     load();
   };
 
-  if (!list) return null;
+  if (loadError && !list) {
+    return (
+      <div className="mx-auto grid max-w-4xl gap-3 py-8">
+        <p role="alert" className="text-sm text-destructive">
+          {t("common.loadFailed")}
+        </p>
+        <div>
+          <Button variant="secondary" size="sm" onClick={load}>
+            {t("common.retry")}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  if (!list) {
+    return (
+      <div className="mx-auto max-w-4xl py-8">
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("common.loading")}
+        </p>
+      </div>
+    );
+  }
   if (editing)
     return (
       <TableForm
@@ -47,9 +75,9 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
     );
 
   return (
-    <div className="mx-auto grid max-w-3xl gap-4 py-6">
+    <div className="mx-auto grid max-w-4xl gap-4 py-4">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="font-display text-4xl font-extrabold tracking-tight">{t("tables.title")}</h1>
+        <h1 className="font-display text-2xl font-bold tracking-tight">{t("tables.title")}</h1>
         <Button onClick={() => setEditing("new")}>
           {t("tables.new")}
         </Button>
@@ -58,78 +86,89 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
         {t("review.read")}: {t("review.paid")}
       </p>
       {list.length === 0 && <p className="text-muted-foreground">{t("tables.empty")}</p>}
-      {list.map((tb) => (
-        <div key={tb.id} className={card}>
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="font-display text-lg font-bold">{tb.name}</h2>
-              {tb.description && <p className="text-sm text-muted-foreground">{tb.description}</p>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {list.map((tb) => (
+          <div key={tb.id} className={card}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="font-display text-lg font-bold">{tb.name}</h2>
+                {tb.description && <p className="text-sm text-muted-foreground">{tb.description}</p>}
+              </div>
+              <div className="flex shrink-0 gap-1">
+                <Button variant="ghost" size="sm" aria-label={t("action.editNamed", { name: tb.name })} onClick={() => setEditing(tb)}>
+                  {t("action.edit")}
+                </Button>
+                <Button variant="ghost" size="sm" className="text-destructive" aria-label={t("action.deleteNamed", { name: tb.name })} onClick={() => setDeleting(tb.id)}>
+                  {t("action.delete")}
+                </Button>
+              </div>
             </div>
-            <div className="flex gap-1">
-              <Button variant="ghost" size="sm" aria-label={t("action.editNamed", { name: tb.name })} onClick={() => setEditing(tb)}>
-                {t("action.edit")}
-              </Button>
-              <Button variant="ghost" size="sm" aria-label={t("action.deleteNamed", { name: tb.name })} onClick={() => setDeleting(tb.id)}>
-                {t("action.delete")}
-              </Button>
-            </div>
+            <Seats names={tb.personas.map((p) => p.name)} />
+            <p className="mt-2 text-xs text-muted-foreground">
+              {t("table.personaCount", { count: String(tb.personas.length) })} ·{" "}
+              <span className="font-mono text-xs text-muted-foreground">{money(tb.spendingLimit)}</span>
+            </p>
+            <Warnings table={tb} />
+            {deleting === tb.id && (
+              <ConfirmDelete
+                ask={t("tables.deleteAsk", { name: tb.name })}
+                confirmLabel={t("tables.deleteConfirm")}
+                onCancel={() => setDeleting(null)}
+                onConfirm={async () => {
+                  await api("DELETE", `/api/tables/${tb.id}`);
+                  setDeleting(null);
+                  load();
+                }}
+              />
+            )}
+            <TableReview request={{ tableId: tb.id }} seats={tb.personas.map((p) => p.name)} onAccept={accept(tb.id)} paidHint={false} />
           </div>
-          <Seats names={tb.personas.map((p) => p.name)} />
-          <p className="mt-2 font-mono text-xs text-muted-foreground">
-            {t("table.personaCount", { count: String(tb.personas.length) })} · {money(tb.spendingLimit)}
-          </p>
-          <Warnings table={tb} />
-          {deleting === tb.id && (
-            <ConfirmDelete
-              ask={t("tables.deleteAsk", { name: tb.name })}
-              onCancel={() => setDeleting(null)}
-              onConfirm={async () => {
-                await api("DELETE", `/api/tables/${tb.id}`);
-                setDeleting(null);
-                load();
-              }}
-            />
-          )}
-          <TableReview request={{ tableId: tb.id }} seats={tb.personas.map((p) => p.name)} onAccept={accept(tb.id)} paidHint={false} />
-        </div>
-      ))}
+        ))}
+      </div>
       <h2 className="mt-6 font-display text-2xl font-bold tracking-tight">{t("tables.builtIn")}</h2>
       <p className="-mt-2 text-sm text-muted-foreground">{t("tables.builtInHint")}</p>
       <ErrorLine text={copyError} />
-      {builtInTables(locale).map((r) => (
-        <div key={r.id} className={card}>
-          <div className="flex items-start justify-between gap-3">
-            <h3 className="font-display text-lg font-bold">{r.name}</h3>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label={t("tables.copyEditNamed", { name: r.name })}
-              onClick={async () => {
-                setCopyError(null);
-                try {
-                  const copy = await api<{ table: Table }>("POST", `/api/built-in-tables/${encodeURIComponent(r.id)}/copy`);
-                  load();
-                  setEditing(copy.table);
-                } catch (err) {
-                  setCopyError(errorText(err));
-                }
-              }}
-            >
-              {t("tables.copyEdit")}
-            </Button>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {builtInTables(locale).map((r) => (
+          <div key={r.id} className={card}>
+            <div className="flex items-start justify-between gap-3">
+              <h3 className="font-display text-lg font-bold">{r.name}</h3>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={copyingId !== null}
+                aria-label={t("tables.copyEditNamed", { name: r.name })}
+                onClick={async () => {
+                  if (copyingId) return;
+                  setCopyingId(r.id);
+                  setCopyError(null);
+                  try {
+                    const copy = await api<{ table: Table }>("POST", `/api/built-in-tables/${encodeURIComponent(r.id)}/copy`);
+                    load();
+                    setEditing(copy.table);
+                  } catch (err) {
+                    setCopyError(errorText(err));
+                  } finally {
+                    setCopyingId(null);
+                  }
+                }}
+              >
+                {copyingId === r.id ? t("common.loading") : t("tables.copyEdit")}
+              </Button>
+            </div>
+            <Seats names={r.personas.map((p) => p.name)} />
+            <p className="mt-2 text-sm text-muted-foreground">{r.topic}</p>
+            <TableReview
+              request={{ tableId: r.id, topic: r.topic }}
+              seats={r.personas.map((p) => p.name)}
+              onAccept={accept(r.id)}
+              hint={t("review.builtInCopy")}
+              closeOnAccept
+              paidHint={false}
+            />
           </div>
-          <Seats names={r.personas.map((p) => p.name)} />
-          <p className="mt-2 text-sm text-muted-foreground">{r.topic}</p>
-          <TableReview
-            request={{ tableId: r.id, topic: r.topic }}
-            seats={r.personas.map((p) => p.name)}
-            onAccept={accept(r.id)}
-            hint={t("review.builtInCopy")}
-            closeOnAccept
-            paidHint={false}
-          />
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }
@@ -170,9 +209,12 @@ function TableForm({ table, models, onDone }: { table: Table | null; models: Mod
   const [picked, setPicked] = useState<string[]>(table?.personas.map((p) => p.id) ?? []);
   const [moderator, setModerator] = useState<ModelRef | null>(table?.moderatorModel ?? models.defaults.intermediate);
   const [synthesis, setSynthesis] = useState<ModelRef | null>(table?.synthesisModel ?? models.defaults.strong);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    api<{ personas: Persona[] }>("GET", "/api/personas").then((r) => setLibrary(r.personas));
+    api<{ personas: Persona[] }>("GET", "/api/personas")
+      .then((r) => setLibrary(r.personas))
+      .catch(() => setError(t("common.loadFailed")));
   }, []);
 
   const seated = picked.map((id) => library.find((p) => p.id === id)).filter((p): p is Persona => !!p);
@@ -180,6 +222,9 @@ function TableForm({ table, models, onDone }: { table: Table | null; models: Mod
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError(null);
     const form = new FormData(e.currentTarget);
     const body = {
       name: form.get("name"),
@@ -194,6 +239,7 @@ function TableForm({ table, models, onDone }: { table: Table | null; models: Mod
       onDone();
     } catch (err) {
       setError(errorText(err));
+      setBusy(false);
     }
   }
 
@@ -201,7 +247,7 @@ function TableForm({ table, models, onDone }: { table: Table | null; models: Mod
 
   return (
     <form onSubmit={submit} className="mx-auto grid max-w-2xl gap-4 py-6">
-      <h1 className="font-display text-3xl font-extrabold tracking-tight">{table ? t("tables.edit") : t("tables.new")}</h1>
+      <h1 className="font-display text-2xl font-bold tracking-tight">{table ? t("tables.edit") : t("tables.new")}</h1>
       <div className="grid gap-1.5">
         <Label htmlFor="t-name">{t("table.name")}</Label>
         <Input id="t-name" name="name" required defaultValue={table?.name ?? ""} />
@@ -210,7 +256,7 @@ function TableForm({ table, models, onDone }: { table: Table | null; models: Mod
         <Label htmlFor="t-description">{t("table.description")}</Label>
         <Input id="t-description" name="description" defaultValue={table?.description ?? ""} />
       </div>
-      <fieldset className="grid gap-2 rounded-2xl border p-4">
+      <fieldset className="grid gap-2 rounded-panel border p-4">
         <legend className="px-1 text-sm font-medium">{t("table.personas")}</legend>
         {library.length < 2 && (
           <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
@@ -221,13 +267,12 @@ function TableForm({ table, models, onDone }: { table: Table | null; models: Mod
           </div>
         )}
         {library.map((p) => (
-          <label key={p.id} className="flex min-h-8 items-center gap-2 text-sm pointer-coarse:min-h-11">
-            <input
-              type="checkbox"
-              className="size-4 accent-foreground"
+          <label key={p.id} htmlFor={`table-persona-${p.id}`} className="flex min-h-8 items-center gap-2 text-sm pointer-coarse:min-h-11">
+            <Checkbox
+              id={`table-persona-${p.id}`}
               checked={picked.includes(p.id)}
               disabled={!picked.includes(p.id) && picked.length >= 6}
-              onChange={(e) => toggle(p.id, e.target.checked)}
+              onCheckedChange={(v) => toggle(p.id, v === true)}
             />
             <span className="font-medium">{p.name}</span>
             <span className="text-muted-foreground">{p.role}</span>
@@ -246,10 +291,10 @@ function TableForm({ table, models, onDone }: { table: Table | null; models: Mod
       </div>
       <ErrorLine text={error} />
       <div className="flex gap-2">
-        <Button type="submit">
-          {table ? t("action.saveChanges") : t("action.create")}
+        <Button type="submit" disabled={busy}>
+          {busy ? t("common.loading") : table ? t("action.saveChanges") : t("action.create")}
         </Button>
-        <Button type="button" variant="ghost" onClick={onDone}>
+        <Button type="button" variant="ghost" disabled={busy} onClick={onDone}>
           {t("action.cancel")}
         </Button>
       </div>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 import { AdminPage } from "./admin/AdminPage";
 import { FirstConnect } from "./admin/FirstConnect";
 import { api, type ModelsInfo, type SessionSummary } from "./api";
@@ -22,16 +23,45 @@ function useHash() {
   return hash;
 }
 
+function LoadingNotice() {
+  const t = useT();
+  return (
+    <main className="grid min-h-screen place-items-center p-4">
+      <p role="status" className="text-sm text-muted-foreground">
+        {t("common.loading")}
+      </p>
+    </main>
+  );
+}
+
+function LoadError({ onRetry }: { onRetry: () => void }) {
+  const t = useT();
+  return (
+    <main className="grid min-h-screen place-items-center p-4">
+      <div role="alert" className="grid max-w-sm justify-items-center gap-3 rounded-panel border bg-card p-6 text-center">
+        <p className="text-sm text-destructive">{t("common.loadFailed")}</p>
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          {t("common.retry")}
+        </Button>
+      </div>
+    </main>
+  );
+}
+
 export function App() {
   const hash = useHash();
   const [setupNeeded, setSetupNeeded] = useState<boolean | null>(null);
+  const [setupError, setSetupError] = useState(false);
   const session = authClient.useSession();
 
-  useEffect(() => {
+  const loadSetup = useCallback(() => {
+    setSetupError(false);
     fetch("/api/setup")
-      .then((r) => r.json())
-      .then((d: { needed: boolean }) => setSetupNeeded(d.needed));
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d: { needed: boolean }) => setSetupNeeded(d.needed))
+      .catch(() => setSetupError(true));
   }, []);
+  useEffect(loadSetup, [loadSetup]);
 
   const user = session.data?.user;
   const locale = isLocale(user?.locale) ? user.locale : browserLocale();
@@ -39,9 +69,10 @@ export function App() {
     document.documentElement.lang = locale;
   }, [locale]);
 
-  let screen = null;
+  let screen: ReactNode = null;
   const linkToken = /^#link\/(.+)$/.exec(hash)?.[1];
-  if (setupNeeded === null || session.isPending) screen = null;
+  if (setupError) screen = <LoadError onRetry={loadSetup} />;
+  else if (setupNeeded === null || session.isPending) screen = <LoadingNotice />;
   else if (linkToken)
     screen = (
       <LinkScreen
@@ -73,13 +104,19 @@ function SignedIn({ user, locale, onSignOut, hash }: { user: User; locale: Retur
   const t = useT();
   const isAdmin = user.role === "admin";
   const [models, setModels] = useState<ModelsInfo | null>(null);
+  const [modelsError, setModelsError] = useState(false);
   const loadModels = useCallback(() => {
-    api<ModelsInfo>("GET", "/api/models").then(setModels);
+    setModelsError(false);
+    api<ModelsInfo>("GET", "/api/models")
+      .then(setModels)
+      .catch(() => setModelsError(true));
   }, []);
   useEffect(loadModels, [loadModels]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const loadSessions = useCallback(() => {
-    api<{ sessions: SessionSummary[] }>("GET", "/api/sessions").then((r) => setSessions(r.sessions));
+    api<{ sessions: SessionSummary[] }>("GET", "/api/sessions")
+      .then((r) => setSessions(r.sessions))
+      .catch(() => {});
   }, []);
   useEffect(loadSessions, [loadSessions]);
 
@@ -95,7 +132,16 @@ function SignedIn({ user, locale, onSignOut, hash }: { user: User; locale: Retur
     moved.current = true;
   }, [hash]);
 
-  if (!models) return null;
+  if (modelsError)
+    return (
+      <LoadError
+        onRetry={() => {
+          loadModels();
+          loadSessions();
+        }}
+      />
+    );
+  if (!models) return <LoadingNotice />;
   const ready = !!models.defaults.strong;
 
   const sessionId = /^#session\/(.+)$/.exec(hash)?.[1];
@@ -111,7 +157,7 @@ function SignedIn({ user, locale, onSignOut, hash }: { user: User; locale: Retur
         }}
       >
         {(main, aside) => (
-          <Shell user={user} locale={locale} onSignOut={onSignOut} isAdmin={isAdmin} sessions={sessions} activeSessionId={sessionId} aside={aside}>
+          <Shell user={user} locale={locale} onSignOut={onSignOut} isAdmin={isAdmin} sessions={sessions} activeSessionId={sessionId} activeRoute={hash} aside={aside}>
             {main}
           </Shell>
         )}
@@ -131,7 +177,7 @@ function SignedIn({ user, locale, onSignOut, hash }: { user: User; locale: Retur
         }}
       />
     );
-  else if (!ready) content = <p className="py-10 text-center text-lg text-muted-foreground">{t("connect.askAdmin")}</p>;
+  else if (!ready) content = <h1 className="py-10 text-center font-display text-xl font-bold text-muted-foreground">{t("connect.askAdmin")}</h1>;
   else
     content = (
       <HomePage
@@ -144,7 +190,7 @@ function SignedIn({ user, locale, onSignOut, hash }: { user: User; locale: Retur
     );
 
   return (
-    <Shell user={user} locale={locale} onSignOut={onSignOut} isAdmin={isAdmin} sessions={sessions}>
+    <Shell user={user} locale={locale} onSignOut={onSignOut} isAdmin={isAdmin} sessions={sessions} activeRoute={hash}>
       {content}
     </Shell>
   );

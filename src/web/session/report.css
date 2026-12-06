@@ -104,6 +104,47 @@
   overflow: hidden;
   padding-top: 0;
 }
+.report .mesa-badge {
+  display: flex;
+  align-items: center;
+  gap: 4mm;
+  padding: 3mm 4mm;
+  margin-bottom: 5mm;
+  border: 1px solid var(--border);
+  border-radius: 3mm;
+  background: var(--background);
+}
+.report .mesa-oval {
+  position: relative;
+  width: 17mm;
+  height: 11mm;
+  border: 1.5px solid var(--border);
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.report .mesa-count {
+  font: 600 7pt/1 var(--font-mono);
+  color: var(--muted-foreground);
+}
+.report .mesa-seat {
+  position: absolute;
+  font-size: 6.5pt;
+  line-height: 1;
+  color: var(--c);
+}
+.report .mesa-seat-0 { top: -1.6mm; left: 3.5mm; }
+.report .mesa-seat-1 { top: -1.6mm; right: 3.5mm; }
+.report .mesa-seat-2 { bottom: -1.6mm; left: 3.5mm; }
+.report .mesa-seat-3 { bottom: -1.6mm; right: 3.5mm; }
+.report .mesa-seat-4 { left: -1.6mm; top: 50%; transform: translateY(-50%); }
+.report .mesa-seat-5 { right: -1.6mm; top: 50%; transform: translateY(-50%); }
+.report .mesa-meta p {
+  margin: 0.6mm 0 0;
+  font-size: 9.5pt;
+  font-weight: 600;
+}
 .report .wash {
   position: absolute;
   inset: -6mm -15mm auto -15mm;
@@ -261,7 +302,7 @@
 .report .split {
   margin-top: 5mm;
 }
-.report .split h3 {
+.report .split h4 {
   font: 700 10.5pt var(--font-display);
   margin: 3.5mm 0 2mm;
 }

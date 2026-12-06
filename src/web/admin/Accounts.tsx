@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { api, useErrorText } from "../api";
 import { useCostText, useT, type Cost } from "../i18n";
+import { ConfirmDelete } from "../library/PersonasPage";
 import { ErrorLine } from "./ProviderForms";
 
 type Account = {
@@ -21,8 +23,10 @@ export function Accounts({ me }: { me: string }) {
   const cost = useCostText();
   const errorText = useErrorText();
   const [accounts, setAccounts] = useState<Account[] | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [link, setLink] = useState<{ text: string; url: string } | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const reload = useCallback(() => {
     api<{ accounts: Account[] }>("GET", "/api/admin/accounts").then(
@@ -34,18 +38,34 @@ export function Accounts({ me }: { me: string }) {
   useEffect(reload, [reload]);
 
   async function act(run: () => Promise<unknown>) {
+    if (busy) return;
+    setBusy(true);
     setError(null);
     try {
       await run();
       reload();
     } catch (err) {
       setError(errorText(err));
+    } finally {
+      setBusy(false);
     }
   }
 
   const showLink = (text: string) => (r: { path: string }) => setLink({ text, url: location.origin + r.path });
 
-  if (!accounts) return <ErrorLine text={error} />;
+  if (!accounts) {
+    return error ? (
+      <ErrorLine text={error} />
+    ) : (
+      <p role="status" className="text-sm text-muted-foreground">
+        {t("common.loading")}
+      </p>
+    );
+  }
+  const spendTemplate = t("admin.accounts.spend", { sessions: "\u0001", suggestions: "\u0002" });
+  const [beforeSessions, restSpend] = spendTemplate.split("\u0001");
+  const [betweenSpend, afterSuggestions] = (restSpend ?? "").split("\u0002");
+
   return (
     <section className="grid gap-3">
       <div className="flex items-baseline justify-between gap-3">
@@ -53,6 +73,7 @@ export function Accounts({ me }: { me: string }) {
         <Button
           variant="secondary"
           size="sm"
+          disabled={busy}
           onClick={() => act(() => api<{ path: string }>("POST", "/api/admin/accounts/invites").then(showLink(t("admin.accounts.inviteLink"))))}
         >
           {t("admin.accounts.invite")}
@@ -72,22 +93,24 @@ export function Accounts({ me }: { me: string }) {
                 {a.disabled && <span className="ml-2 rounded-full bg-destructive/10 px-2 py-0.5 text-xs text-destructive">{t("admin.accounts.disabled")}</span>}
                 <span className="block truncate text-sm text-muted-foreground">{a.email}</span>
                 <span className="block text-xs text-muted-foreground">
-                  {t("admin.accounts.spend", {
-                    sessions: cost(a.spend.sessions),
-                    suggestions: cost(a.spend.suggestions),
-                  })}
+                  {beforeSessions}
+                  <span className="font-mono text-xs text-muted-foreground">{cost(a.spend.sessions)}</span>
+                  {betweenSpend}
+                  <span className="font-mono text-xs text-muted-foreground">{cost(a.spend.suggestions)}</span>
+                  {afterSuggestions}
                 </span>
               </div>
               <div className="flex flex-wrap gap-1.5">
-                <Button variant="outline" size="sm" onClick={() => patch({ role: a.role === "admin" ? "user" : "admin" })}>
+                <Button variant="outline" size="sm" disabled={busy || a.email === me} onClick={() => patch({ role: a.role === "admin" ? "user" : "admin" })}>
                   {t(a.role === "admin" ? "admin.accounts.removeAdmin" : "admin.accounts.makeAdmin")}
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => patch({ disabled: !a.disabled })}>
+                <Button variant="outline" size="sm" disabled={busy || a.email === me} onClick={() => patch({ disabled: !a.disabled })}>
                   {t(a.disabled ? "admin.accounts.reactivate" : "admin.accounts.deactivate")}
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
+                  disabled={busy}
                   onClick={() => act(() => api<{ path: string }>("POST", `/api/admin/accounts/${a.id}/reset-link`).then(showLink(t("admin.accounts.resetLink", { name: a.name }))))}
                 >
                   {t("admin.accounts.resetPassword")}
@@ -95,12 +118,25 @@ export function Accounts({ me }: { me: string }) {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="rounded-full text-destructive"
-                  onClick={() => confirm(t("admin.accounts.confirmDelete", { email: a.email })) && act(() => api("DELETE", `/api/admin/accounts/${a.id}`))}
+                  disabled={busy || a.email === me}
+                  className="text-destructive"
+                  onClick={() => setConfirmDeleteId(a.id)}
                 >
                   {t("admin.accounts.delete")}
                 </Button>
               </div>
+              {confirmDeleteId === a.id && (
+                <div className="basis-full">
+                  <ConfirmDelete
+                    ask={t("admin.accounts.confirmDelete", { email: a.email })}
+                    onCancel={() => setConfirmDeleteId(null)}
+                    onConfirm={async () => {
+                      setConfirmDeleteId(null);
+                      await act(() => api("DELETE", `/api/admin/accounts/${a.id}`));
+                    }}
+                  />
+                </div>
+              )}
             </div>
           );
         })}
@@ -117,8 +153,15 @@ function LinkBox({ text, url }: { text: string; url: string }) {
   return (
     <div className={`${card} grid gap-2`}>
       <p className="text-sm">{text}</p>
-      <div className="flex gap-2">
-        <input ref={input} readOnly aria-label={text} value={url} onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 rounded-lg border border-input bg-transparent px-2 font-mono text-base md:text-xs dark:bg-secondary/30" />
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Input
+          ref={input}
+          readOnly
+          aria-label={text}
+          value={url}
+          onFocus={(e) => e.currentTarget.select()}
+          className="min-w-0 flex-1 font-mono md:text-xs"
+        />
         <Button
           size="sm"
           onClick={async () => {

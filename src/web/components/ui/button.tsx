@@ -4,15 +4,15 @@ import { cn } from "@/lib/utils"
 import { Slot } from "radix-ui"
 
 const buttonVariants = cva(
-  "hit inline-flex shrink-0 items-center justify-center gap-2 text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,opacity] disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "hit inline-flex shrink-0 select-none items-center justify-center gap-2 text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,opacity] active:opacity-85 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default: "rounded-full bg-primary text-primary-foreground hover:bg-primary/90",
         destructive:
-          "rounded-full bg-destructive text-white hover:bg-destructive/90 dark:bg-destructive/60",
+          "rounded-full bg-destructive text-white hover:bg-destructive/90 dark:bg-destructive dark:text-primary-foreground dark:hover:bg-destructive/90",
         outline:
-          "rounded-full border bg-background hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-secondary/30 dark:hover:bg-accent",
+          "rounded-full border border-input bg-background hover:bg-accent hover:text-accent-foreground dark:bg-secondary/30 dark:hover:bg-accent",
         secondary:
           "rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost:

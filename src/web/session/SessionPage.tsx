@@ -1,6 +1,7 @@
-import { useEffect, useReducer, useState, type ReactNode } from "react";
+import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import type { EndReason, EventType, ModeratorNotes, Synthesis } from "../../server/session.ts";
 import { api, type ModelRef, type Snapshot, type SnapshotPersona } from "../api";
 import { useLocale, useMoney, useT } from "../i18n";
@@ -50,6 +51,7 @@ export type SessionState = {
   /** estimate: the next Round plus the Synthesis, once a Round has ended. */
   cost: { total: number; costUnknown: boolean; estimate: number | null };
   ended?: EndReason | "interrupted";
+  connectionError?: boolean;
 };
 
 const empty: SessionState = {
@@ -98,21 +100,58 @@ function apply(s: SessionState, e: { seq: number; type: EventType; data: any }):
 /** Stored events, then live ones, over SSE. `reload` folds in events stored after the stream closed. */
 export function useSessionEvents(id: string) {
   const [state, dispatch] = useReducer(apply, empty);
+  const [connectionError, setConnectionError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const endedRef = useRef(false);
+  endedRef.current = !!state.ended;
   const reload = async () => {
-    const { events } = await api<{ events: { seq: number; type: EventType; data: unknown }[] }>("GET", `/api/sessions/${id}`);
-    for (const e of events) dispatch(e);
+    setConnectionError(false);
+    try {
+      const { events } = await api<{ events: { seq: number; type: EventType; data: unknown }[] }>("GET", `/api/sessions/${id}`);
+      for (const e of events) dispatch(e);
+      const hasEnded = events.some((e) => e.type === "session.ended" || e.type === "session.interrupted");
+      if (!hasEnded && !endedRef.current) setAttempt((n) => n + 1);
+    } catch {
+      setConnectionError(true);
+    }
   };
   useEffect(() => {
+    let closed = false;
     const source = new EventSource(`/api/sessions/${id}/events`);
     for (const type of EVENT_TYPES)
       source.addEventListener(type, (ev) => {
+        setConnectionError(false);
         const msg = ev as MessageEvent<string>;
         dispatch({ seq: Number(msg.lastEventId), type, data: JSON.parse(msg.data) });
-        if (type === "session.ended" || type === "session.interrupted") source.close(); // or EventSource reconnects and replays
+        if (type === "session.ended" || type === "session.interrupted") {
+          closed = true;
+          source.close(); // or EventSource reconnects and replays
+        }
       });
-    return () => source.close();
-  }, [id]);
-  return { state, reload };
+    source.onerror = () => {
+      if (!closed) {
+        setConnectionError(true);
+        source.close();
+      }
+    };
+    return () => {
+      closed = true;
+      source.close();
+    };
+  }, [id, attempt]);
+  return { state: { ...state, connectionError }, reload };
+}
+
+function withMono(template: string, values: Record<string, string>) {
+  return template.split(/(\u0000[^\u0000]+\u0000)/g).map((part, i) =>
+    part.startsWith("\u0000") && part.endsWith("\u0000") ? (
+      <span key={i} className="font-mono text-xs text-muted-foreground">
+        {values[part.slice(1, -1)]}
+      </span>
+    ) : (
+      part
+    ),
+  );
 }
 
 export function Glyph({ seat, size = 36, halo = true }: { seat: number; size?: number; halo?: boolean }) {
@@ -203,13 +242,44 @@ export function SessionChat({
     {/* With a Synthesis, paper gets the report instead of the screen (Ctrl+P too). */}
     {state.synthesis && <Report state={state} synthesis={state.synthesis} withTranscript={withTranscript} notice={notice} />}
     <div className={`mx-auto max-w-3xl pb-24 ${state.synthesis ? "print:hidden" : ""}`}>
-      <header className="sticky top-0 z-10 rounded-bubble print:static border bg-card px-5 py-3.5">
-        <h1 className="font-display text-lg font-bold leading-snug">{state.topic}</h1>
-        <p className="text-sm text-muted-foreground">{state.tableName}</p>
+      <header className="sticky top-2 z-10 flex items-center justify-between gap-3 rounded-panel border bg-card px-4 py-2.5 print:static">
+        <h1 className="min-w-0 line-clamp-2 sm:line-clamp-1 font-display text-base font-bold leading-snug" title={state.topic}>
+          {state.topic || t("session.now")}
+        </h1>
+        {state.tableName && (
+          <p className="max-w-[40%] shrink-0 truncate text-xs text-muted-foreground" title={state.tableName}>
+            {state.tableName}
+          </p>
+        )}
       </header>
+      <p role="status" className="sr-only">
+        {state.synthesis ? t("session.synthesis") : ""}
+      </p>
+      {state.seq === 0 && (
+        state.connectionError ? (
+          <div role="alert" className="mx-auto mt-10 grid max-w-sm justify-items-center gap-3 rounded-panel border bg-card p-6 text-center">
+            <p className="text-sm text-destructive">{t("session.connectionLost")}</p>
+            <Button variant="outline" size="sm" onClick={() => reload()}>
+              {t("common.retry")}
+            </Button>
+          </div>
+        ) : (
+          <p role="status" className="mt-12 text-center text-sm text-muted-foreground">
+            {t("session.loading")}
+          </p>
+        )
+      )}
+      {state.seq > 0 && state.connectionError && !state.ended && (
+        <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-panel border border-destructive/50 bg-card px-4 py-3 text-sm">
+          <p className="text-destructive">{t("session.connectionLost")}</p>
+          <Button variant="outline" size="sm" onClick={() => reload()}>
+            {t("common.retry")}
+          </Button>
+        </div>
+      )}
       {!!state.answers?.length && (
         <details className="mt-3 rounded-panel border bg-card px-5 py-3 text-sm print:hidden">
-          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">{t("session.answers", { count: String(state.answers.length) })}</summary>
+          <summary className="hit cursor-pointer text-muted-foreground hover:text-foreground">{t("session.answers", { count: String(state.answers.length) })}</summary>
           <dl className="mt-2 grid gap-2">
             {state.answers.map((a, i) => (
               <div key={i}>
@@ -239,12 +309,12 @@ export function SessionChat({
         <div role="log" aria-live={state.ended ? "off" : "polite"}>
         {state.rounds.map((r, i) => (
           <section key={r.round}>
-            <p className="mt-6 mb-1 text-center text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+            <p className="mt-6 mb-1 text-center text-xs font-medium text-muted-foreground">
               {t("session.round", { round: String(r.round) })}
               {r.round === 1 && ` · ${t("session.opening")}`}
             </p>
             {r.turns.map((turn) => (
-              <div key={turn.personaId} id={turnId(r.round, turn.personaId)} className="turn-in my-3.5 flex scroll-mt-24 items-end gap-3" style={{ ["--c" as string]: `var(--seat-${seatOf(turn.personaId) % 6})` }}>
+              <div key={turn.personaId} id={turnId(r.round, turn.personaId)} tabIndex={-1} className="turn-in my-3.5 flex scroll-mt-24 items-start gap-3 outline-none" style={{ ["--c" as string]: `var(--seat-${seatOf(turn.personaId) % 6})` }}>
                 <Glyph seat={seatOf(turn.personaId)} />
                 <div className="max-w-[620px] rounded-bubble rounded-bl-md border bg-card px-4 py-2.5">
                   <div className="flex flex-wrap items-baseline gap-x-2">
@@ -302,7 +372,7 @@ export function SessionChat({
       </Collapsed>
 
       {state.ended && (
-        <p className="mt-8 text-center text-sm text-muted-foreground">
+        <p role="status" className="mt-8 text-center text-sm text-muted-foreground">
           {state.ended === "interrupted"
             ? t("session.interrupted")
             : t("session.ended", { reason: t(`session.reason.${state.ended}`) })}
@@ -310,9 +380,9 @@ export function SessionChat({
       )}
       {canSynthesizeAgain && (
         <div className="mt-3 text-center">
-          <p className="text-sm">{t(synthesizing === "failed" ? "session.synthesisFailedAgain" : "session.synthesisFailed")}</p>
+          <p role="alert" className="text-sm">{t(synthesizing === "failed" ? "session.synthesisFailedAgain" : "session.synthesisFailed")}</p>
           <Button className="mt-2" disabled={synthesizing === "busy"} onClick={synthesizeAgain}>
-            {t("session.synthesizeAgain")}
+            {synthesizing === "busy" ? t("common.loading") : t("session.synthesizeAgain")}
           </Button>
         </div>
       )}
@@ -321,6 +391,7 @@ export function SessionChat({
           {deleting ? (
             <ConfirmDelete
               ask={t("session.deleteAsk")}
+              confirmLabel={t("session.delete")}
               onCancel={() => setDeleting(false)}
               onConfirm={async () => {
                 await api("DELETE", `/api/sessions/${id}`);
@@ -390,6 +461,7 @@ function Sources({ sources, personas }: { sources: Source[]; personas: SnapshotP
     el?.closest("details")?.setAttribute("open", "");
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     el?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
+    el?.focus({ preventScroll: true });
   };
   return (
     <span className="ml-1 inline-flex flex-wrap gap-1 align-middle">
@@ -404,7 +476,7 @@ function Sources({ sources, personas }: { sources: Source[]; personas: SnapshotP
             onClick={() => go(turnId(s.round, p.id))}
             title={label}
             aria-label={label}
-            className="hit inline-flex items-center gap-1 rounded-full border py-px pr-1.5 pl-px font-mono text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
+            className="hit inline-flex items-center gap-1 rounded-full border border-input py-px pr-1.5 pl-px font-mono text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
           >
             <Glyph seat={p.seat} size={16} halo={false} />
             {t("session.roundShort", { round: String(s.round) })}
@@ -445,13 +517,16 @@ function SynthesisView({
   return (
     <section className="synthesis-in mt-4 rounded-panel border bg-card p-5 sm:p-6">
       <h2 className="font-display text-2xl font-extrabold">{t("session.synthesis")}</h2>
-      <p className="mt-1 font-mono text-xs text-muted-foreground">
-        {t("session.header", {
-          date: new Date(header.date).toLocaleDateString(locale),
-          rounds: String(header.rounds),
-          reason: t(`session.reason.${header.reason}`),
-          cost: money(header.cost) + (header.costUnknown ? ` ${t("session.costUnknown")}` : ""),
-        })}
+      <p className="mt-1 text-xs text-muted-foreground">
+        {withMono(
+          t("session.header", {
+            date: new Date(header.date).toLocaleDateString(locale),
+            rounds: String(header.rounds),
+            reason: t(`session.reason.${header.reason}`),
+            cost: "\u0000cost\u0000",
+          }),
+          { cost: money(header.cost) + (header.costUnknown ? ` ${t("session.costUnknown")}` : "") },
+        )}
       </p>
       <details className="mt-3 text-sm">
         <summary className="hit flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1.5 [&::-webkit-details-marker]:hidden">
@@ -466,7 +541,7 @@ function SynthesisView({
         <ul className="mt-2 grid gap-1 text-muted-foreground">
           {header.personas.map((p) => (
             <li key={p.name}>
-              <b className="font-medium text-foreground">{p.name}</b> — {p.role} <span className="font-mono text-xs">· {p.model.model}</span>
+              <b className="font-medium text-foreground">{p.name}</b> · {p.role} <span className="font-mono text-xs">· {p.model.model}</span>
             </li>
           ))}
         </ul>
@@ -488,7 +563,7 @@ function SynthesisView({
           <ol className="mt-1 divide-y">
             {rest.map((a, i) => (
               <li key={i} className="grid grid-cols-[1.75rem_1fr] py-2.5">
-                <span className="font-display text-lg font-extrabold leading-snug">{i + 2}</span>
+                <span className="font-display text-lg font-extrabold leading-snug">{i + 1}</span>
                 <span className="text-reading font-medium">
                   {md(a.text)}
                   <Sources sources={a.sources} personas={personas} />
@@ -583,8 +658,8 @@ function ExportBar({ id, withTranscript, onWithTranscript }: { id: string; withT
   const print = () => window.print();
   return (
     <div className="mt-8 flex flex-wrap items-center gap-2 border-t pt-4 print:hidden">
-      <label className="hit mr-1 flex items-center gap-1.5 text-sm">
-        <input type="checkbox" className="size-4 accent-foreground" checked={withTranscript} onChange={(e) => onWithTranscript(e.target.checked)} />
+      <label htmlFor="export-transcript" className="hit mr-1 flex cursor-pointer items-center gap-1.5 text-sm">
+        <Checkbox id="export-transcript" checked={withTranscript} onCheckedChange={(v) => onWithTranscript(v === true)} />
         {t("export.transcript")}
       </label>
       <Button asChild variant="outline" size="sm">
@@ -612,18 +687,27 @@ function ExportBar({ id, withTranscript, onWithTranscript }: { id: string; withT
 export function SessionBar({ id, state }: { id: string; state: SessionState }) {
   const t = useT();
   const money = useMoney();
-  if (state.ended || state.personas.length === 0) return null;
+  if (state.personas.length === 0) return null;
   const current = state.rounds.at(-1);
   const roundsCost = state.cost.total - state.suggestionCost;
   return (
     <details className="group fixed inset-x-3 bottom-3 z-20 rounded-panel border bg-card lg:hidden print:hidden">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden">
         <span className="font-semibold">
-          {current ? t("session.roundOf", { round: String(current.round), max: String(state.maxRounds) }) : t("session.now")}
+          {state.ended
+            ? t("session.done")
+            : current
+              ? t("session.roundOf", { round: String(current.round), max: String(state.maxRounds) })
+              : t("session.now")}
         </span>
-        <span className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
-          {t("session.spentOf", { spent: money(roundsCost), limit: money(state.spendingLimit) })}
-          <ChevronUp aria-hidden className="size-4 transition-transform group-open:rotate-180" />
+        <span className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span>
+            {withMono(t("session.spentOf", { spent: "\u0000spent\u0000", limit: "\u0000limit\u0000" }), {
+              spent: money(roundsCost),
+              limit: money(state.spendingLimit),
+            })}
+          </span>
+          <ChevronUp aria-hidden className="size-4 transition-transform motion-reduce:transition-none group-open:rotate-180" />
         </span>
       </summary>
       <div className="max-h-[65vh] overflow-y-auto border-t px-4 pt-3 pb-4">
@@ -646,36 +730,45 @@ export function SessionPanel({ id, state }: { id: string; state: SessionState })
   };
   const current = state.rounds.at(-1);
   const clashes = state.rounds.findLast((r) => r.notes)?.notes?.clashes ?? [];
-  const head = "mt-4 mb-1 font-display text-xs font-bold uppercase tracking-wider text-muted-foreground";
+  const head = "mt-4 mb-1 font-display text-xs font-semibold text-muted-foreground";
   return (
     <div>
-      <p className={`${head} mt-0`}>{t(state.ended ? "session.done" : "session.now")}</p>
-      {current && !state.ended && (
-        <span className="inline-block rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold">
-          ● {t("session.roundOf", { round: String(current.round), max: String(state.maxRounds) })}
-        </span>
-      )}
-      {state.personas.map((p) => {
-        const spoke = current?.turns.some((x) => x.personaId === p.id);
-        const failed = current?.failed.some((x) => x.personaId === p.id);
-        return (
-          <div key={p.id} className="flex items-center justify-between gap-2 border-b py-1.5 text-sm">
-            <span className="flex items-center gap-2">
-              <Glyph seat={p.seat} size={22} />
-              {p.name}
-            </span>
-            {!state.ended && (
-              <span className="text-xs text-muted-foreground">
-                {spoke ? t("session.spoke") : failed ? t("session.failed") : current?.notes ? t("session.waiting") : t("session.typing")}
-              </span>
-            )}
-          </div>
-        );
-      })}
+      <div className="flex items-center justify-between gap-2">
+        <p className={`${head} mt-0`}>{t(state.ended ? "session.done" : "session.now")}</p>
+        {current && !state.ended && (
+          <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium">
+            {t("session.roundOf", { round: String(current.round), max: String(state.maxRounds) })}
+          </span>
+        )}
+      </div>
+      {/* Compact live Table roster */}
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {state.personas.map((p) => {
+          const spoke = current?.turns.some((x) => x.personaId === p.id);
+          const failed = current?.failed.some((x) => x.personaId === p.id);
+          const speaking = !state.ended && !spoke && !failed && !current?.notes;
+          return (
+            <div
+              key={p.id}
+              className={`flex items-center gap-2 rounded-xl border bg-background px-2.5 py-2 text-xs ${speaking ? "border-foreground/40" : ""}`}
+            >
+              <Glyph seat={p.seat} size={22} halo={speaking} />
+              <div className="min-w-0 flex-1">
+                <span className="block truncate font-semibold" title={p.name}>{p.name}</span>
+                {!state.ended && (
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {spoke ? t("session.spoke") : failed ? t("session.failed") : current?.notes ? t("session.waiting") : t("session.typing")}
+                  </span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
       <p className={head}>{t("session.spent")}</p>
-      <p className="font-display text-2xl font-extrabold">
+      <p className="font-mono text-lg font-bold">
         {money(state.cost.total)}{" "}
-        {state.cost.costUnknown && <span className="text-sm font-normal text-muted-foreground">{t("session.costUnknown")}</span>}
+        {state.cost.costUnknown && <span className="font-sans text-xs font-normal text-muted-foreground">{t("session.costUnknown")}</span>}
       </p>
       <div
         role="meter"
@@ -688,9 +781,13 @@ export function SessionPanel({ id, state }: { id: string; state: SessionState })
       >
         <div className="h-full rounded-full" style={{ width: `${limitUsed * 100}%`, background: "var(--gradient)" }} />
       </div>
-      <p className="mt-1 text-xs text-muted-foreground">{t("session.limit", { limit: money(state.spendingLimit) })}</p>
+      <p className="mt-1 text-xs text-muted-foreground">
+        {withMono(t("session.limit", { limit: "\u0000limit\u0000" }), { limit: money(state.spendingLimit) })}
+      </p>
       {!state.ended && state.cost.estimate !== null && (
-        <p className="mt-1 text-xs text-muted-foreground">{t("session.estimate", { cost: money(state.cost.estimate) })}</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {withMono(t("session.estimate", { cost: "\u0000cost\u0000" }), { cost: money(state.cost.estimate) })}
+        </p>
       )}
       {!state.synthesis && clashes.length > 0 && (
         <>
