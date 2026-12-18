@@ -4,6 +4,14 @@ All notable changes to Polifonia. Versions follow [SemVer](https://semver.org).
 
 ## Unreleased
 
+## 1.1.0 - 2026-12-18
+
+- Open the installed app at `/app/` after upgrading. The root URL now shows the public site.
+- Migration `0007_personal_connection` adds encrypted, per-account provider connections.
+  On upgrade, Polifonia saves the previous database to `/data/backups/pre-1.1.0.db` before applying the migration.
+  Keep the existing `POLIFONIA_SECRET` and data directory.
+- Optionally set `POLIFONIA_HOST` to choose the server's bind address. Docker Compose requires no new settings.
+
 - Show the Mirante scene, title and description when sharing the public site.
 
 - Use the Polifonia mark as the favicon and correct SVG rendering in two rooms.
