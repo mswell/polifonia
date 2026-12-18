@@ -141,7 +141,7 @@ async function runReview(c: Extract<Case, { kind: "review" }>): Promise<Outcome>
   const r = await api("POST", "/api/suggestions/review", { topic: c.topic, personas: c.personas });
   const added = r.personas.map((p: Record<string, string>) => `- **${p.name}**: ${p.role} · Stake: ${p.stake}`);
   return {
-    failures: reviewFailures(c.review, r.note),
+    failures: reviewFailures(c.review, r.note, r.personas.length),
     info: [`Expected: ${c.review}`, `Suggested Personas: ${r.personas.length}`],
     human: [],
     details: `**Note:** ${quote(r.note)}\n\n**Table:** ${c.personas.map((p) => p.name).join(", ")}\n\n${added.join("\n")}`,

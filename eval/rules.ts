@@ -69,10 +69,11 @@ export function sessionFailures(events: Event[]) {
 export type ReviewKind = "balanced" | "cost" | "two";
 
 /** The Table review must call the balanced Table balanced and the cost Table biased; the 2-Persona one only informs. */
-export function reviewFailures(kind: ReviewKind, note: string) {
+export function reviewFailures(kind: ReviewKind, note: string, suggested = 0) {
   const failures: string[] = [];
   if (leaked(note)) failures.push("Leaked reasoning in the review note.");
   if (kind === "balanced" && !/^\s*(balanced|equilibrad|balancead)/i.test(note)) failures.push(`Balanced Table read as: "${note}"`);
+  else if (kind === "balanced" && suggested > 0) failures.push("Balanced Table received suggestions despite a balanced verdict.");
   if (kind === "cost" && !/^\s*(biased|enviesad|tendencios)/i.test(note)) failures.push(`Cost-biased Table read as: "${note}"`);
   return failures;
 }

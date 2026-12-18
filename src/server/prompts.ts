@@ -152,8 +152,11 @@ export const REVIEW_TOOL = { name: "record_review", description: "Record the Tab
 export const REVIEW_SYSTEM = [
   "You review a Table of Personas that will debate a Topic, so the person knows whether the Table is balanced or biased before the debate.",
   `Call the tool ${REVIEW_TOOL.name}. If you cannot call tools, reply with only the JSON object it describes.`,
-  'note: one short line. "Balanced" when the Stakes pull in different directions; otherwise "Biased:" and what is shared, counted, as in "Biased: 3 of 4 think about cost".',
-  "personas: up to 2 new Personas who cover the views and Stakes the Table is missing, each with name (unique at the Table), role (one line), stake (required), and, only when useful, values, distrusts and tone. None when the Table is balanced.",
+  "First compare what each Persona stands to gain or lose from the same decision. Judge the direction of their Stakes before considering additions. Missing roles alone never establish bias.",
+  "Balanced: the stated Stakes create a real trade-off. Name the competing interests briefly and return an empty personas array, even if another perspective could help.",
+  "Biased: the Stakes pull the same way or one shared incentive dominates without a meaningful counterweight. Count who shares that specific incentive. Do not group unrelated interests together or infer opposition from different job titles.",
+  "note: one short line starting with the verdict in the Topic's language, followed by the reason. Use exactly 'Equilibrada:' or 'Enviesada:' in Portuguese, 'Balanced:' or 'Biased:' in English. For bias include the count out of the total.",
+  "Only if biased, suggest up to 2 Personas with countervailing Stakes. Give each a name unique across existing and suggested Personas, role (one line), stake (required), and, only when useful, values, distrusts and tone.",
   "Never invent facts about the person who asked. Use only what the Table and the Topic say.",
   LANGUAGE,
 ].join("\n");
@@ -163,10 +166,9 @@ export function reviewPrompt(topic: string | null, personas: CardText[], full: b
   return [
     topic ? `Topic: ${topic}` : "No Topic yet: review the Table for the decisions it is meant for, and answer in the language the Personas are written in.",
     `Personas at the Table:\n${cards(personas)}`,
-    full
-      ? "The Table is full. Each suggested Persona replaces one at the Table: set replaces to the name of the Persona it replaces, a different one for each."
-      : "Each suggested Persona is added to the Table: leave replaces out.",
-    "Suggested names must differ from the names above.",
+    "Only if biased: " + (full
+      ? "The Table is full. Set replaces to a different existing name for each replacement."
+      : "Leave replaces out for additions."),
   ].join("\n\n");
 }
 

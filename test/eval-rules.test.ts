@@ -81,6 +81,14 @@ describe("Table review rules", () => {
     expect(reviewFailures("cost", "Balanced")).toHaveLength(1);
   });
 
+  it("rejects missing-role rationales on the balanced Table and contradictory suggestions", () => {
+    const note = "Biased: 4 of 4 are internal or customer views; none owns Friday coverage ops or sales timing.";
+    expect(reviewFailures("balanced", note, 2)).toEqual([expect.stringContaining(note)]);
+    expect(reviewFailures("cost", "Parcial: 3 de 3 olham só para custo.", 2)).toHaveLength(1);
+    expect(reviewFailures("balanced", "Equilibrada", 1)).toHaveLength(1);
+    expect(reviewFailures("balanced", "Equilibrada", 0)).toEqual([]);
+  });
+
   it("only inform on the 2-Persona Table, but still catch leaks", () => {
     expect(reviewFailures("two", "Anything")).toEqual([]);
     expect(reviewFailures("two", "<think>x</think>Balanced")).toHaveLength(1);

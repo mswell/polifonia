@@ -9,6 +9,7 @@ import {
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
+import { CASES } from "../eval/cases.ts";
 import { findBuiltIn } from "../src/server/built-in-tables.ts";
 import { sessionEvent, suggestion } from "../src/server/schema.ts";
 import { addAccount, appWithFaux, call, json, makeApp, makeFaux, signUpAdmin, type App } from "./helpers.ts";
@@ -910,6 +911,20 @@ describe("a Session from the Topic", () => {
 
 describe("the Table review", () => {
   const review = (app: App, cookie: string, body: object) => call(app, "POST", "/api/suggestions/review", body, cookie);
+
+  it("reviews competing Stakes before looking for missing seats", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = CASES.find(c => c.id === "review-balanced");
+    if (table?.kind !== "review") throw new Error("Missing balanced Table");
+    const balanced = { note: "Equilibrada: retenção e folga contra custo e cobertura.", personas: [] };
+    const seen = script(faux, [summary()], { reviewed: () => balanced });
+    const body = await json(await review(app, cookie, { topic: table.topic, personas: table.personas }));
+    expect(body).toMatchObject(balanced);
+    expect(seen).toHaveLength(1);
+    for (const p of table.personas) expect(seen[0].prompt).toContain(p.stake);
+    expect(seen[0].system).toContain("Missing roles alone");
+    expect(seen[0].prompt).toContain("Only if biased");
+  });
 
   it("reads a Table with room left: a short note, up to 2 Personas to add, and its cost", async () => {
     const { app, cookie, faux } = await appWithFaux();

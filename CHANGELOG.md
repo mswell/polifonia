@@ -4,6 +4,9 @@ All notable changes to Polifonia. Versions follow [SemVer](https://semver.org).
 
 ## Unreleased
 
+- Judge Table balance by what Personas stand to gain or lose.
+  Missing roles alone no longer count as evidence of bias in the review instructions.
+
 - Retry Persona turns that clearly switch between English and Portuguese against the Topic, within the existing attempt limit.
   The Session total includes the cost of discarded replies.
 - Ask Personas to state assumptions before calculations and the Synthesis to flag unsupported personal claims and identify missing inputs.
