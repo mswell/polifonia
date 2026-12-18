@@ -25,35 +25,35 @@ You can also read a [Session exported as Markdown](docs/examples/synthesis.md).
 
 ## Quickstart
 
-For a fresh installation, use **Git, Docker and OpenSSL** in a Bash or Zsh terminal.
-Start Docker and make sure port 3000 is available.
-If you already use [Docker Compose](docs/self-hosting.md#docker-compose), continue with your existing installation and data.
+Use **Docker Compose 2.24 or later** to download the [public image](https://github.com/mswell/polifonia/pkgs/container/polifonia) without signing in to GitHub.
+Start Docker, make sure port 3000 is free and open Bash or Zsh with curl and OpenSSL available.
 
-### 1. Build the Docker image
+Already running Polifonia?
+See how to [upgrade with Compose](docs/self-hosting.md#upgrading) or [keep using a named volume](docs/self-hosting.md#local-docker-build) before starting a new installation.
 
-Choose a directory for the project and wait for the build to finish.
+### 1. Download compose.yaml
+
+For a new installation, choose where to create the `polifonia` directory.
 
 ```sh
-git clone https://github.com/mswell/polifonia.git &&
+mkdir polifonia &&
 cd polifonia &&
-docker build -t polifonia:local .
+curl -fLO https://raw.githubusercontent.com/mswell/polifonia/main/compose.yaml
 ```
 
 ### 2. Start the server
 
 Stay in the same terminal, in the `polifonia` directory.
-This command creates `.env` without overwriting an existing file and stores Sessions in the `polifonia-data` volume.
-Keep the secret in that file so you can read saved credentials.
+The command creates the encryption key in `.env` without overwriting an existing file.
+Compose downloads `ghcr.io/mswell/polifonia:1` and starts the app on your computer.
+Keep `.env` and the `./data` directory containing your Sessions.
 
 ```sh
 (umask 077 && set -C &&
   secret=$(openssl rand -base64 32) &&
   echo "POLIFONIA_SECRET=$secret" > .env) &&
-docker run -d --name polifonia --env-file .env \
-  -p 127.0.0.1:3000:3000 -v polifonia-data:/data \
-  --add-host host.docker.internal:host-gateway \
-  polifonia:local &&
-docker logs -f polifonia
+docker compose up -d --pull always &&
+docker compose logs -f polifonia
 ```
 
 Note the latest **Installation code** in the terminal.
@@ -63,7 +63,7 @@ Press `Ctrl+C` to stop following the logs and leave the server running.
 
 Open [localhost:3000/app/](http://localhost:3000/app/) on the same computer.
 Enter the code, your name, email and a new password.
-Run `docker logs polifonia` to see the code again before creating the account.
+Run `docker compose logs polifonia` to see the code again before creating the account.
 
 The [homepage](http://localhost:3000/) shows prepared examples without signing in or calling a model.
 The installed app uses local email and password accounts and supports invitations.
@@ -100,7 +100,7 @@ To keep content on your computer, configure local models for every stage, includ
 
 ## Operations and community
 
-- To stop and resume the same installation, run `docker stop polifonia` and `docker start polifonia`.
+- To stop and resume the same installation, run `docker compose stop` and `docker compose start`.
 - Read the [self-hosting guide](docs/self-hosting.md) for upgrades, backups, HTTPS and password recovery.
 - To publish only the site, install dependencies, run `npm run build:site` and host `dist/site`.
 - [Suggest a Table, improve the docs or contribute code](CONTRIBUTING.md).

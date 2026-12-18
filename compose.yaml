@@ -2,7 +2,7 @@ services:
   polifonia:
     image: ghcr.io/mswell/polifonia:1
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     env_file:
       - path: .env
         required: false # without it the app stops and prints how to create POLIFONIA_SECRET

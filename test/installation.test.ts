@@ -4,6 +4,18 @@ import { samples } from "../src/web/translations.ts";
 
 const read = (file: string) => readFileSync(file, "utf8");
 
+it("installs the public image on localhost with Compose and shows the installation code", () => {
+  const commands = read("src/web/sobre/install.sh");
+  expect(commands).toContain("https://raw.githubusercontent.com/mswell/polifonia/main/compose.yaml");
+  expect(commands).toContain("docker compose up -d --pull always");
+  expect(commands).toContain("docker compose logs -f polifonia");
+  expect(commands).not.toMatch(/git clone|docker (build|login|run)\b/);
+  const compose = read("compose.yaml");
+  expect(compose).toContain("image: ghcr.io/mswell/polifonia:1");
+  expect(compose).toContain('"127.0.0.1:3000:3000"');
+  expect(compose).toContain("./data:/data");
+});
+
 for (const language of ["", ".pt-BR"]) {
   it(`keeps the Docker steps in README${language} in sync with the site`, () => {
     const readme = read(`README${language}.md`);

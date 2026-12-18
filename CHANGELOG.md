@@ -4,6 +4,10 @@ All notable changes to Polifonia. Versions follow [SemVer](https://semver.org).
 
 ## Unreleased
 
+- Install the public image with Docker Compose from the website or either README.
+  New Compose downloads bind to `127.0.0.1:3000` by default and store Sessions in `./data`.
+  Existing local builds can keep using their named volume with the [self-hosting guide](docs/self-hosting.md#local-docker-build).
+
 ## 1.1.0 - 2026-12-18
 
 - Open the installed app at `/app/` after upgrading. The root URL now shows the public site.

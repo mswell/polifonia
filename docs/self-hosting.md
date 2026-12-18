@@ -4,12 +4,12 @@
 
 ## Which installation do you have?
 
-| | [Website and README](#local-docker-build) | [Compose](#docker-compose) |
+| | [Docker Compose (recommended)](#docker-compose) | [Local Docker build](#local-docker-build) |
 | --- | --- | --- |
-| Image | Local build from your checkout | Published release from GHCR |
-| Database | Docker volume `polifonia-data` | Host directory `./data` |
-| Server logs | `docker logs polifonia` | `docker compose logs polifonia` |
-| Stop and resume | `docker stop polifonia`, then `docker start polifonia` | `docker compose stop`, then `docker compose start` |
+| Image | Public release from GHCR | Built from a source checkout |
+| Database | Host directory `./data` | Docker volume `polifonia-data` |
+| Server logs | `docker compose logs polifonia` | `docker logs polifonia` |
+| Stop and resume | `docker compose stop`, then `docker compose start` | `docker stop polifonia`, then `docker start polifonia` |
 
 Both methods use a persistent `POLIFONIA_SECRET` in `.env`.
 Keep the matching secret and data together as a set, with separate access controls.
@@ -24,11 +24,53 @@ The website lives at `/` and the installed app at `/app/`.
 - [Providers configured through the environment](#providers-configured-through-the-environment)
 - [Forgotten admin password](#forgotten-admin-password)
 
+## Docker Compose
+
+The [quickstart](../README.md#quickstart) uses the public image for Linux amd64 and arm64.
+Use Docker Compose 2.24 or later.
+You can also [download compose.yaml](https://raw.githubusercontent.com/mswell/polifonia/main/compose.yaml) into a new directory and follow the quickstart from step 2.
+Run Compose commands in the directory containing `compose.yaml`.
+
+The current file binds port 3000 to `127.0.0.1`.
+If you use an older file, check the port mapping before starting.
+For a different local port, change it to `"127.0.0.1:3001:3000"` and open `http://localhost:3001/app/`.
+If your deployment requires access from another host, review the [reverse proxy instructions](#reverse-proxy-and-https) before replacing an existing mapping.
+
+For an existing installation, keep the original `.env` and `./data` directory and follow [Upgrading](#upgrading).
+To see the first admin code again, run `docker compose logs polifonia`.
+
 ## Local Docker build
 
-Follow the [four installation steps](../README.md#quickstart) for a fresh checkout.
-The container listens on the host at `127.0.0.1:3000`.
-The first admin uses the latest installation code from the logs.
+Use this alternative to build from source or maintain an existing `polifonia-data` volume.
+For a fresh install, start Docker and open Bash or Zsh with Git and OpenSSL available.
+
+Choose a directory for the project and wait for the build to finish.
+
+```sh
+git clone https://github.com/mswell/polifonia.git &&
+cd polifonia &&
+docker build -t polifonia:local .
+```
+
+Stay in the same terminal, in the `polifonia` directory.
+This command creates `.env` without overwriting an existing file and stores Sessions in the `polifonia-data` volume.
+Keep the secret in that file so you can read saved credentials.
+
+```sh
+(umask 077 && set -C &&
+  secret=$(openssl rand -base64 32) &&
+  echo "POLIFONIA_SECRET=$secret" > .env) &&
+docker run -d --name polifonia --env-file .env \
+  -p 127.0.0.1:3000:3000 -v polifonia-data:/data \
+  --add-host host.docker.internal:host-gateway \
+  polifonia:local &&
+docker logs -f polifonia
+```
+
+Note the latest **Installation code** in the terminal.
+Press `Ctrl+C` to stop following the logs and leave the server running.
+
+Open [the installed app](http://localhost:3000/app/) and use the code to create the first administrator.
 Once an admin exists, subsequent starts skip that setup.
 
 | Symptom | What to check |
@@ -53,7 +95,7 @@ docker start polifonia
 
 Keep a protected copy of the matching `.env` separately from the backup in your home directory.
 To restore, create a stopped replacement container with a fresh volume and the original secret.
-Use the README's `docker run` command with `docker create` instead of `docker run -d`, a new name such as `polifonia-restored` and a new volume such as `polifonia-restored-data`.
+Use the [local build command](#local-docker-build) with `docker create` instead of `docker run -d`, a new name such as `polifonia-restored` and a new volume such as `polifonia-restored-data`.
 With the original container stopped, run `docker cp "$backup/." polifonia-restored:/data/` and `docker start polifonia-restored`.
 Check your Sessions before retiring the old volume.
 
@@ -62,34 +104,10 @@ Check your Sessions before retiring the old volume.
 Read the [changelog](../CHANGELOG.md) and back up the data and secret first.
 Update the checkout and rebuild with `docker build -t polifonia:local .`.
 Stop the existing container and rename it with `docker rename polifonia polifonia-previous` if that name is available.
-Run only the `docker run` and `docker logs` commands from [step 2](../README.md#quickstart), using the existing volume and `.env`.
+Run only the `docker run` and `docker logs` commands from [Local Docker build](#local-docker-build), using the existing volume and `.env`.
 Recreating the container also picks up changes to environment variables.
 A restart alone keeps the old image and configuration.
 Migrations run on startup, so reverting to an older image may require restoring the corresponding backup.
-
-## Docker Compose
-
-For a published release, use Docker Compose 2.24 or newer on amd64 or arm64.
-Download [compose.yaml](../compose.yaml) into a fresh directory.
-For a personal installation edit the port mapping to `"127.0.0.1:3000:3000"` before starting.
-The release image may differ from the latest source checkout.
-
-```sh
-curl -fLO https://raw.githubusercontent.com/mswell/polifonia/main/compose.yaml
-```
-
-After editing the port mapping, create the secret once and start the service.
-
-```sh
-(umask 077 && set -C &&
-  secret=$(openssl rand -base64 32) &&
-  echo "POLIFONIA_SECRET=$secret" > .env) &&
-docker compose up -d &&
-docker compose logs -f polifonia
-```
-
-Open [the local app](http://localhost:3000/app/) with the installation code from the logs.
-The upgrade, proxy and backup examples below use Compose.
 
 ## Personal ChatGPT plan
 
@@ -98,7 +116,7 @@ The [OpenAI terms](https://openai.com/policies/sign-in-with-chatgpt-terms/) proh
 The app’s local email and password login stays in place.
 Invited users continue to use the installation providers.
 
-The [local Docker build](#local-docker-build) already binds the published port to loopback.
+Both current installation guides bind the published port to loopback.
 After an update, recreate the container so the app and server use the same version.
 A stale server can serve a new interface while returning 404 for the ChatGPT callback.
 
@@ -171,7 +189,7 @@ server {
 ```
 
 When the proxy runs on the same host, publish the port on localhost only, so nobody reaches the app around it.
-In `compose.yaml`: `ports: ["127.0.0.1:3000:3000"]`. To use another port, change the left side, e.g. `"8080:3000"`.
+In `compose.yaml`: `ports: ["127.0.0.1:3000:3000"]`. To use another port, change the host port, e.g. `"127.0.0.1:8080:3000"`.
 
 ## Upgrading
 
@@ -197,7 +215,7 @@ docker compose up -d
 ## Backup and restore
 
 For Compose, back up `./data` and keep a protected copy of the matching `.env` separately.
-For the website installation, follow [Back up the named volume](#back-up-the-named-volume).
+For a local build with `polifonia-data`, follow [Back up the named volume](#back-up-the-named-volume).
 
 ```sh
 docker compose stop

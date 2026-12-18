@@ -9,8 +9,8 @@ import script from "./install.sh?raw";
 import "./install.css";
 
 const commands = script.trim();
-const [build, run] = commands.split(" &&\n\n");
-const steps = ["build", "run", "account", "session"] as const;
+const [download, run] = commands.split(" &&\n\n");
+const steps = ["download", "run", "account", "session"] as const;
 
 function Commands({ text }: { text: string }) {
   const t = useT();
@@ -87,8 +87,8 @@ export function Install() {
             </div>
           </div>
           {index < 2 && <>
-            <Commands key={all ? "all" : step} text={all ? commands : index === 0 ? build : run} />
-            <p className="install-note">{t(!all && index === 0 ? "install.buildHint" : "install.runHint")}</p>
+            <Commands key={all ? "all" : step} text={all ? commands : index === 0 ? download : run} />
+            <p className="install-note">{t(!all && index === 0 ? "install.downloadHint" : "install.runHint")}</p>
           </>}
           {step === "account" && <>
             <code className="install-address">http://localhost:3000/app/</code>

@@ -25,35 +25,35 @@ Veja também uma [Sessão exportada em Markdown](docs/examples/synthesis.md) em 
 
 ## Começo rápido
 
-Para uma instalação nova, use **Git, Docker e OpenSSL** em um terminal Bash ou Zsh.
-Inicie o Docker e confira se a porta 3000 está disponível.
-Se já usa [Docker Compose](docs/self-hosting.md#docker-compose), continue com os dados dessa instalação.
+Use **Docker Compose 2.24 ou superior** para baixar a [imagem pública](https://github.com/mswell/polifonia/pkgs/container/polifonia) sem login no GitHub.
+Inicie o Docker, confira se a porta 3000 está livre e abra o Bash ou Zsh com curl e OpenSSL disponíveis.
 
-### 1. Prepare a imagem do Docker
+Já usa a Polifonia?
+Veja como [atualizar pelo Compose](docs/self-hosting.md#upgrading) ou [manter a instalação com volume nomeado](docs/self-hosting.md#local-docker-build) antes de criar outra.
 
-Escolha uma pasta para baixar o projeto e aguarde o fim da compilação.
+### 1. Baixe o compose.yaml
+
+Para uma instalação nova, escolha onde criar a pasta `polifonia`.
 
 ```sh
-git clone https://github.com/mswell/polifonia.git &&
+mkdir polifonia &&
 cd polifonia &&
-docker build -t polifonia:local .
+curl -fLO https://raw.githubusercontent.com/mswell/polifonia/main/compose.yaml
 ```
 
 ### 2. Inicie o servidor
 
-Use o mesmo terminal, na pasta `polifonia`.
-O comando cria o arquivo `.env` sem sobrescrever um existente e usa o volume `polifonia-data` para guardar as Sessões.
-Guarde o segredo do arquivo para conseguir ler as chaves salvas.
+Continue no mesmo terminal, dentro da pasta `polifonia`.
+O comando cria a chave de criptografia em `.env` sem sobrescrever um arquivo existente.
+O Compose baixa a imagem `ghcr.io/mswell/polifonia:1` e inicia o app no seu computador.
+Preserve o arquivo `.env` e a pasta `./data` com suas Sessões.
 
 ```sh
 (umask 077 && set -C &&
   secret=$(openssl rand -base64 32) &&
   echo "POLIFONIA_SECRET=$secret" > .env) &&
-docker run -d --name polifonia --env-file .env \
-  -p 127.0.0.1:3000:3000 -v polifonia-data:/data \
-  --add-host host.docker.internal:host-gateway \
-  polifonia:local &&
-docker logs -f polifonia
+docker compose up -d --pull always &&
+docker compose logs -f polifonia
 ```
 
 Anote o último **Installation code** exibido no terminal.
@@ -63,7 +63,7 @@ Pressione `Ctrl+C` para sair dos logs e deixar o servidor rodando.
 
 Abra [localhost:3000/app/](http://localhost:3000/app/) no mesmo computador.
 Informe o código, seu nome, e-mail e uma nova senha.
-Para rever o código antes de criar a conta, execute `docker logs polifonia`.
+Para rever o código antes de criar a conta, execute `docker compose logs polifonia`.
 
 A [página inicial](http://localhost:3000/) apresenta a Polifonia com exemplos prontos, sem login ou chamadas a modelos.
 O app instalado usa contas locais com e-mail e senha e permite convidar outras pessoas.
@@ -100,7 +100,7 @@ Para manter o conteúdo no computador, configure modelos locais para todas as et
 
 ## Operação e comunidade
 
-- Para parar e retomar a mesma instalação, use `docker stop polifonia` e `docker start polifonia`.
+- Para parar e retomar a mesma instalação, use `docker compose stop` e `docker compose start`.
 - Consulte o [guia de hospedagem](docs/self-hosting.md) para atualizações, backups, HTTPS e recuperação de acesso.
 - Para publicar apenas o site, execute `npm run build:site` após instalar as dependências e hospede `dist/site`.
 - [Sugira uma Mesa, melhore a documentação ou contribua com código](CONTRIBUTING.pt-BR.md).

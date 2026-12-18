@@ -211,8 +211,8 @@ try {
       return value;
     };
     const first = await copyStep();
-    assert.match(first, /git clone https:\/\/github.com\/mswell\/polifonia.git/);
-    assert.match(first, /docker build/);
+    assert.ok(first.includes("https://raw.githubusercontent.com/mswell/polifonia/main/compose.yaml"));
+    assert.doesNotMatch(first, /git clone|docker build/);
     for (let i = 0; i < 4; i++) {
       if (i > 0) {
         await guide.locator(".install-next").click();
@@ -226,8 +226,8 @@ try {
       assert.doesNotMatch(await guide.innerText(), /privado|private/i);
       if (i === 1) {
         const second = await copyStep();
-        assert.match(second, /127\.0\.0\.1:3000:3000/);
-        assert.match(second, /docker logs -f polifonia/);
+        assert.match(second, /docker compose up -d --pull always/);
+        assert.match(second, /docker compose logs -f polifonia/);
         await guide.locator(".install-all").click();
         assert.equal(await copyStep(), first + " &&\n\n" + second);
         await guide.locator(".install-all").click();

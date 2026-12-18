@@ -49,7 +49,7 @@
 .install-terminal pre, .install-address, .install-topic { padding: 16px 18px; }
 .install-topic { color: var(--foreground); font-weight: 650; }
 .install-terminal pre, .install-address { font: 14px/1.6 var(--font-mono); }
-.install-terminal pre { white-space: pre; overflow-x: auto; scrollbar-color: var(--input) transparent; }
+.install-terminal pre { white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-color: var(--input) transparent; }
 .install-address { overflow-wrap: anywhere; }
 .copy-command { color: var(--foreground); margin-left: auto; font-size: 14px; font-weight: 650; }
 .copy-command:hover, .install-all:hover { color: var(--room-gold); }
