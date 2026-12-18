@@ -470,7 +470,7 @@
 <rect x="-36" y="-7" width="70" height="6" rx="0" fill="#7faaa3"/>
 <g transform="translate(-11 -6) scale(1)" class="">
 <ellipse cx="0" cy="0" rx="17" ry="6" fill="#592e37a6"/>
-<rect x="7" y="-14" width="8" height="10" rx="#fff6c7" fill="none" stroke="3" stroke-width="3"/>
+<rect x="7" y="-14" width="8" height="10" rx="3" fill="none" stroke="#fff6c7" stroke-width="3"/>
 <path d="M-6 -19h13v4h4v12h-4v4h-13v-4h-4v-12h4Z" fill="#ff806c"/>
 <ellipse cx="0" cy="-18" rx="10" ry="4" fill="#643640" stroke="#fff1cc" stroke-width="2"/>
 <rect x="-7" y="-13" width="3" height="7" rx="0" fill="#fff8cc"/>
@@ -547,7 +547,7 @@
 <g class="cup spot0">
 <g transform="translate(335 297) scale(1)" class="">
 <ellipse cx="0" cy="0" rx="17" ry="6" fill="#592e37a6"/>
-<rect x="7" y="-14" width="8" height="10" rx="#fff6c7" fill="none" stroke="3" stroke-width="3"/>
+<rect x="7" y="-14" width="8" height="10" rx="3" fill="none" stroke="#fff6c7" stroke-width="3"/>
 <path d="M-6 -19h13v4h4v12h-4v4h-13v-4h-4v-12h4Z" fill="#ff806c"/>
 <ellipse cx="0" cy="-18" rx="10" ry="4" fill="#643640" stroke="#fff1cc" stroke-width="2"/>
 <rect x="-7" y="-13" width="3" height="7" rx="0" fill="#fff8cc"/>
@@ -559,7 +559,7 @@
 <g class="cup spot1">
 <g transform="translate(462 297) scale(1)" class="">
 <ellipse cx="0" cy="0" rx="17" ry="6" fill="#592e37a6"/>
-<rect x="7" y="-14" width="8" height="10" rx="#fff6c7" fill="none" stroke="3" stroke-width="3"/>
+<rect x="7" y="-14" width="8" height="10" rx="3" fill="none" stroke="#fff6c7" stroke-width="3"/>
 <path d="M-6 -19h13v4h4v12h-4v4h-13v-4h-4v-12h4Z" fill="#59d4ff"/>
 <ellipse cx="0" cy="-18" rx="10" ry="4" fill="#643640" stroke="#fff1cc" stroke-width="2"/>
 <rect x="-7" y="-13" width="3" height="7" rx="0" fill="#fff8cc"/>
@@ -571,7 +571,7 @@
 <g class="cup spot2">
 <g transform="translate(346 327) scale(1)" class="">
 <ellipse cx="0" cy="0" rx="17" ry="6" fill="#592e37a6"/>
-<rect x="7" y="-14" width="8" height="10" rx="#fff6c7" fill="none" stroke="3" stroke-width="3"/>
+<rect x="7" y="-14" width="8" height="10" rx="3" fill="none" stroke="#fff6c7" stroke-width="3"/>
 <path d="M-6 -19h13v4h4v12h-4v4h-13v-4h-4v-12h4Z" fill="#ffcf4a"/>
 <ellipse cx="0" cy="-18" rx="10" ry="4" fill="#643640" stroke="#fff1cc" stroke-width="2"/>
 <rect x="-7" y="-13" width="3" height="7" rx="0" fill="#fff8cc"/>
@@ -583,7 +583,7 @@
 <g class="cup spot3">
 <g transform="translate(450 327) scale(1)" class="">
 <ellipse cx="0" cy="0" rx="17" ry="6" fill="#592e37a6"/>
-<rect x="7" y="-14" width="8" height="10" rx="#fff6c7" fill="none" stroke="3" stroke-width="3"/>
+<rect x="7" y="-14" width="8" height="10" rx="3" fill="none" stroke="#fff6c7" stroke-width="3"/>
 <path d="M-6 -19h13v4h4v12h-4v4h-13v-4h-4v-12h4Z" fill="#55edbd"/>
 <ellipse cx="0" cy="-18" rx="10" ry="4" fill="#643640" stroke="#fff1cc" stroke-width="2"/>
 <rect x="-7" y="-13" width="3" height="7" rx="0" fill="#fff8cc"/>

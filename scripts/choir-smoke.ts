@@ -70,6 +70,10 @@ try {
     const recordApi = (request: import("playwright-core").Request) => {
       if (new URL(request.url()).pathname.startsWith("/api/")) requests.push(request.url());
     };
+    const siteErrors: string[] = [];
+    page.on("console", msg => {
+      if (msg.type() === "error" && new URL(page.url()).pathname === "/") siteErrors.push(msg.text());
+    });
     page.on("request", recordApi);
     await page.clock.install();
     await page.goto(url.origin + "/");
@@ -248,6 +252,7 @@ try {
     await page.waitForURL(url.origin + "/#instalar");
     await page.locator("#instalar").waitFor();
     assert.deepEqual(requests, []);
+    assert.deepEqual(siteErrors, []);
     page.off("request", recordApi);
     await page.goto(app);
     await page.locator(".login-page a[href='/']").waitFor();

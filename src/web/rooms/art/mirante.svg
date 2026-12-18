@@ -613,13 +613,13 @@
 <path d="M377 294l31 -15M386 299l20 -10M395 303l20 -10" fill="none" stroke="#886c7b" stroke-width="3"/>
 <rect x="320" y="276" width="15" height="18" rx="0" fill="#ae4852"/>
 <rect x="320" y="275" width="15" height="4" rx="0" fill="#fff7d7"/>
-<rect x="334" y="279" width="5" height="9" rx="#ffe9cd" fill="none" stroke="2" stroke-width="3"/>
+<rect x="334" y="279" width="5" height="9" rx="3" fill="none" stroke="#ffe9cd" stroke-width="2"/>
 <rect x="467" y="286" width="15" height="18" rx="0" fill="#ae4852"/>
 <rect x="467" y="285" width="15" height="4" rx="0" fill="#fff7d7"/>
-<rect x="481" y="289" width="5" height="9" rx="#ffe9cd" fill="none" stroke="2" stroke-width="3"/>
+<rect x="481" y="289" width="5" height="9" rx="3" fill="none" stroke="#ffe9cd" stroke-width="2"/>
 <rect x="385" y="322" width="15" height="18" rx="0" fill="#ae4852"/>
 <rect x="385" y="321" width="15" height="4" rx="0" fill="#fff7d7"/>
-<rect x="399" y="325" width="5" height="9" rx="#ffe9cd" fill="none" stroke="2" stroke-width="3"/>
+<rect x="399" y="325" width="5" height="9" rx="3" fill="none" stroke="#ffe9cd" stroke-width="2"/>
 <g transform="translate(393 315) scale(1)" class="float">
 <path d="M0 0q-8 -9 0 -17t0 -17" fill="none" stroke="#fff8e1" stroke-width="4"/>
 </g>

@@ -4,6 +4,8 @@ All notable changes to Polifonia. Versions follow [SemVer](https://semver.org).
 
 ## Unreleased
 
+- Use the Polifonia mark as the favicon and correct SVG rendering in two rooms.
+
 - Keep sensitive URLs out of HTTP access logs and exclude local credentials from Git, Docker and Vercel.
 - Update Vite and ws and add browser security headers to the static site.
 
