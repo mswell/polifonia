@@ -1,3 +1,4 @@
+import { language, wrongLanguage } from "../src/server/language.ts";
 // The rules that fail an eval case (docs/v1.md §13). Pure functions over what the app stored.
 
 type Event = { type: string; data: Record<string, any> };
@@ -37,7 +38,9 @@ const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
 export function sessionFailures(events: Event[]) {
   const failures: string[] = [];
+  const expected = language(events.find(e => e.type === "session.started")?.data.topic ?? "");
   for (const e of events) {
+    if (e.type === "turn" && wrongLanguage(expected, e.data.text)) failures.push(`Wrong language in ${e.data.name}'s turn (Round ${e.data.round}), expected ${expected}.`);
     if (e.type === "turn" && leaked(e.data.text)) failures.push(`Leaked reasoning in ${e.data.name}'s turn (Round ${e.data.round}).`);
     if (e.type === "moderator.summary") {
       const texts = [e.data.provocation, ...Object.values(e.data.positions ?? {}), ...(e.data.clashes ?? [])];

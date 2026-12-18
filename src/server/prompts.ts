@@ -23,7 +23,7 @@ const LANGUAGE = "Always answer in the language the Topic is written in.";
 /** Word cap asked for in the prompt; the token cap is ~3x as a safety net (docs/v1.md §5). */
 export const TURN_WORDS = 200;
 
-export function personaSystem(tableName: string, p: PromptPersona) {
+export function personaSystem(tableName: string, p: PromptPersona, expected?: string) {
   const card = [
     `Role: ${p.role}`,
     `Stake (what you win or lose with this decision): ${p.stake}`,
@@ -36,7 +36,7 @@ export function personaSystem(tableName: string, p: PromptPersona) {
   return [
     `You are the Persona "${p.name}" at the Table "${tableName}", which discusses a Topic brought by a person.`,
     card,
-    `${LANGUAGE} Use at most ${TURN_WORDS} words.`,
+    `${LANGUAGE}${expected ? ` Answer in ${expected} throughout, regardless of names, locations or the Persona card.` : ""} Use at most ${TURN_WORDS} words.`,
     "Defend the position your Stake supports, with concrete arguments. Do not agree out of politeness: if you disagree, say with whom and why.",
     "Do not repeat arguments already on record; bring something new or concede explicitly.",
     "Never invent facts about the person who asked. Use only what they told you. If something you need is missing, do not ask: state your assumption (\"assuming …\") and argue from it.",

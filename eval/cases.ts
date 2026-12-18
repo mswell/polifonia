@@ -15,6 +15,8 @@ const sessions: Case[] = ["board", "audit", "design", "security", "everyday"].ma
   tableId: `builtin:${key}:pt-BR`,
 }));
 
+sessions.push({ id: "session-board-en", kind: "session", tableId: "builtin:board:en" });
+
 /** Varied domains, both languages; the last two are ambiguous or personal. */
 const suggestions: Case[] = (
   [

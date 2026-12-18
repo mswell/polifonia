@@ -4,6 +4,9 @@ All notable changes to Polifonia. Versions follow [SemVer](https://semver.org).
 
 ## Unreleased
 
+- Retry Persona turns that clearly switch between English and Portuguese against the Topic, within the existing attempt limit.
+  The Session total includes the cost of discarded replies.
+
 - Collect the five original studies in the [project archive](docs/arquivo/README.md) and link to the prototypes at their original commits.
 
 - Install the public image with Docker Compose from the website or either README.

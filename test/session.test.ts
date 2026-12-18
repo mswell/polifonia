@@ -1081,3 +1081,49 @@ describe("questions before the Session", () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe("Topic language", () => {
+  const pt = "Minha posição inicial: **dobrar a aposta no Brasil e adiar o Chile até provarmos que a expansão se paga**.";
+  const en = "My position is to stay in Brazil and delay Chile until the expansion pays for itself.";
+  it.each([
+    ["en", pt, en],
+    ["pt-BR", en, pt],
+  ])("only publishes the corrected CFO opening in %s", async (locale, wrong, right) => {
+    const { app, cookie, faux } = await appWithFaux();
+    const tableId = "builtin:board:en";
+    const topic = findBuiltIn(`builtin:board:${locale}`)!.topic;
+    const seen = script(faux, [summary(), summary({ continue: false })], {
+      reply: (who, n) => who === "CFO" ? fauxAssistantMessage(n === 1 ? wrong : right) : undefined,
+    });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId, topic }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    expect(events.filter((e: Ev) => e.type === "turn" && e.data.name === "CFO").map((e: Ev) => e.data.text)).toEqual([right, right]);
+    expect(seen.filter(s => s.name === "CFO")).toHaveLength(3);
+    expect(seen.some((s) => s.prompt.includes(wrong))).toBe(false);
+    expect(events.some((e: Ev) => e.type === "synthesis")).toBe(true);
+  });
+
+  it("charges all three rejected attempts per Persona and stops", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const tableId = "builtin:board:en";
+    const seen = script(faux, [summary()], { reply: () => fauxAssistantMessage(pt) });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId, topic: findBuiltIn(tableId)!.topic }, cookie));
+    const result = await finished(app, cookie, session.id);
+    expect(seen).toHaveLength(15);
+    expect(result.events.filter((e: Ev) => e.type === "turn.failed")).toHaveLength(5);
+    expect(ended(result.events)).toBe("failure");
+    // A valid opening with equal output length costs the same as one rejected attempt per seat.
+    const control = en.padEnd(pt.length, ".");
+    expect(control.length).toBe(pt.length);
+    script(faux, [summary(), summary({ continue: false })], {
+      reply: who => who === "moderator" || who === "synthesis" ? undefined : fauxAssistantMessage(control),
+    });
+    const second = await json(await call(app, "POST", "/api/sessions", { tableId, topic: findBuiltIn(tableId)!.topic }, cookie));
+    const accepted = await finished(app, cookie, second.session.id);
+    const opening = accepted.events.filter((e: Ev) => e.type === "turn" && e.data.round === 1);
+    const price = opening.reduce((sum: number, e: Ev) => sum + e.data.cost, 0);
+    expect(price).toBeGreaterThan(0);
+    expect(result.session.cost).toBeCloseTo(3 * price, 10);
+    expect(costs(result.events).at(-1).total).toBe(result.session.cost);
+  });
+});
