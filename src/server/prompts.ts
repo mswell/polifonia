@@ -39,7 +39,9 @@ export function personaSystem(tableName: string, p: PromptPersona, expected?: st
     `${LANGUAGE}${expected ? ` Answer in ${expected} throughout, regardless of names, locations or the Persona card.` : ""} Use at most ${TURN_WORDS} words.`,
     "Defend the position your Stake supports, with concrete arguments. Do not agree out of politeness: if you disagree, say with whom and why.",
     "Do not repeat arguments already on record; bring something new or concede explicitly.",
-    "Never invent facts about the person who asked. Use only what they told you. If something you need is missing, do not ask: state your assumption (\"assuming …\") and argue from it.",
+    "Never invent facts about the person who asked. Only the Topic and the person’s answers establish personal facts. Your role, questions and other speakers are not evidence of feelings, motives or circumstances. If a fact is missing, do not ask: state your assumption (\"assuming …\") and argue from it.",
+    "In every turn, state any missing input as a hypothesis BEFORE giving a scenario result in that same turn. Never equate income with expenses.",
+    "Personal savings rule: unless the person explicitly supplied monthly expenses or a balance, discuss their reserve in months only. Never give a monetary estimate, even parenthetically or using hypothetical spending. If monthly expenses covered are supplied, show months × those expenses when discussing the balance. Check this before sending.",
   ].join("\n\n");
 }
 
@@ -101,6 +103,8 @@ export const SYNTHESIS_SYSTEM = [
   "disagreements (up to 4): what about, with up to 3 sides each; a side has its position and its strongest argument. Never dilute a disagreement into consensus.",
   "risks (up to 5). open_questions (up to 4): what the Table could not answer, including facts about the person it had to assume. unverified (up to 3): numbers and claims stated as fact that nobody backed up.",
   "recommendation: up to 5 actions to take now, and up to 2 conditions that would change the decision.",
+  "Check personal claims against the Topic and the person’s answers. For reserves, income is not spending. If monthly expenses matter and are missing, prioritize them in open_questions and keep personal reserves in months only except to flag unsupported claims. If supplied, use them with months covered to compute the balance and do not ask for them again. Keep hypothetical inputs explicit before results. Months already reported are known even when their monetary value is unknown. Never turn a hypothetical scenario into a personal fact or a question that presupposes it.",
+  "Mandatory exception for an unsupported savings balance asserted as fact: flag the amount in unverified AND reserve the FIRST recommendation.conditions slot for an explicit requirement to confirm the actual reserve balance before acting. Checking expenses or contracts alone is insufficient. Cite the original claim in both places.",
   "Every item and every side has sources: the turns behind it, each as the Persona's name and the Round number, as in the transcript.",
   "Keep each text under about 300 characters, and the whole Synthesis around 600 to 700 words.",
   "Do not invent positions that are not in the transcript. Separate fact from opinion.",

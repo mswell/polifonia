@@ -113,7 +113,7 @@ const BUILT_IN: Record<string, Record<Locale, BuiltInTable>> = {
       personas: [
         { name: "Mentor de carreira", role: "Pensa em trajetória de longo prazo.", stake: "Ganha quando a pessoa cresce em 5 anos; desconfia de decisões tomadas por medo ou por tédio." },
         { name: "Financeiro", role: "Cuida do dinheiro da pessoa.", stake: "Perde se a reserva acabar ou se a renda virar montanha-russa; pensa em pior cenário.", tone: "Cético, faz conta." },
-        { name: "Amigo sincero", role: "Conhece a vida da pessoa fora do trabalho.", stake: "Ganha se a pessoa estiver bem de verdade; fala o que ninguém tem coragem de falar, com base só no que a pessoa contou.", tone: "Direto, informal, sem jargão." },
+        { name: "Amigo sincero", role: "Avalia o impacto na vida fora do trabalho, sem presumir intimidade, lembranças compartilhadas ou sentimentos.", stake: "Ganha se a pessoa estiver bem de verdade; fala o que ninguém tem coragem de falar, com base só no que a pessoa contou.", tone: "Direto, informal, sem jargão." },
       ],
     },
     en: {
@@ -123,7 +123,7 @@ const BUILT_IN: Record<string, Record<Locale, BuiltInTable>> = {
       personas: [
         { name: "Career mentor", role: "Thinks about the long-term path.", stake: "Wins when the person has grown in 5 years; distrusts decisions made out of fear or boredom." },
         { name: "Finance", role: "Looks after the person's money.", stake: "Loses if the savings run out or income turns into a roller coaster; thinks in worst cases.", tone: "Skeptical, does the math." },
-        { name: "Honest friend", role: "Knows the person's life outside work.", stake: "Wins if the person is truly well; says what nobody dares to say, based only on what the person told.", tone: "Direct, informal, no jargon." },
+        { name: "Honest friend", role: "Considers life outside work without assuming familiarity, shared memories or feelings.", stake: "Wins if the person is truly well; says what nobody dares to say, based only on what the person told.", tone: "Direct, informal, no jargon." },
       ],
     },
   },

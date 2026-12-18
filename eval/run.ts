@@ -87,7 +87,7 @@ async function runSession(c: Extract<Case, { kind: "session" }>): Promise<Outcom
   const { table } = await api("POST", `/api/built-in-tables/${c.tableId}/copy`);
   const spendingLimit = Math.min(table.spendingLimit, CAP_USD - spent);
   await api("PUT", `/api/tables/${table.id}`, { name: table.name, personaIds: table.personas.map((p: { id: string }) => p.id), spendingLimit });
-  const { session } = await api("POST", "/api/sessions", { tableId: table.id, topic: builtIn.topic });
+  const { session } = await api("POST", "/api/sessions", { tableId: table.id, topic: builtIn.topic, answers: c.answers });
 
   let until = Date.now() + SESSION_TIMEOUT_MS;
   let stopped = false;
@@ -112,11 +112,12 @@ async function runSession(c: Extract<Case, { kind: "session" }>): Promise<Outcom
     .map((e) => `**${e.data.name}** · Round ${e.data.round} · ${e.data.model.model}\n\n${e.data.text}`)
     .join("\n\n---\n\n");
   const synthesis = events.some((e) => e.type === "synthesis") ? await api("GET", `/api/sessions/${session.id}/export`) : "_No Synthesis._";
+  const answers = c.answers?.map((a) => `\n\n**Answer:** ${a.answer}`).join("") ?? "";
   return {
     failures: sessionFailures(events),
     info: [`Rounds: ${rounds}`, `Ended: ${stopped ? "timeout, stopped" : reason}`, ...(failedTurns.length ? [`Failed turns: ${failedTurns.join(", ")}`] : [])],
     human: ["No Persona invents facts about the person who asked."],
-    details: `**Topic:** ${builtIn.topic}\n\n<details><summary>Turns</summary>\n\n${turns}\n\n</details>\n\n<details><summary>Synthesis</summary>\n\n${synthesis}\n\n</details>`,
+    details: `**Topic:** ${builtIn.topic}${answers}\n\n<details><summary>Turns</summary>\n\n${turns}\n\n</details>\n\n<details><summary>Synthesis</summary>\n\n${synthesis}\n\n</details>`,
     cost: body.session.cost,
     costUnknown: body.session.costUnknown,
   };

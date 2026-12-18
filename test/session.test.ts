@@ -1127,3 +1127,50 @@ describe("Topic language", () => {
     expect(costs(result.events).at(-1).total).toBe(result.session.cost);
   });
 });
+
+describe("personal decisions", () => {
+  it.each(["skipped", "answered", "unsupported claim"])("%s: preserves the evidence through Synthesis", async (scenario) => {
+    const { app, cookie, faux } = await appWithFaux();
+    const tableId = "builtin:everyday:pt-BR";
+    const topic = findBuiltIn(tableId)!.topic;
+    const known = scenario === "answered";
+    const claim = scenario === "unsupported claim";
+    const question = { persona: "Financeiro", text: "Quanto você gasta por mês?" };
+    const answer = "Minha reserva cobre oito meses de despesas de R$ 6 mil por mês.";
+    const turn = known ? "Oito vezes R$ 6 mil são R$ 48 mil." : claim ? "Você tem R$ 96 mil." : "A reserva cobre oito meses. Se os gastos dobrarem, cobrirá quatro meses.";
+    const item = (text: string) => ({ text, sources: [src("Financeiro", 1)] });
+    const synthesis = {
+      ...SYNTHESIS,
+      open_questions: known ? [] : [item(question.text)],
+      unverified: claim ? [item(turn)] : [],
+      recommendation: { actions: [item(known ? "Planeje com R$ 48 mil." : "Aguarde.")], conditions: known ? [] : [item("Confirme o saldo antes de sair.")] },
+    };
+    const seen = script(faux, [summary(), summary({ continue: false })], {
+      asked: { questions: [question] }, synthesis,
+      reply: who => who === "Financeiro" ? fauxAssistantMessage(turn) : undefined,
+    });
+    const asked = await json(await call(app, "POST", "/api/suggestions/questions", { tableId, topic }, cookie));
+    expect(asked.questions).toEqual([question]);
+    const answers = known ? [{ persona: question.persona, question: question.text, answer }] : [];
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId, topic, answers, suggestionIds: [asked.id] }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    expect(rounds(events)).toEqual([1, 2]);
+    expect(events.find((e: Ev) => e.type === "synthesis").data).toMatchObject({
+      open_questions: synthesis.open_questions, unverified: synthesis.unverified, recommendation: synthesis.recommendation,
+    });
+    for (const s of seen.filter(s => s.role !== "questions")) {
+      expect(s.prompt).toContain(topic);
+      expect(s.prompt.includes(answer)).toBe(known);
+      if (s.role === "persona") {
+        expect(s.system).toMatch(/before.*result/i);
+        expect(s.system).toMatch(/in months only/i);
+      }
+    }
+    expect(seen.find(s => s.name === "Amigo sincero")!.system).toContain("sem presumir");
+    const writer = seen.find(s => s.role === "synthesis")!;
+    expect(writer.prompt).toContain(turn);
+    expect(events.filter((e: Ev) => e.type === "turn" && e.data.name === "Financeiro").map((e: Ev) => e.data.text)).toEqual([turn, turn]);
+    expect(writer.system).toMatch(/monthly expenses/i);
+    expect(writer.system).toMatch(/unverified.*first.*condition.*confirm.*balance/i);
+  });
+});

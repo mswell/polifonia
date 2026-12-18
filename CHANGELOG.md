@@ -6,6 +6,7 @@ All notable changes to Polifonia. Versions follow [SemVer](https://semver.org).
 
 - Retry Persona turns that clearly switch between English and Portuguese against the Topic, within the existing attempt limit.
   The Session total includes the cost of discarded replies.
+- Ask Personas to state assumptions before calculations and the Synthesis to flag unsupported personal claims and identify missing inputs.
 
 - Collect the five original studies in the [project archive](docs/arquivo/README.md) and link to the prototypes at their original commits.
 
