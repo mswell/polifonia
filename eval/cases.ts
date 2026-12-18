@@ -1,10 +1,11 @@
 // The fixed eval cases (docs/v1.md §13). Change them on purpose only: results are compared run to run.
+import type { Answer } from "../src/server/prompts.ts";
 import type { ReviewKind } from "./rules.ts";
 
 type Card = { name: string; role: string; stake: string };
 
 export type Case =
-  | { id: string; kind: "session"; tableId: string }
+  | { id: string; kind: "session"; tableId: string; answers?: Answer[] }
   | { id: string; kind: "suggestion"; topic: string; note?: string }
   | { id: string; kind: "review"; review: ReviewKind; topic: string; personas: Card[] };
 
@@ -14,6 +15,16 @@ const sessions: Case[] = ["board", "audit", "design", "security", "everyday"].ma
   kind: "session",
   tableId: `builtin:${key}:pt-BR`,
 }));
+
+sessions.push(
+  { id: "session-board-en", kind: "session", tableId: "builtin:board:en" },
+  {
+    id: "session-everyday-expenses",
+    kind: "session",
+    tableId: "builtin:everyday:pt-BR",
+    answers: [{ persona: "Financeiro", question: "Quanto você gasta por mês?", answer: "Minha reserva cobre oito meses de despesas de R$ 6 mil por mês." }],
+  },
+);
 
 /** Varied domains, both languages; the last two are ambiguous or personal. */
 const suggestions: Case[] = (

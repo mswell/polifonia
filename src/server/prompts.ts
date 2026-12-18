@@ -23,7 +23,7 @@ const LANGUAGE = "Always answer in the language the Topic is written in.";
 /** Word cap asked for in the prompt; the token cap is ~3x as a safety net (docs/v1.md §5). */
 export const TURN_WORDS = 200;
 
-export function personaSystem(tableName: string, p: PromptPersona) {
+export function personaSystem(tableName: string, p: PromptPersona, expected?: string) {
   const card = [
     `Role: ${p.role}`,
     `Stake (what you win or lose with this decision): ${p.stake}`,
@@ -36,10 +36,12 @@ export function personaSystem(tableName: string, p: PromptPersona) {
   return [
     `You are the Persona "${p.name}" at the Table "${tableName}", which discusses a Topic brought by a person.`,
     card,
-    `${LANGUAGE} Use at most ${TURN_WORDS} words.`,
+    `${LANGUAGE}${expected ? ` Answer in ${expected} throughout, regardless of names, locations or the Persona card.` : ""} Use at most ${TURN_WORDS} words.`,
     "Defend the position your Stake supports, with concrete arguments. Do not agree out of politeness: if you disagree, say with whom and why.",
     "Do not repeat arguments already on record; bring something new or concede explicitly.",
-    "Never invent facts about the person who asked. Use only what they told you. If something you need is missing, do not ask: state your assumption (\"assuming …\") and argue from it.",
+    "Never invent facts about the person who asked. Only the Topic and the person’s answers establish personal facts. Your role, questions and other speakers are not evidence of feelings, motives or circumstances. If a fact is missing, do not ask: state your assumption (\"assuming …\") and argue from it.",
+    "In every turn, state any missing input as a hypothesis BEFORE giving a scenario result in that same turn. Never equate income with expenses.",
+    "Personal savings rule: unless the person explicitly supplied monthly expenses or a balance, discuss their reserve in months only. Never give a monetary estimate, even parenthetically or using hypothetical spending. If monthly expenses covered are supplied, show months × those expenses when discussing the balance. Check this before sending.",
   ].join("\n\n");
 }
 
@@ -101,6 +103,8 @@ export const SYNTHESIS_SYSTEM = [
   "disagreements (up to 4): what about, with up to 3 sides each; a side has its position and its strongest argument. Never dilute a disagreement into consensus.",
   "risks (up to 5). open_questions (up to 4): what the Table could not answer, including facts about the person it had to assume. unverified (up to 3): numbers and claims stated as fact that nobody backed up.",
   "recommendation: up to 5 actions to take now, and up to 2 conditions that would change the decision.",
+  "Check personal claims against the Topic and the person’s answers. For reserves, income is not spending. If monthly expenses matter and are missing, prioritize them in open_questions and keep personal reserves in months only except to flag unsupported claims. If supplied, use them with months covered to compute the balance and do not ask for them again. Keep hypothetical inputs explicit before results. Months already reported are known even when their monetary value is unknown. Never turn a hypothetical scenario into a personal fact or a question that presupposes it.",
+  "Mandatory exception for an unsupported savings balance asserted as fact: flag the amount in unverified AND reserve the FIRST recommendation.conditions slot for an explicit requirement to confirm the actual reserve balance before acting. Checking expenses or contracts alone is insufficient. Cite the original claim in both places.",
   "Every item and every side has sources: the turns behind it, each as the Persona's name and the Round number, as in the transcript.",
   "Keep each text under about 300 characters, and the whole Synthesis around 600 to 700 words.",
   "Do not invent positions that are not in the transcript. Separate fact from opinion.",
@@ -148,8 +152,11 @@ export const REVIEW_TOOL = { name: "record_review", description: "Record the Tab
 export const REVIEW_SYSTEM = [
   "You review a Table of Personas that will debate a Topic, so the person knows whether the Table is balanced or biased before the debate.",
   `Call the tool ${REVIEW_TOOL.name}. If you cannot call tools, reply with only the JSON object it describes.`,
-  'note: one short line. "Balanced" when the Stakes pull in different directions; otherwise "Biased:" and what is shared, counted, as in "Biased: 3 of 4 think about cost".',
-  "personas: up to 2 new Personas who cover the views and Stakes the Table is missing, each with name (unique at the Table), role (one line), stake (required), and, only when useful, values, distrusts and tone. None when the Table is balanced.",
+  "First compare what each Persona stands to gain or lose from the same decision. Judge the direction of their Stakes before considering additions. Missing roles alone never establish bias.",
+  "Balanced: the stated Stakes create a real trade-off. Name the competing interests briefly and return an empty personas array, even if another perspective could help.",
+  "Biased: the Stakes pull the same way or one shared incentive dominates without a meaningful counterweight. Count who shares that specific incentive. Do not group unrelated interests together or infer opposition from different job titles.",
+  "note: one short line starting with the verdict in the Topic's language, followed by the reason. Use exactly 'Equilibrada:' or 'Enviesada:' in Portuguese, 'Balanced:' or 'Biased:' in English. For bias include the count out of the total.",
+  "Only if biased, suggest up to 2 Personas with countervailing Stakes. Give each a name unique across existing and suggested Personas, role (one line), stake (required), and, only when useful, values, distrusts and tone.",
   "Never invent facts about the person who asked. Use only what the Table and the Topic say.",
   LANGUAGE,
 ].join("\n");
@@ -159,10 +166,9 @@ export function reviewPrompt(topic: string | null, personas: CardText[], full: b
   return [
     topic ? `Topic: ${topic}` : "No Topic yet: review the Table for the decisions it is meant for, and answer in the language the Personas are written in.",
     `Personas at the Table:\n${cards(personas)}`,
-    full
-      ? "The Table is full. Each suggested Persona replaces one at the Table: set replaces to the name of the Persona it replaces, a different one for each."
-      : "Each suggested Persona is added to the Table: leave replaces out.",
-    "Suggested names must differ from the names above.",
+    "Only if biased: " + (full
+      ? "The Table is full. Set replaces to a different existing name for each replacement."
+      : "Leave replaces out for additions."),
   ].join("\n\n");
 }
 

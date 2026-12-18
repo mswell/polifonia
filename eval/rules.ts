@@ -1,3 +1,4 @@
+import { language, wrongLanguage } from "../src/server/language.ts";
 // The rules that fail an eval case (docs/v1.md §13). Pure functions over what the app stored.
 
 type Event = { type: string; data: Record<string, any> };
@@ -37,7 +38,9 @@ const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
 export function sessionFailures(events: Event[]) {
   const failures: string[] = [];
+  const expected = language(events.find(e => e.type === "session.started")?.data.topic ?? "");
   for (const e of events) {
+    if (e.type === "turn" && wrongLanguage(expected, e.data.text)) failures.push(`Wrong language in ${e.data.name}'s turn (Round ${e.data.round}), expected ${expected}.`);
     if (e.type === "turn" && leaked(e.data.text)) failures.push(`Leaked reasoning in ${e.data.name}'s turn (Round ${e.data.round}).`);
     if (e.type === "moderator.summary") {
       const texts = [e.data.provocation, ...Object.values(e.data.positions ?? {}), ...(e.data.clashes ?? [])];
@@ -66,10 +69,11 @@ export function sessionFailures(events: Event[]) {
 export type ReviewKind = "balanced" | "cost" | "two";
 
 /** The Table review must call the balanced Table balanced and the cost Table biased; the 2-Persona one only informs. */
-export function reviewFailures(kind: ReviewKind, note: string) {
+export function reviewFailures(kind: ReviewKind, note: string, suggested = 0) {
   const failures: string[] = [];
   if (leaked(note)) failures.push("Leaked reasoning in the review note.");
   if (kind === "balanced" && !/^\s*(balanced|equilibrad|balancead)/i.test(note)) failures.push(`Balanced Table read as: "${note}"`);
+  else if (kind === "balanced" && suggested > 0) failures.push("Balanced Table received suggestions despite a balanced verdict.");
   if (kind === "cost" && !/^\s*(biased|enviesad|tendencios)/i.test(note)) failures.push(`Cost-biased Table read as: "${note}"`);
   return failures;
 }

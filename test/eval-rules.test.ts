@@ -1,3 +1,4 @@
+import { language } from "../src/server/language.ts";
 import { describe, expect, it } from "vitest";
 import { leaked, reviewFailures, sessionFailures } from "../eval/rules.ts";
 
@@ -80,8 +81,34 @@ describe("Table review rules", () => {
     expect(reviewFailures("cost", "Balanced")).toHaveLength(1);
   });
 
+  it("rejects missing-role rationales on the balanced Table and contradictory suggestions", () => {
+    const note = "Biased: 4 of 4 are internal or customer views; none owns Friday coverage ops or sales timing.";
+    expect(reviewFailures("balanced", note, 2)).toEqual([expect.stringContaining(note)]);
+    expect(reviewFailures("cost", "Parcial: 3 de 3 olham só para custo.", 2)).toHaveLength(1);
+    expect(reviewFailures("balanced", "Equilibrada", 1)).toHaveLength(1);
+    expect(reviewFailures("balanced", "Equilibrada", 0)).toEqual([]);
+  });
+
   it("only inform on the 2-Persona Table, but still catch leaks", () => {
     expect(reviewFailures("two", "Anything")).toEqual([]);
     expect(reviewFailures("two", "<think>x</think>Balanced")).toHaveLength(1);
   });
+});
+
+it("flags the CFO's Portuguese opening on an English Topic", () => {
+  const data = { topic: "Open operations in Chile next year, or double down on Brazil?" };
+  const turns = ["Minha posição inicial: dobrar a aposta no Brasil e adiar o Chile até provarmos que a expansão se paga."];
+  expect(sessionFailures([{ type: "session.started", data }, ...session({}, turns)])).toEqual([expect.stringMatching(/language.*CFO/i)]);
+});
+
+it("does not infer a language from country names or amounts alone", () => {
+  const data = { topic: "Brasil, Chile, BRL 40 milhões?" };
+  expect(sessionFailures([{ type: "session.started", data }, ...session({}, ["We should focus on the existing market."])])).toEqual([]);
+});
+
+it("requires distinctive Portuguese evidence before overriding the Topic language", () => {
+  expect(language("¿Qué hacemos si no se aprueba el proyecto de Chile?")).toBeUndefined();
+  expect(language("¿Es mejor abrir en Chile para aumentar los ingresos de la empresa que ya es rentable?")).toBeUndefined();
+  expect(language("Should we do it?")).toBe("English");
+  expect(language("Dobremos a aposta no Brasil. Adiemos a expansão para o Chile.")).toBe("Portuguese");
 });

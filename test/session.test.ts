@@ -9,6 +9,7 @@ import {
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
+import { CASES } from "../eval/cases.ts";
 import { findBuiltIn } from "../src/server/built-in-tables.ts";
 import { sessionEvent, suggestion } from "../src/server/schema.ts";
 import { addAccount, appWithFaux, call, json, makeApp, makeFaux, signUpAdmin, type App } from "./helpers.ts";
@@ -911,6 +912,20 @@ describe("a Session from the Topic", () => {
 describe("the Table review", () => {
   const review = (app: App, cookie: string, body: object) => call(app, "POST", "/api/suggestions/review", body, cookie);
 
+  it("reviews competing Stakes before looking for missing seats", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = CASES.find(c => c.id === "review-balanced");
+    if (table?.kind !== "review") throw new Error("Missing balanced Table");
+    const balanced = { note: "Equilibrada: retenção e folga contra custo e cobertura.", personas: [] };
+    const seen = script(faux, [summary()], { reviewed: () => balanced });
+    const body = await json(await review(app, cookie, { topic: table.topic, personas: table.personas }));
+    expect(body).toMatchObject(balanced);
+    expect(seen).toHaveLength(1);
+    for (const p of table.personas) expect(seen[0].prompt).toContain(p.stake);
+    expect(seen[0].system).toContain("Missing roles alone");
+    expect(seen[0].prompt).toContain("Only if biased");
+  });
+
   it("reads a Table with room left: a short note, up to 2 Personas to add, and its cost", async () => {
     const { app, cookie, faux } = await appWithFaux();
     const seen = script(faux, [summary()]);
@@ -1079,5 +1094,98 @@ describe("questions before the Session", () => {
     const tb = await leadership(app, cookie);
     const res = await call(app, "POST", "/api/sessions", { topic: "T", tableId: tb.id, answers: [{ persona: "CFO" }] }, cookie);
     expect(res.status).toBe(400);
+  });
+});
+
+describe("Topic language", () => {
+  const pt = "Minha posição inicial: **dobrar a aposta no Brasil e adiar o Chile até provarmos que a expansão se paga**.";
+  const en = "My position is to stay in Brazil and delay Chile until the expansion pays for itself.";
+  it.each([
+    ["en", pt, en],
+    ["pt-BR", en, pt],
+  ])("only publishes the corrected CFO opening in %s", async (locale, wrong, right) => {
+    const { app, cookie, faux } = await appWithFaux();
+    const tableId = "builtin:board:en";
+    const topic = findBuiltIn(`builtin:board:${locale}`)!.topic;
+    const seen = script(faux, [summary(), summary({ continue: false })], {
+      reply: (who, n) => who === "CFO" ? fauxAssistantMessage(n === 1 ? wrong : right) : undefined,
+    });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId, topic }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    expect(events.filter((e: Ev) => e.type === "turn" && e.data.name === "CFO").map((e: Ev) => e.data.text)).toEqual([right, right]);
+    expect(seen.filter(s => s.name === "CFO")).toHaveLength(3);
+    expect(seen.some((s) => s.prompt.includes(wrong))).toBe(false);
+    expect(events.some((e: Ev) => e.type === "synthesis")).toBe(true);
+  });
+
+  it("charges all three rejected attempts per Persona and stops", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const tableId = "builtin:board:en";
+    const seen = script(faux, [summary()], { reply: () => fauxAssistantMessage(pt) });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId, topic: findBuiltIn(tableId)!.topic }, cookie));
+    const result = await finished(app, cookie, session.id);
+    expect(seen).toHaveLength(15);
+    expect(result.events.filter((e: Ev) => e.type === "turn.failed")).toHaveLength(5);
+    expect(ended(result.events)).toBe("failure");
+    // A valid opening with equal output length costs the same as one rejected attempt per seat.
+    const control = en.padEnd(pt.length, ".");
+    expect(control.length).toBe(pt.length);
+    script(faux, [summary(), summary({ continue: false })], {
+      reply: who => who === "moderator" || who === "synthesis" ? undefined : fauxAssistantMessage(control),
+    });
+    const second = await json(await call(app, "POST", "/api/sessions", { tableId, topic: findBuiltIn(tableId)!.topic }, cookie));
+    const accepted = await finished(app, cookie, second.session.id);
+    const opening = accepted.events.filter((e: Ev) => e.type === "turn" && e.data.round === 1);
+    const price = opening.reduce((sum: number, e: Ev) => sum + e.data.cost, 0);
+    expect(price).toBeGreaterThan(0);
+    expect(result.session.cost).toBeCloseTo(3 * price, 10);
+    expect(costs(result.events).at(-1).total).toBe(result.session.cost);
+  });
+});
+
+describe("personal decisions", () => {
+  it.each(["skipped", "answered", "unsupported claim"])("%s: preserves the evidence through Synthesis", async (scenario) => {
+    const { app, cookie, faux } = await appWithFaux();
+    const tableId = "builtin:everyday:pt-BR";
+    const topic = findBuiltIn(tableId)!.topic;
+    const known = scenario === "answered";
+    const claim = scenario === "unsupported claim";
+    const question = { persona: "Financeiro", text: "Quanto você gasta por mês?" };
+    const answer = "Minha reserva cobre oito meses de despesas de R$ 6 mil por mês.";
+    const turn = known ? "Oito vezes R$ 6 mil são R$ 48 mil." : claim ? "Você tem R$ 96 mil." : "A reserva cobre oito meses. Se os gastos dobrarem, cobrirá quatro meses.";
+    const item = (text: string) => ({ text, sources: [src("Financeiro", 1)] });
+    const synthesis = {
+      ...SYNTHESIS,
+      open_questions: known ? [] : [item(question.text)],
+      unverified: claim ? [item(turn)] : [],
+      recommendation: { actions: [item(known ? "Planeje com R$ 48 mil." : "Aguarde.")], conditions: known ? [] : [item("Confirme o saldo antes de sair.")] },
+    };
+    const seen = script(faux, [summary(), summary({ continue: false })], {
+      asked: { questions: [question] }, synthesis,
+      reply: who => who === "Financeiro" ? fauxAssistantMessage(turn) : undefined,
+    });
+    const asked = await json(await call(app, "POST", "/api/suggestions/questions", { tableId, topic }, cookie));
+    expect(asked.questions).toEqual([question]);
+    const answers = known ? [{ persona: question.persona, question: question.text, answer }] : [];
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId, topic, answers, suggestionIds: [asked.id] }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    expect(rounds(events)).toEqual([1, 2]);
+    expect(events.find((e: Ev) => e.type === "synthesis").data).toMatchObject({
+      open_questions: synthesis.open_questions, unverified: synthesis.unverified, recommendation: synthesis.recommendation,
+    });
+    for (const s of seen.filter(s => s.role !== "questions")) {
+      expect(s.prompt).toContain(topic);
+      expect(s.prompt.includes(answer)).toBe(known);
+      if (s.role === "persona") {
+        expect(s.system).toMatch(/before.*result/i);
+        expect(s.system).toMatch(/in months only/i);
+      }
+    }
+    expect(seen.find(s => s.name === "Amigo sincero")!.system).toContain("sem presumir");
+    const writer = seen.find(s => s.role === "synthesis")!;
+    expect(writer.prompt).toContain(turn);
+    expect(events.filter((e: Ev) => e.type === "turn" && e.data.name === "Financeiro").map((e: Ev) => e.data.text)).toEqual([turn, turn]);
+    expect(writer.system).toMatch(/monthly expenses/i);
+    expect(writer.system).toMatch(/unverified.*first.*condition.*confirm.*balance/i);
   });
 });

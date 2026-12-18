@@ -1,3 +1,4 @@
+import { language, wrongLanguage } from "./language.ts";
 import { isRoom, type Room } from "../rooms.ts";
 // The Session loop: Rounds → Personas → Moderator → Synthesis (docs/v1.md §5). Runs in-process, no queue.
 import { and, asc, desc, eq, inArray, isNull, max, sum } from "drizzle-orm";
@@ -283,6 +284,7 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
 
   async function run(info: RunInfo, prepaid: Prepaid) {
     const { id, snap } = info;
+    const expected = language(info.topic);
     const topic = topicWithAnswers(info.topic, snap.answers);
     const meter = costMeter(id, { total: prepaid.cost, costUnknown: prepaid.costUnknown });
     const transcript: TranscriptLine[] = [];
@@ -306,12 +308,13 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
               : openingPrompt(topic);
             const res = await retrying(async () => {
               const r = await llm.complete(p.model, {
-                system: personaSystem(snap.tableName, p),
+                system: personaSystem(snap.tableName, p, expected),
                 prompt,
                 reasoning: "low",
                 maxTokens: TURN_WORDS * 10, // ~3x the word cap in tokens, plus room for low reasoning
               });
-              // ponytail: an empty turn (e.g. only <think>) counts as a failure; its cost is not counted.
+              meter.spend(r.cost, r.costUnknown);
+              if (wrongLanguage(expected, r.text)) throw new Error("wrong turn language");
               if (!r.text) throw new Error("empty turn");
               return r;
             }).catch((err) => {
@@ -320,7 +323,6 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
               return null;
             });
             if (!res) return null;
-            meter.spend(res.cost, res.costUnknown);
             // Each turn goes out whole, in the order it arrives.
             emit(id, "turn", {
               round,
