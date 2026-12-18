@@ -30,18 +30,18 @@ colors:
   seat-rose-light: "#e0559f"
 typography:
   display:
-    fontFamily: "Bricolage Grotesque Variable, system-ui, sans-serif"
-    fontSize: "3rem"
-    fontWeight: 800
+    fontFamily: "Space Grotesk Variable, system-ui, sans-serif"
+    fontSize: "3.375rem"
+    fontWeight: 700
     lineHeight: 1
-    letterSpacing: "-0.05em"
+    letterSpacing: "-0.025em"
   headline:
-    fontFamily: "Bricolage Grotesque Variable, system-ui, sans-serif"
+    fontFamily: "Space Grotesk Variable, system-ui, sans-serif"
     fontSize: "1.5rem"
     fontWeight: 700
     lineHeight: 1.33
   title:
-    fontFamily: "Bricolage Grotesque Variable, system-ui, sans-serif"
+    fontFamily: "Space Grotesk Variable, system-ui, sans-serif"
     fontSize: "1rem"
     fontWeight: 700
     lineHeight: 1.5
@@ -124,11 +124,44 @@ components:
 
 ## Overview
 
-**Creative North Star: "A Sala de Coro"**
+### Mirante 07, Café da Chuva e Farol da Maré
 
-Polifonia é várias vozes soando juntas sem se confundir. A interface é a sala: um palco silencioso, neutro, quase sem cor, que existe para que cada Persona seja ouvida com o seu próprio timbre. Esse timbre é visual. Cada Persona tem uma cor e uma forma (▲ ● ◆ ■ ⬟ ★), e são as únicas coisas na tela que brilham. Quando as vozes se juntam, viram o gradiente que contorna a caixa do Tema e pinta a palavra "Tema". É o acorde do coro.
+A [jornada no Doop](https://doop.design/c/q-8JUxyXxZ/proto?page=GB4oTR70_z) e os [relatórios A4](https://doop.design/c/q-8JUxyXxZ/proto?page=-lRDhMlyKh) orientam as telas de Sessão.
+Os cenários, os seis avatares e os ícones ficam em `src/web/rooms/art`.
+As cores da interface e as variações da Síntese ficam em `src/web/rooms/journey.css`.
 
-O resto é contido de propósito. As superfícies são planas e escalonadas por tom, com bordas finas e cantos generosos. A tipografia faz a hierarquia. A Bricolage Grotesque, condensada e expressiva, dá nome às coisas. A DM Sans carrega a leitura. A JetBrains Mono anota o lado técnico (modelo, custo) em voz baixa, como a partitura ao lado da música. O escuro é o palco principal, e o claro é a mesma sala com as luzes acesas.
+A sala inicial pertence à Sessão.
+O navegador lembra a última troca por Sessão.
+A troca de sala preserva rodada, fala e estado de reprodução.
+A marca do login, com quatro barras coloridas e o nome polifonia, aparece em todas as páginas, inclusive no debate em telas pequenas.
+A apresentação em `/` estende a paisagem do Mirante até as bordas da página e permite explorar quatro Sessões de exemplo sem login ou chamadas a modelos.
+Cada Tema apresenta a Síntese em papel claro, com fontes que abrem a fala da Rodada correspondente.
+O PDF reúne a Síntese e a transcrição das duas Rodadas no idioma escolhido.
+A prévia das salas mantém as Personas da Mesa selecionada.
+A instalação pública mostra quatro etapas numeradas, com navegação vertical no desktop e horizontal no celular.
+O terminal permite copiar uma etapa ou todos os comandos.
+As capas dos guias no GitHub usam a marca, os títulos e as salas do site no idioma do documento.
+As quatro Personas alternam falas enquanto a Mesa está visível e o navegador permite animações.
+O app instalado fica em `/app/`.
+Na leitura, a cena e o painel de fala ficam lado a lado no desktop e empilhados no celular.
+O painel acompanha a fala longa sem deslocar a página, respeitando a preferência por movimento reduzido.
+As falas avançam automaticamente, sem botão de pausa ou contagem regressiva, inclusive com movimento reduzido.
+Ao abrir uma fala completa, o texto escolhido permanece no diálogo enquanto a conversa segue ao fundo.
+O painel avisa quando o servidor começa a gerar a Síntese e abre o resultado assim que fica pronto.
+Em “Rever debate”, o painel indica a posição da fala na conversa e volta à Síntese no fim da reprodução.
+
+A interface mantém a base da Sala de Coro.
+
+Cada cadeira identifica uma Persona por nome, cor e personagem.
+A mesma identidade acompanha a preparação, a fala, as fontes e o relatório.
+
+O resto é contido de propósito.
+As superfícies são planas e escalonadas por tom, com bordas finas e cantos generosos.
+A tipografia faz a hierarquia.
+A Space Grotesk destaca títulos e nomes na Sala de Coro.
+A DM Sans carrega a leitura.
+A JetBrains Mono anota o lado técnico (modelo, custo) em voz baixa, como a partitura ao lado da música.
+O escuro é o palco principal, e o claro é a mesma sala com as luzes acesas.
 
 A densidade é de conversa, não de painel de controle. Os balões de fala, os cartões de Persona e a Síntese pedem leitura, então há espaço para respirar.
 
@@ -163,16 +196,18 @@ Uma paleta de cinzas quase sem matiz, onde seis cores saturadas são reservadas 
 
 ## Typography
 
-**Display Font:** Bricolage Grotesque Variable (com system-ui)
+**Display Font:** Space Grotesk Variable (com system-ui)
 **Body Font:** DM Sans Variable (com system-ui)
 **Label/Mono Font:** JetBrains Mono Variable (com ui-monospace)
 
-**Character:** a Bricolage é editorial e um pouco excêntrica: dá personalidade a nomes e títulos sem gritar. A DM Sans é geométrica e calma para ler, e a JetBrains Mono marca o que é dado técnico.
+**Character:** a Space Grotesk diferencia os títulos do texto das falas.
+A DM Sans é geométrica e calma para ler, e a JetBrains Mono marca o que é dado técnico.
 
 ### Hierarchy
-- **Display** (800, 3rem, 1, -0.05em): o título "Qual é o Tema?" do Início. Uma vez por tela, no máximo.
+- **Display** (700, 2.25rem no celular e 3.375rem no desktop, 1, -0.025em): o título "Qual é o Tema?" do Início.
+Uma vez por tela, no máximo.
 - **Headline** (700, 1.5rem): títulos de seção (Admin, Personas, cabeçalhos da Síntese).
-- **Title** (700, 1rem, Bricolage): nomes de Persona, de Mesa e de cartão.
+- **Title** (700, 1rem, Space Grotesk): nomes de Persona, de Mesa e de cartão.
 - **Body Lead** (400, 1.25rem, 1.375): o texto do Tema dentro do composer.
 - **Body** (400, 0.875rem): o texto padrão, inclusive os Interesses e os formulários.
 - **Leitura** (400, 0.9375rem, 1.625): as falas e os itens da Síntese, o texto que se lê de ponta a ponta. Classe `text-reading`.
@@ -183,15 +218,16 @@ Uma paleta de cinzas quase sem matiz, onde seis cores saturadas são reservadas 
 
 ## Layout
 
-- **Desktop (≥1024px):** três colunas, `250px · 1fr · 290px`, com 14px de vão e 14px de margem.
-  - **Esquerda:** "+ Novo Tema", o histórico de Sessões e o menu do usuário no pé. Fica fixa com rolagem própria.
-  - **Centro:** o conteúdo. No Início, a coluna tem largura máxima de 768px.
-  - **Direita:** o painel de estado da Sessão.
-- **Abaixo de 1024px:** as colunas empilham, e o painel direito some.
+No desktop, o cenário fica ao lado da fala e dos controles.
+Até 900px, ele aparece acima deles.
+A escolha de sala passa de três colunas para três linhas com miniaturas à esquerda.
+
 - **Leitura:** balões de fala e a faixa do Moderador têm no máximo 620px de largura.
 - **Grades de cartões** (Personas e Mesas prontas): uma coluna no celular e duas a partir de 640px, com 12px de vão.
 - **Toque** (`pointer: coarse`): todo controle pequeno ganha uma área de toque de 44px pela classe `.hit`, sem mudar o visual. Itens de menu e linhas de lista crescem de verdade (`pointer-coarse:py-2.5`), para que a área de um não invada a do vizinho. Campos têm 16px de fonte abaixo de `md`, para o iOS não dar zoom.
-- **Impressão:** o layout vira uma coluna, sem os painéis laterais, e a Síntese impressa usa sempre o tema claro.
+O PDF usa capa escura e páginas claras com a paleta da sala escolhida.
+Cada seção pode ocupar mais de uma folha.
+As referências apontam para as falas quando a transcrição está incluída.
 
 ## Elevation & Depth
 
@@ -246,8 +282,9 @@ As bordas são sempre de 1px. A exceção é a provocação do Moderador, numa f
 - **Nunca `<select>` nativo:** ele quebra o palco no escuro.
 
 ### Navigation
-- **Coluna esquerda:** "+ Novo Tema" no topo e a lista de Sessões como num app de chat. A Sessão ativa fica com fundo Relevo.
-- **Menu do usuário no pé:** Início, Personas, Mesas, Admin, Idioma, Tema e Sair, num menu que abre para cima.
+
+A barra superior dá acesso ao Início, às Sessões, às Mesas e às Personas.
+O menu da conta reúne idioma, aparência, animações das salas, administração e saída.
 
 ### Glyph da Persona (signature)
 É a assinatura do sistema: um círculo na cor da cadeira, com a forma em `#111` no centro e o Halo da Voz. O tamanho padrão é 36px, com 30px nos cartões, e a forma ocupa 42% do diâmetro. O Glyph é decorativo (`aria-hidden`), porque o nome da Persona sempre o acompanha em texto.
@@ -260,10 +297,13 @@ Fica entre as Rodadas: uma faixa de raio de 18px, com borda tracejada `foregroun
 
 ## Motion
 
-O movimento só explica estado e continuidade. Não há coreografia de entrada nem efeito decorativo. Tudo fica em `src/web/index.css`, em CSS puro.
+O Mirante anima a iluminação, o Café anima chuva, vapor e o gato, e o Farol anima o feixe de luz, o barco e a maré.
+O mapa do Farol acende conforme entram as falas.
+Os efeitos de cena ficam em `src/web/rooms/scene.css` e param na impressão ou quando a pessoa prefere movimento reduzido.
+Os controles de leitura continuam disponíveis.
 - **Digitando:** três pontos na cor da cadeira, saltando em sequência (`typing-hop`, 1s, defasagem de 0.15s).
 - **Fala chegando:** o balão sobe 6px e aparece (`turn-in`, 280ms), no lugar dos pontos.
-- **Síntese chegando:** o momento para o qual a Sessão inteira trabalha. Sobe 14px e aparece (`synthesis-in`, 520ms). É o único movimento longo do app.
+- **Síntese chegando:** o momento para o qual a Sessão inteira trabalha. Sobe 14px e aparece (`synthesis-in`, 520ms).
 - **Menus:** crescem a partir do gatilho, de 96% para 100%, em 160ms (`menu-pop`), e somem em 100ms.
 - **Curva:** `cubic-bezier(0.16, 1, 0.3, 1)` nas entradas, sem bounce. A saída é sempre mais rápida que a entrada.
 - **Movimento reduzido** (`prefers-reduced-motion: reduce`): nada se desloca. Os pontos pulsam só em opacidade (`typing-breathe`, 1.6s), as entradas viram fade, e o salto até a fonte de uma conclusão é instantâneo.

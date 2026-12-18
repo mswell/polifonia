@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { ChatgptProvider, localInstall } from "../Chatgpt";
 import { api, COMPATIBLE, useErrorText, type CatalogModel, type EnabledModel, type ModelRef, type ModelsInfo, type ProvidersInfo } from "../api";
 import { useMoney, useT } from "../i18n";
 import { ModelSelect } from "../library/ModelSelect";
@@ -34,6 +35,7 @@ export function AdminPage({ onChange, me }: { onChange: () => void; me: string }
   const providerName = useProviderName();
   const [providers, setProviders] = useState<ProvidersInfo | null>(null);
   const [models, setModels] = useState<ModelsInfo | null>(null);
+  const [planConnected, setPlanConnected] = useState(false);
   const [loadError, setLoadError] = useState(false);
 
   const [tab, setTab] = useState<TabId>("providers");
@@ -42,7 +44,7 @@ export function AdminPage({ onChange, me }: { onChange: () => void; me: string }
     setLoadError(false);
     Promise.all([
       api<ProvidersInfo>("GET", "/api/admin/providers"),
-      api<ModelsInfo>("GET", "/api/models"),
+      api<ModelsInfo>("GET", "/api/admin/models"),
     ])
       .then(([p, m]) => {
         setProviders(p);
@@ -100,7 +102,7 @@ export function AdminPage({ onChange, me }: { onChange: () => void; me: string }
   }
 
   const tabLabels: Record<TabId, string> = {
-    providers: `${t("admin.providers")} (${connected.length})`,
+    providers: `${t("admin.providers")} (${connected.length + Number(planConnected)})`,
     models: t("admin.defaults"),
     accounts: t("admin.accounts"),
   };
@@ -147,6 +149,7 @@ export function AdminPage({ onChange, me }: { onChange: () => void; me: string }
       {tab === "providers" && (
         <div id="admin-panel-providers" role="tabpanel" aria-labelledby="admin-tab-providers">
           <section className="grid gap-3">
+            {localInstall && <ChatgptProvider onChange={onChange} onConnected={setPlanConnected} />}
             {orderedProviders.map((p) => (
               <div key={p.id} role="group" aria-label={providerName(p)} className={card}>
                 <div className="flex items-baseline justify-between gap-3">

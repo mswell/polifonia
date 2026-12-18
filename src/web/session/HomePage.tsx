@@ -10,13 +10,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { ChevronDown } from "lucide-react";
+import { ArrowRight, ChevronDown, History, LoaderCircle } from "lucide-react";
 import { ErrorLine } from "../admin/ProviderForms";
-import { builtInTables } from "../../server/built-in-tables.ts";
+import { builtInTables, spreadModels } from "../../server/built-in-tables.ts";
 import { api, useErrorText, type ModelRef, type ModelsInfo, type Table } from "../api";
 import { useCostText, useLocale, useMoney, useT, type Cost } from "../i18n";
 import { ModelSelect } from "../library/ModelSelect";
 import { TableReview, type ReviewedPersona } from "../library/TableReview";
+import { rooms, type Room } from "../../rooms";
+import { Scene, Portrait } from "../rooms/Scene";
 import { Glyph, SeatDots } from "./SessionPage";
 
 const SUGGEST = "suggest";
@@ -42,15 +44,16 @@ type Draft = {
   synthesisModel: ModelRef | null;
   spendingLimit: number;
   /** Cost of the first suggestion. */
-  callCost: Cost;
+  callCost?: Cost;
+  name?: string;
   savedTableId?: string;
 };
 
-/** The Table's questions before the Session; `id` is null when asking failed (the Session starts without them). */
+/** The Table's questions before the Session; `id` is null when asking failed (the person can still start). */
 type Questions = { id: string | null; list: { persona: string; text: string }[]; answers: string[]; cost: Cost | null };
 
 /** "What is the Topic?", then a suggested Table assembled on the same screen, or a saved or built-in one (docs/v1.md §10). */
-export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted: (id: string) => void }) {
+export function HomePage({ models, initialTable, onStarted }: { initialTable?: string; models: ModelsInfo; onStarted: (id: string) => void }) {
   const t = useT();
   const costText = useCostText();
   const money = useMoney();
@@ -58,10 +61,14 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
   const errorText = useErrorText();
   const [tables, setTables] = useState<Table[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [choice, setChoice] = useState(SUGGEST);
-  const [topic, setTopic] = useState("");
+  const [choice, setChoice] = useState(initialTable ?? SUGGEST);
+  const [step, setStep] = useState<"topic" | "review" | "questions" | "rooms">("topic");
+  const [skipAnswers, setSkipAnswers] = useState(false);
+  const [selectedRoom, setSelectedRoom] = useState<Room>("mirante");
+  const [topic, setTopic] = useState(builtIn.find((r) => r.id === initialTable)?.topic ?? "");
   const [draft, setDraft] = useState<Draft | null>(null);
   /** Suggestion calls behind the draft: their cost joins the Session's total. */
+  const [draftIds, setDraftIds] = useState<string[]>([]);
   const [suggestionIds, setSuggestionIds] = useState<string[]>([]);
   const [busy, setBusy] = useState<string | null>(null); // what is running: "assemble", "start", a seat…
   const [error, setError] = useState<string | null>(null);
@@ -71,9 +78,17 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
 
   useEffect(() => {
     api<{ tables: Table[] }>("GET", "/api/tables")
-      .then((r) => setTables(r.tables))
+      .then((r) => {
+        setTables(r.tables);
+        if (initialTable && !builtIn.some(b => b.id === initialTable) && !r.tables.some(tb => tb.id === initialTable && !tb.incomplete)) setChoice(SUGGEST);
+      })
       .catch((err) => setLoadError(errorText(err)));
   }, []);
+
+  useEffect(() => {
+    document.getElementById("choir-step")?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }, [step]);
 
   const edit = (change: (d: Draft) => Draft) => {
     setDraft((d) => d && { ...change(d), savedTableId: undefined });
@@ -93,19 +108,20 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
     }
   }
 
-  async function assemble() {
-    const r = await api<Cost & { id: string; personas: DraftPersona[] }>("POST", "/api/suggestions", { topic });
+  async function assemble(localOnly = false) {
+    const r = await api<Cost & { id: string; personas: DraftPersona[] }>("POST", "/api/suggestions", { topic, localOnly });
     setQuestions(null);
     setSuggestionIds([r.id]); // a new draft: earlier calls (maybe for another Topic) don't join this Session
+    const localModel = localOnly ? r.personas[0].model : undefined;
     const d: Draft = {
       personas: r.personas,
-      moderatorModel: models.defaults.intermediate,
-      synthesisModel: models.defaults.strong,
+      moderatorModel: localModel ?? models.defaults.intermediate,
+      synthesisModel: localModel ?? models.defaults.strong,
       spendingLimit: models.spendingLimit,
       callCost: r,
     };
     setDraft(d);
-    return { draft: d, id: r.id };
+    setStep("review");
   }
 
   /** "Swap" when `seat` is given, "Add" otherwise: one call that takes the other Personas into account. */
@@ -113,22 +129,39 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
     running(`seat-${seat ?? "new"}`, async () => {
       const r = await api<Cost & { id: string; persona: DraftPersona }>("POST", "/api/suggestions/persona", {
         topic,
-        personas: draft!.personas,
+        personas: activePersonas,
+        localOnly: allLocal,
         replace: seat,
       });
-      setSuggestionIds((ids) => [...ids, r.id]);
+      recordReview(r.id);
       const persona = { ...r.persona, callCost: r };
-      edit((d) => ({
-        ...d,
-        personas: seat === undefined ? [...d.personas, persona] : d.personas.map((p, i) => (i === seat ? persona : p)),
-      }));
+      seatPersona(persona, seat);
     });
 
-  /** A Persona accepted from the Table review joins the draft, in place of a seat on a full Table. */
-  const acceptReviewed = ({ replaces, ...p }: ReviewedPersona) => {
-    if (replaces === null && draft!.personas.length >= MAX_PERSONAS) throw { error: "persona_count" };
-    edit((d) => ({ ...d, personas: replaces === null ? [...d.personas, p] : d.personas.map((x, i) => (i === replaces ? p : x)) }));
-  };
+  function recordReview(id: string) {
+    setSuggestionIds(ids => [...ids, id]);
+  }
+
+  // Editing a ready or saved Table forks a session draft. The library stays intact.
+  function seatPersona(persona: DraftPersona, seat?: number) {
+    if (seat === undefined && activePersonas.length >= MAX_PERSONAS) throw { error: "persona_count" };
+    const personas = seat === undefined ? [...activePersonas, persona] : activePersonas.map((p, i) => i === seat ? persona : p);
+    if (choice === SUGGEST) {
+      edit(d => ({ ...d, personas }));
+    } else {
+      setDraft({
+        name: choiceName, personas, spendingLimit: saved?.spendingLimit ?? models.spendingLimit,
+        moderatorModel: saved?.moderatorModel ?? models.defaults.intermediate,
+        synthesisModel: saved?.synthesisModel ?? models.defaults.strong,
+      });
+      setChoice(SUGGEST);
+      setQuestions(null);
+      setUnavailable(null);
+    }
+    setStep("review");
+  }
+
+  const acceptReviewed = ({ replaces, ...p }: ReviewedPersona) => seatPersona(p, replaces ?? undefined);
 
   async function savePersona(p: DraftPersona) {
     if (p.savedId) return p.savedId;
@@ -156,38 +189,49 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
   async function ask(): Promise<Questions> {
     const tableRef = choice === SUGGEST && draft ? { personas: draft.personas } : { tableId: choice };
     try {
-      const r = await api<Cost & { id: string; questions: Questions["list"] }>("POST", "/api/suggestions/questions", { topic, ...tableRef });
+      const r = await api<Cost & { id: string; questions: Questions["list"] }>("POST", "/api/suggestions/questions", { topic, ...tableRef, localOnly: allLocal });
       return { id: r.id, list: r.questions, answers: r.questions.map(() => ""), cost: r };
     } catch {
       return { id: null, list: [], answers: [], cost: null };
     }
   }
 
-  /** The first click asks the Table's questions; with any to answer, the next click (or "Skip") starts. */
-  async function start(useDefaultForUnavailable = false, skip = false) {
-    setError(null);
-    let q = questions;
-    if (!q) {
+  // Consultation is a separate call. Returning to an unchanged Table reuses its answers.
+  async function consult() {
+    if (!questions) {
       setBusy("asking");
-      q = await ask();
-      setQuestions(q);
-      if (q.list.length) return setBusy(null);
+      setQuestions(await ask());
+      setBusy(null);
     }
+    setStep("questions");
+  }
+
+  function chooseRoom(skip: boolean) {
+    setSkipAnswers(skip);
+    setUnavailable(null);
+    setStep("rooms");
+  }
+
+  async function start(room: Room, useDefaultForUnavailable = false) {
+    setSelectedRoom(room);
+    setError(null);
+    const q = questions;
+    if (!q) return;
     setBusy("start");
     try {
-      const answers = skip ? [] : q.list.map((x, i) => ({ persona: x.persona, question: x.text, answer: q.answers[i] }));
+      const answers = skipAnswers ? [] : q.list.map((x, i) => ({ persona: x.persona, question: x.text, answer: q.answers[i] }));
       const asked = q.id ? [q.id] : [];
       // The Table is always on screen before this click: a draft from the Topic, or a saved or built-in one.
       const body =
         choice === SUGGEST && draft
           ? {
               topic,
-              table: { name: t("home.suggestedTable"), personas: draft.personas, moderatorModel: draft.moderatorModel, synthesisModel: draft.synthesisModel, spendingLimit: draft.spendingLimit },
+              table: { name: draft.name ?? t("home.suggestedTable"), personas: draft.personas, moderatorModel: draft.moderatorModel, synthesisModel: draft.synthesisModel, spendingLimit: draft.spendingLimit },
               suggestionIds: [...suggestionIds, ...asked],
               answers,
             }
-          : { topic, tableId: choice, useDefaultForUnavailable, suggestionIds: asked, answers };
-      const r = await api<{ session: { id: string } }>("POST", "/api/sessions", body);
+          : { topic, tableId: choice, useDefaultForUnavailable, suggestionIds: [...suggestionIds, ...asked], answers };
+      const r = await api<{ session: { id: string } }>("POST", "/api/sessions", { ...body, room });
       onStarted(r.session.id);
     } catch (err) {
       const e = err as { error?: string; personas?: string[]; moderator?: boolean; synthesis?: boolean };
@@ -219,45 +263,79 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
   const [before, after] = t("home.title", { topic: "\u0000" }).split("\u0000");
   const saved = tables.find((tb) => tb.id === choice);
   const ready = builtIn.find((r) => r.id === choice);
-  const choiceName = choice === SUGGEST ? t("home.suggest") : (saved ?? ready)?.name;
+  const choiceName = choice === SUGGEST ? (draft?.name ?? t(draft ? "home.suggestedTable" : "home.suggest")) : (saved ?? ready)?.name;
   const pick = (id: string) => {
+    if (choice === id) return;
+    if (choice === SUGGEST) setDraftIds(suggestionIds);
+    setSuggestionIds(id === SUGGEST ? draftIds : []);
     setChoice(id);
+    setStep("topic");
     setUnavailable(null);
     setQuestions(null);
   };
   // Cost before the click that spends it (PRODUCT.md, "Custo sempre à vista"). Built-in Tables get the default limit.
   const limit = money(choice === SUGGEST ? (draft?.spendingLimit ?? models.spendingLimit) : (saved?.spendingLimit ?? models.spendingLimit));
-  const estimate = models.estimate;
-  const costLine = !estimate
-    ? withMono(t("home.costLimit", { limit: "\u0000limit\u0000" }), { limit })
-    : estimate.free
-      ? withMono(t("home.costFree", { limit: "\u0000limit\u0000" }), { limit })
-      : withMono(t("home.cost", { cost: "\u0000cost\u0000", limit: "\u0000limit\u0000" }), { cost: money(estimate.usd), limit });
-  const modelName = (m: ModelRef) => models.models.find((x) => x.provider === m.provider && x.id === m.model)?.name ?? m.model;
-  // One path: the Topic, then the Table and its cost on screen, then "Start Session" (no paid call before you see the Table).
-  const tableShown = choice === SUGGEST ? !!draft : !!(saved ?? ready);
-  const shownPersonas: { name: string; role: string; stake: string; model?: ModelRef }[] = saved?.personas ?? ready?.personas ?? [];
-
+  const picks = spreadModels(models.models, ready?.personas.length ?? 0);
+  const shownPersonas: DraftPersona[] = saved?.personas.map(p => ({ ...p, savedId: p.id })) ?? ready?.personas.map((p, i) => ({
+    ...p, values: p.values ?? null, distrusts: p.distrusts ?? null, tone: p.tone ?? null,
+    model: { provider: picks[i].provider, model: picks[i].id },
+  })) ?? [];
   const activePersonas = choice === SUGGEST && draft ? draft.personas : shownPersonas;
-  const askingMode = !!(questions && questions.list.length > 0);
+  const tableShown = activePersonas.length > 0;
+  const askingMode = step === "questions";
+  const picking = step === "rooms";
+  const reviewing = step === "review";
+  const selected = choice === SUGGEST ? draft : saved;
+  const lookup = (m: ModelRef) => models.models.find((x) => x.provider === m.provider && x.id === m.model);
+  const modelName = (m: ModelRef) => lookup(m)?.name ?? m.model;
+  const local = models.models.find((m) => m.local);
+  const allLocal = tableShown && [...activePersonas.map(p => p.model), selected?.moderatorModel ?? models.defaults.intermediate,
+    selected?.synthesisModel ?? models.defaults.strong].every(m => m && lookup(m)?.local);
+  const estimate = models.estimate;
+  const onPlan = models.defaults.strong?.provider === "chatgpt";
+  const costLine = onPlan ? t("chatgpt.cost") : allLocal
+    ? withMono(t("home.costFree", { limit: "\u0000limit\u0000" }), { limit })
+    : !estimate || estimate.free || estimate.costUnknown
+      ? withMono(t("home.costLimit", { limit: "\u0000limit\u0000" }), { limit })
+      : withMono(t("home.cost", { cost: "\u0000cost\u0000", limit: "\u0000limit\u0000" }), { cost: money(estimate.usd), limit });
+  function useLocalModels() {
+    if (!local || !tableShown) return;
+    const model = { provider: local.provider, model: local.id };
+    setChoice(SUGGEST);
+    setQuestions(null);
+    setUnavailable(null);
+    setDraft({
+      name: choiceName, personas: activePersonas.map(p => ({ ...p, model, savedId: undefined })),
+      spendingLimit: selected?.spendingLimit ?? models.spendingLimit, moderatorModel: model, synthesisModel: model,
+    });
+    setStep("review");
+  }
 
   return (
-    <section className="mx-auto max-w-4xl pb-12">
-      {!askingMode && (
-        <div className={tableShown ? "py-2 sm:py-4" : "py-4 sm:py-8"}>
-          <div className={tableShown ? "mx-auto w-full" : "mx-auto max-w-2xl"}>
-            {!tableShown && (
-              <h1 className="mb-4 text-center font-display text-4xl font-extrabold leading-none tracking-tighter sm:text-5xl">
-                {before}
-                <span className="text-gradient">{t("home.topicWord")}</span>
-                {after}
-              </h1>
-            )}
+    <section id="choir-step" tabIndex={-1} className={`mx-auto pb-12 outline-none ${askingMode ? "max-w-[880px]" : ""}`}>
+      {reviewing && (
+        <div className="choir-step mt-6">
+          <p className="room-kicker">{t("room.prepare")}</p>
+          <h1 className="font-display text-3xl font-bold sm:text-4xl">{choiceName}</h1>
+          <p className="my-4 whitespace-pre-wrap">{topic}</p>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border bg-card p-5">
+            <h2 className="font-display text-lg font-bold">{t("home.seats", { count: String(activePersonas.length) })}</h2>
+            <Button variant="outline" onClick={() => setStep("topic")} disabled={!!busy}>{t("home.editTopic")}</Button>
+          </div>
+        </div>
+      )}
+      {step === "topic" && (
+        <div className="choir-step room-home">
+          <div className="min-w-0">
+            <h1 className="mb-6 font-display text-4xl font-bold leading-none tracking-tight sm:text-[54px]">
+              {before}
+              <span className="text-gradient">{t("home.topicWord")}{after}</span>
+            </h1>
             <div className="rounded-3xl p-0.5 outline-offset-2 outline-ring focus-within:p-[3px] has-[textarea:focus-visible]:outline-2" style={{ background: "var(--gradient)" }}>
               <div className="rounded-panel bg-card px-5 py-4">
                 <textarea
                   aria-label={t("home.topicWord")}
-                  rows={tableShown ? 2 : 3}
+                  rows={3} disabled={!!busy} maxLength={4000}
                   value={topic}
                   onChange={(e) => {
                     setTopic(e.target.value);
@@ -269,17 +347,18 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
                     if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || busy || !topic.trim()) return;
                     e.preventDefault();
                     if (choice === SUGGEST && !draft) running("assemble", assemble);
+                    else if (tableShown) setStep("review");
                   }}
                   placeholder={t("home.placeholder")}
-                  className="w-full resize-none bg-transparent text-xl leading-snug outline-none placeholder:text-muted-foreground"
+                  className="w-full min-h-24 max-h-72 [field-sizing:content] resize-none bg-transparent text-[17px] leading-snug sm:text-[22px] outline-none placeholder:text-muted-foreground"
                 />
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-2 text-sm">
                     <span id="home-table-label" className="text-muted-foreground">{t("home.table")}</span>
                     <DropdownMenu>
-                      <DropdownMenuTrigger
+                      <DropdownMenuTrigger disabled={!!busy}
                         aria-labelledby="home-table-label home-table-value"
-                        className="hit flex h-8 max-w-56 items-center gap-1.5 rounded-full border border-input px-3 transition-colors hover:border-foreground/40 data-[state=open]:border-foreground/40"
+                        className="hit flex min-h-11 max-w-56 items-center gap-1.5 rounded-full border border-input px-3 transition-colors hover:border-foreground/40 data-[state=open]:border-foreground/40"
                       >
                         <span id="home-table-value" className="truncate">{choiceName}</span>
                         <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
@@ -287,7 +366,7 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
                       <DropdownMenuContent align="start" className="w-60">
                         <DropdownMenuRadioGroup value={choice} onValueChange={pick}>
                           <DropdownMenuRadioItem value={SUGGEST}>
-                            {t("home.suggest")}
+                            {draft?.name ?? t(draft ? "home.suggestedTable" : "home.suggest")}
                           </DropdownMenuRadioItem>
                           {tables.length > 0 && (
                             <>
@@ -311,47 +390,88 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
-                  {choice === SUGGEST && !draft && (
-                    <Button onClick={() => running("assemble", assemble)} disabled={!!busy || !topic.trim()}>
-                      {busy === "assemble" ? t("home.assembling") : t("home.assemble")}
-                    </Button>
-                  )}
-                  {choice === SUGGEST && draft && (
-                    <Button variant="ghost" size="sm" onClick={() => running("assemble", assemble)} disabled={!!busy || !topic.trim()}>
-                      {busy === "assemble" ? t("home.assembling") : t("home.assemble")}
-                    </Button>
-                  )}
+                  <a className="text-sm font-semibold underline underline-offset-4" href="#tables">{t("tables.title")} →</a>
                 </div>
-                {choice === SUGGEST && !draft && (
-                  <p className="mt-2 text-xs text-muted-foreground sm:text-right">{t("home.costSuggest")}</p>
-                )}
               </div>
             </div>
+            <p className="mt-5 text-sm text-muted-foreground">
+              {tableShown && <>{t("room.size", { count: String(activePersonas.length) })} · </>}{t("room.available")}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">{tableShown || onPlan ? costLine : t("home.costSuggest")}</p>
+            <div className="home-actions">
+              {tableShown ? (
+                <Button disabled={!topic.trim() || !!busy} onClick={() => setStep("review")}>{t("home.review")} <ArrowRight /></Button>
+              ) : (
+                <Button onClick={() => running("assemble", assemble)} aria-busy={busy === "assemble"} disabled={!!busy || !topic.trim()}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true" className="size-6" shapeRendering="crispEdges">
+                    <path d="M1 11h4V9h4V7h6v2h4v2h4v4h-4v2h-4v2H9v-2H5v-2H1z" fill="#8e4746" />
+                    <path d="M1 10h4V8h4V6h6v2h4v2h4v2h-4v2h-4v2H9v-2H5v-2H1z" fill="#ffcb89" />
+                    <path fill="#281d35" d="M4 2h6v6H4zM14 2h6v6h-6zM9 15h6v6H9z" />
+                    <path fill="#ff806c" d="M5 3h4v4H5z" />
+                    <path fill="#59d4ff" d="M15 3h4v4h-4z" />
+                    <path fill="#55edbd" d="M10 16h4v4h-4z" />
+                  </svg>
+                  {busy === "assemble" ? t("home.assembling") : t("home.assemble")}
+                  {busy === "assemble" ? <LoaderCircle className="motion-safe:animate-spin" /> : <ArrowRight />}
+                </Button>
+              )}
+              <Button asChild variant="outline"><a href="#sessions"><History /> {t("sessions.title")}</a></Button>
+            </div>
           </div>
+          <Scene room="mirante" people={tableShown ? activePersonas : undefined} />
+        </div>
+      )}
+      {step === "topic" && !tableShown && local && (
+        <div className="text-center">
+          <Button variant="outline" disabled={!!busy || !topic.trim()} onClick={() => running("assemble", () => assemble(true))}>
+            {t("home.local")}
+          </Button>
+        </div>
+      )}
+      {step === "topic" && tableShown && (
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <Button variant="ghost" disabled={!!busy} onClick={() => { setTopic(""); setQuestions(null); }}>{t("home.clear")}</Button>
+          <Button variant="outline" disabled={!!busy || !topic.trim()} onClick={() => { pick(SUGGEST); setDraft(null); setSuggestionIds([]); }}>{t("home.suggest")}</Button>
+          {local && !allLocal && <Button variant="ghost" disabled={!!busy || !topic.trim()} onClick={useLocalModels}>{t("home.local")}</Button>}
         </div>
       )}
       <div className="mt-2">
         <ErrorLine text={error} />
       </div>
 
-      {!askingMode && choice === SUGGEST && draft && (
+      <div role="status" className="sr-only">{busy === "assemble" ? t("home.assembling") : ""}</div>
+      {tableShown && topic.trim() && (
+        <div hidden={!reviewing} className="[&[hidden]]:hidden mt-4 flex flex-wrap items-start justify-between gap-3 rounded-panel border bg-card p-5">
+          <TableReview
+            key={JSON.stringify([topic, choice, activePersonas.map(p => p.name)])}
+            request={{ topic, localOnly: allLocal, ...(choice === SUGGEST ? { personas: activePersonas } : { tableId: choice }) }}
+            paidHint={!allLocal && !onPlan}
+            seats={activePersonas.map(p => p.name)}
+            onReviewed={recordReview}
+            onAccept={acceptReviewed}
+            disabled={!!busy}
+            onBusyChange={loading => setBusy(loading ? "review" : null)}
+          />
+          {activePersonas.length < MAX_PERSONAS && (
+            <Button variant="outline" disabled={!!busy} onClick={() => onePersona()}>
+              {busy === "seat-new" ? t("home.adding") : t("home.addPersona")}
+            </Button>
+          )}
+        </div>
+      )}
+      {reviewing && choice === SUGGEST && draft && (
         <div className="mt-3 grid gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-muted-foreground">
-              {withMono(t("home.callCost", { cost: "\u0000cost\u0000" }), { cost: costText(draft.callCost) })}
+              {draft.callCost && withMono(t("home.callCost", { cost: "\u0000cost\u0000" }), { cost: costText(draft.callCost) })}
             </p>
             <div className="flex flex-wrap items-center gap-2">
-              {draft.personas.length < MAX_PERSONAS && (
-                <Button variant="outline" size="sm" disabled={!!busy} onClick={() => onePersona()}>
-                  {busy === "seat-new" ? t("home.adding") : t("home.addPersona")}
-                </Button>
-              )}
               <Button variant="outline" size="sm" disabled={!!busy || !!draft.savedTableId} onClick={saveTable}>
                 {draft.savedTableId ? t("home.saved") : t("home.saveTable")}
               </Button>
             </div>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="choir-deck">
             {draft.personas.map((p, seat) => (
               <SeatCard key={`${seat}-${p.name}`} seat={seat} name={p.name} role={p.role} stake={p.stake}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -359,7 +479,11 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
                     {modelName(p.model)}
                     {p.callCost && ` · ${costText(p.callCost)}`}
                   </p>
-                  <div className="-mr-2 flex shrink-0 gap-1">
+                  <div className="flex flex-wrap gap-1">
+                    {draft.personas.length > 2 && (
+                      <Button variant="ghost" size="sm" disabled={!!busy} aria-label={t("home.remove", {name: p.name})}
+                        onClick={() => edit(d => ({ ...d, personas: d.personas.filter((_, i) => i !== seat) }))}>−</Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="sm"
@@ -384,13 +508,7 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
             ))}
           </div>
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <TableReview
-              request={{ topic, personas: draft.personas }}
-              seats={draft.personas.map((p) => p.name)}
-              onReviewed={(id) => setSuggestionIds((ids) => [...ids, id])}
-              onAccept={acceptReviewed}
-            />
-            <details className="pt-1">
+            <details className="pt-1" inert={!!busy}>
               <summary className="hit w-fit cursor-pointer rounded-full text-sm text-muted-foreground hover:text-foreground">{t("home.advanced")}</summary>
               <div className="mt-3 grid gap-4 sm:grid-cols-2">
                 <ModelSelect id="h-moderator" label={t("table.moderator")} value={draft.moderatorModel} models={models.models} onChange={(m) => edit((d) => ({ ...d, moderatorModel: m }))} />
@@ -401,9 +519,9 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
         </div>
       )}
 
-      {!askingMode && choice !== SUGGEST && shownPersonas.length > 0 && (
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          {shownPersonas.map((p, seat) => (
+      {reviewing && tableShown && choice !== SUGGEST && (
+        <div className="choir-deck mt-4">
+          {activePersonas.map((p, seat) => (
             <SeatCard key={`${seat}-${p.name}`} seat={seat} name={p.name} role={p.role} stake={p.stake}>
               {p.model && <p className="font-mono text-xs text-muted-foreground">{modelName(p.model)}</p>}
             </SeatCard>
@@ -411,17 +529,47 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
         </div>
       )}
 
-      {tableShown && (
-        <div className={askingMode ? "mt-2 grid gap-4" : "mt-5 grid gap-4"}>
+      {picking && questions && (
+        <div className="choir-step room-picker">
+          <p className="room-kicker">{t("room.stage")}</p>
+          <h1>{t("room.title")}</h1>
+          <p className="text-muted-foreground">{t("room.intro")}</p>
+          <div className="room-options">
+            {rooms.map(room => (
+              <button key={room} disabled={!!busy} onClick={() => start(room)}>
+                <Scene room={room} people={activePersonas} />
+                <span>
+                  <strong>{t(`room.${room}`)} →</strong>
+                  {busy === "start" && selectedRoom === room ? t("home.starting") : t(`room.${room}.hint`)}
+                </span>
+              </button>
+            ))}
+          </div>
+          <section className="my-5 grid grid-cols-1 gap-3 rounded-panel border bg-card p-5">
+            <div className="flex flex-wrap items-center gap-3">
+              {activePersonas.map((p, i) => <span className="inline-flex items-center gap-2" key={i}><Glyph seat={i} size={14} halo={false} />{p.name}</span>)}
+            </div>
+            <p>{topic}</p>
+            <p className="text-sm text-muted-foreground">{skipAnswers || !questions.answers.some(a => a.trim())
+              ? t("room.noAnswers") : questions.answers.filter(a => a.trim()).join(" · ")}</p>
+          </section>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+            <Button variant="outline" disabled={!!busy} onClick={() => { setStep("questions"); setUnavailable(null); setError(null); }}>← {t("room.back")}</Button>
+            <span className="text-sm text-muted-foreground">{costLine}</span>
+          </div>
+        </div>
+      )}
+      {tableShown && step !== "topic" && (
+        <div key={step} className={`choir-step grid grid-cols-1 gap-4 ${askingMode ? "mt-2" : "mt-5"}`}>
           {askingMode && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border bg-card px-5 py-3.5">
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-48">
                 <p className="text-xs text-muted-foreground">{choiceName}</p>
                 <p className="truncate font-display text-base font-bold" title={topic}>
                   {topic}
                 </p>
               </div>
-              <div className="flex shrink-0 items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <div className="flex items-center gap-1.5">
                   {activePersonas.map((p, seat) => (
                     <span key={`${seat}-${p.name}`} title={p.name}>
@@ -429,19 +577,20 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
                     </span>
                   ))}
                 </div>
-                <Button variant="outline" size="sm" disabled={!!busy} onClick={() => setQuestions(null)}>
+                <Button variant="outline" size="sm" disabled={!!busy} onClick={() => setStep("review")}>
                   {t("home.editTable")}
                 </Button>
               </div>
             </div>
           )}
           <div aria-live="polite">
-            {questions && questions.list.length > 0 && (
-              <div className="grid gap-4 rounded-panel border bg-card px-5 py-5">
+            {askingMode && questions && (
+              <div className="grid grid-cols-1 gap-4 py-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div>
-                    <h2 className="font-display text-base font-bold">{t("home.questions")}</h2>
-                    <p className="text-sm text-muted-foreground">{t("home.questionsHint")}</p>
+                    <p className="room-kicker">{t("room.context")}</p>
+                    <h1 className="font-display text-2xl font-bold">{t("home.questions")}</h1>
+                    <p className="text-sm text-muted-foreground">{t(questions.list.length ? "home.questionsHint" : questions.id ? "home.ready" : "home.askFailed")}</p>
                   </div>
                   {questions.cost && (
                     <p className="text-xs text-muted-foreground">
@@ -453,7 +602,7 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
                   {questions.list.map((q, i) => {
                     const qSeat = activePersonas.findIndex((p) => p.name === q.persona);
                     return (
-                      <label key={i} className="grid gap-2 text-sm">
+                      <label key={i} className="grid grid-cols-1 gap-2 rounded-panel border bg-card p-4 text-base">
                         <span className="flex items-start gap-2 leading-relaxed">
                           {qSeat >= 0 && (
                             <span className="mt-0.5 shrink-0">
@@ -472,6 +621,7 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
                         </span>
                         <textarea
                           rows={2}
+                          disabled={!!busy}
                           value={questions.answers[i]}
                           maxLength={1000}
                           placeholder={t("home.answer")}
@@ -491,18 +641,24 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
           {unavailable && (
             <div role="alert" className="rounded-panel border p-4 text-sm">
               <p>{t("home.unavailable", { names: unavailable.join(", ") })}</p>
-              <Button variant="secondary" size="sm" className="mt-3" disabled={!!busy} onClick={() => start(true)}>
+              <Button variant="secondary" size="sm" className="mt-3" disabled={!!busy} onClick={() => start(selectedRoom, true)}>
                 {t("home.useDefault")}
               </Button>
             </div>
           )}
-          <div className="flex flex-col gap-3 rounded-panel border bg-card px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+          {reviewing && <div className="space-y-2">
+            <h2 className="font-display text-xl font-bold">{t("home.before")}</h2>
+            {!questions && !allLocal && <p className="text-sm">{t("home.askCost")}</p>}
+            {allLocal && <p className="text-sm text-muted-foreground">{t("home.localHint")}</p>}
+          </div>}
+          {!picking && <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              {choice === SUGGEST && draft && (
-                <label className="flex items-center gap-2 text-sm">
+              {reviewing && choice === SUGGEST && draft && (
+                <label className="flex flex-wrap items-center gap-2 text-sm">
                   {t("table.spendingLimit")}
                   <Input
                     type="number"
+                    disabled={!!busy}
                     min="0.01"
                     step="0.01"
                     value={draft.spendingLimit}
@@ -513,30 +669,31 @@ export function HomePage({ models, onStarted }: { models: ModelsInfo; onStarted:
               )}
               <span className="text-xs text-muted-foreground">{costLine}</span>
             </div>
-            <div className="flex shrink-0 items-center justify-end gap-2">
-              {questions && questions.list.length > 0 && (
-                <Button variant="outline" onClick={() => start(false, true)} disabled={!!busy || !topic.trim()}>
-                  {t("home.skip")}
+            <div className="flex flex-wrap items-center justify-end gap-2 max-sm:w-full max-sm:[&>button]:flex-1">
+              {askingMode && questions && questions.list.length > 0 && (
+                <Button variant="outline" onClick={() => chooseRoom(true)} disabled={!!busy || !topic.trim()}>
+                  {t("room.skip")}
                 </Button>
               )}
-              <Button onClick={() => start()} disabled={!!busy || !topic.trim()}>
-                {busy === "asking" ? t("home.asking") : busy === "start" ? t("home.starting") : t("home.start")}
+              <Button onClick={() => reviewing ? consult() : chooseRoom(false)} disabled={!!busy || !topic.trim()}>
+                {busy === "asking" ? t("home.asking") : busy === "start" ? t("home.starting") : reviewing ? t(questions ? "home.resume" : "home.consult") : t("room.choose")}
               </Button>
             </div>
-          </div>
+          </div>}
         </div>
       )}
 
-      {!tableShown && !topic.trim() && (
+      {!tableShown && step === "topic" && (
         <div className="mt-8 flex flex-col items-center gap-3">
           <h2 className="text-xs font-medium text-muted-foreground">{t("home.builtIn")}</h2>
           <div className="flex flex-wrap justify-center gap-2">
             {builtIn.map((r) => (
               <button
                 key={r.id}
+                disabled={!!busy}
                 type="button"
                 onClick={() => {
-                  setTopic(r.topic);
+                  if (!topic.trim()) setTopic(r.topic);
                   pick(r.id);
                 }}
                 className="hit flex items-center gap-2 rounded-full border border-input bg-card px-4 py-2 text-sm transition-colors hover:border-foreground/40"
@@ -570,12 +727,12 @@ export function SeatCard({ seat, name, role, stake, children }: { seat: number; 
     <div
       role="group"
       aria-label={name}
-      className="flex h-full flex-col gap-3 rounded-panel border bg-card p-4"
+      className="room-seat flex h-full min-w-0 flex-col gap-3 rounded-panel border bg-card p-4"
     >
       <div className="flex items-center gap-3">
-        <Glyph seat={seat} size={30} />
+        <Portrait seat={seat} />
         <div className="min-w-0">
-          <b className="font-display">{name}</b>
+          <b className="font-display text-xl" style={{color: `color-mix(in srgb, var(--seat-${seat}) 67%, var(--foreground))`}}>{name}</b>
           {role && role !== name && <p className="text-xs text-muted-foreground">{role}</p>}
         </div>
       </div>

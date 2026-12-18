@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
 import { AdminPage } from "./admin/AdminPage";
 import { FirstConnect } from "./admin/FirstConnect";
-import { api, type ModelsInfo, type SessionSummary } from "./api";
+import { PlanNotice } from "./Chatgpt";
+import { api, setDisplayedConnection, type ModelsInfo, type SessionSummary } from "./api";
 import { authClient } from "./auth-client";
-import { LinkScreen, LoginScreen, SetupScreen } from "./AuthScreens";
+import { LinkScreen, LoadError, LoadingNotice, LoginScreen, SetupScreen } from "./AuthScreens";
 import { PersonasPage } from "./library/PersonasPage";
+import { SessionsPage } from "./session/SessionsPage";
 import { HomePage } from "./session/HomePage";
-import { SessionBar, SessionChat, SessionPanel, useSessionEvents } from "./session/SessionPage";
+import { SessionChat, useSessionEvents } from "./session/SessionPage";
 import { TablesPage } from "./library/TablesPage";
 import { isLocale, LocaleProvider, useT } from "./i18n";
 import { Shell } from "./Shell";
@@ -21,31 +22,6 @@ function useHash() {
     return () => removeEventListener("hashchange", on);
   }, []);
   return hash;
-}
-
-function LoadingNotice() {
-  const t = useT();
-  return (
-    <main className="grid min-h-screen place-items-center p-4">
-      <p role="status" className="text-sm text-muted-foreground">
-        {t("common.loading")}
-      </p>
-    </main>
-  );
-}
-
-function LoadError({ onRetry }: { onRetry: () => void }) {
-  const t = useT();
-  return (
-    <main className="grid min-h-screen place-items-center p-4">
-      <div role="alert" className="grid max-w-sm justify-items-center gap-3 rounded-panel border bg-card p-6 text-center">
-        <p className="text-sm text-destructive">{t("common.loadFailed")}</p>
-        <Button variant="outline" size="sm" onClick={onRetry}>
-          {t("common.retry")}
-        </Button>
-      </div>
-    </main>
-  );
 }
 
 export function App() {
@@ -64,7 +40,8 @@ export function App() {
   useEffect(loadSetup, [loadSetup]);
 
   const user = session.data?.user;
-  const locale = isLocale(user?.locale) ? user.locale : browserLocale();
+  const [guestLocale, setGuestLocale] = useState(() => browserLocale());
+  const locale = isLocale(user?.locale) ? user.locale : guestLocale;
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
@@ -92,7 +69,7 @@ export function App() {
         }}
       />
     );
-  else if (!user) screen = <LoginScreen onDone={() => session.refetch()} />;
+  else if (!user) screen = <LoginScreen onDone={() => session.refetch()} onLocale={setGuestLocale} />;
   else screen = <SignedIn user={user} locale={locale} hash={hash} onSignOut={() => session.refetch()} />;
 
   return <LocaleProvider value={locale}>{screen}</LocaleProvider>;
@@ -108,7 +85,7 @@ function SignedIn({ user, locale, onSignOut, hash }: { user: User; locale: Retur
   const loadModels = useCallback(() => {
     setModelsError(false);
     api<ModelsInfo>("GET", "/api/models")
-      .then(setModels)
+      .then(data => { setDisplayedConnection(data); setModels(data); })
       .catch(() => setModelsError(true));
   }, []);
   useEffect(loadModels, [loadModels]);
@@ -122,7 +99,8 @@ function SignedIn({ user, locale, onSignOut, hash }: { user: User; locale: Retur
 
   // Each route names the tab (a Session names it after its Topic, in SessionChat) and, after a move, takes the focus
   // to the content, so a screen reader starts reading the new page instead of a menu item that is gone.
-  const section = { "#personas": t("personas.title"), "#tables": t("tables.title"), "#admin": t("admin.title") }[hash];
+  const admin = hash === "#admin" || hash.startsWith("#admin/chatgpt/") || hash === "#chatgpt";
+  const section = admin ? t("admin.title") : { "#sessions": t("sessions.title"), "#personas": t("personas.title"), "#tables": t("tables.title") }[hash];
   useEffect(() => {
     if (!hash.startsWith("#session/")) document.title = section ? `${section} · Polifonia` : "Polifonia";
   }, [hash, section]);
@@ -145,7 +123,7 @@ function SignedIn({ user, locale, onSignOut, hash }: { user: User; locale: Retur
   const ready = !!models.defaults.strong;
 
   const sessionId = /^#session\/(.+)$/.exec(hash)?.[1];
-  if (ready && sessionId)
+  if (sessionId)
     return (
       <SessionScreen
         key={sessionId}
@@ -156,8 +134,8 @@ function SignedIn({ user, locale, onSignOut, hash }: { user: User; locale: Retur
           loadSessions();
         }}
       >
-        {(main, aside) => (
-          <Shell user={user} locale={locale} onSignOut={onSignOut} isAdmin={isAdmin} sessions={sessions} activeSessionId={sessionId} activeRoute={hash} aside={aside}>
+        {(main) => (
+          <Shell user={user} locale={locale} onSignOut={onSignOut} isAdmin={isAdmin} sessions={sessions} activeSessionId={sessionId} activeRoute={hash}>
             {main}
           </Shell>
         )}
@@ -165,7 +143,8 @@ function SignedIn({ user, locale, onSignOut, hash }: { user: User; locale: Retur
     );
 
   let content = null;
-  if (isAdmin && hash === "#admin") content = <AdminPage onChange={loadModels} me={user.email} />;
+  if (isAdmin && admin) content = <AdminPage onChange={loadModels} me={user.email} />;
+  else if (hash === "#sessions") content = <SessionsPage sessions={sessions} reload={loadSessions} />;
   else if (ready && hash === "#personas") content = <PersonasPage models={models} />;
   else if (ready && hash === "#tables") content = <TablesPage models={models} />;
   else if (!ready && isAdmin)
@@ -181,6 +160,8 @@ function SignedIn({ user, locale, onSignOut, hash }: { user: User; locale: Retur
   else
     content = (
       <HomePage
+        key={hash}
+        initialTable={hash.startsWith("#table/") ? hash.slice(7) : undefined}
         models={models}
         onStarted={(id) => {
           loadSessions();
@@ -191,6 +172,8 @@ function SignedIn({ user, locale, onSignOut, hash }: { user: User; locale: Retur
 
   return (
     <Shell user={user} locale={locale} onSignOut={onSignOut} isAdmin={isAdmin} sessions={sessions} activeRoute={hash}>
+      {models.defaults.strong?.provider === "chatgpt" && !admin &&
+        <div className="mt-3 text-center print:hidden"><PlanNotice /></div>}
       {content}
     </Shell>
   );
@@ -206,17 +189,11 @@ function SessionScreen({
   id: string;
   onEnded: () => void;
   onDeleted: () => void;
-  children: (main: ReactNode, aside: ReactNode) => ReactNode;
+  children: (main: ReactNode) => ReactNode;
 }) {
   const { state, reload } = useSessionEvents(id);
   useEffect(() => {
     if (state.ended) onEnded();
   }, [state.ended, onEnded]);
-  const main = (
-    <>
-      <SessionChat id={id} state={state} reload={reload} onDeleted={onDeleted} />
-      <SessionBar id={id} state={state} />
-    </>
-  );
-  return <>{children(main, <SessionPanel id={id} state={state} />)}</>;
+  return <>{children(<SessionChat id={id} state={state} reload={reload} onDeleted={onDeleted} />)}</>;
 }

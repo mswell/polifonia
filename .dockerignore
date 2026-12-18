@@ -7,3 +7,11 @@ prototypes
 docs
 .claude
 .playwright-mcp
+.env*
+porkbun.json
+.vercel/
+*.db
+*.db-wal
+*.db-shm
+*.pem
+*.key

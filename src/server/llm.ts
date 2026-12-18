@@ -1,5 +1,6 @@
 // The only module that knows pi-ai (docs/v1.md §14). Everything else talks to models through here.
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { sealer } from "./sealer.ts";
 import {
   Type,
   calculateCost,
@@ -158,6 +159,22 @@ const pick = (r: ModelRef): ModelRef => ({ provider: r.provider, model: r.model 
 
 export type Reasoning = "off" | "low";
 
+export type CompletionRequest = {
+  system?: string;
+  prompt: string;
+  reasoning: Reasoning;
+  maxTokens?: number;
+  signal?: AbortSignal;
+  /** Offer one tool (JSON schema) for structured output; strict schemas where the provider supports them. */
+  tool?: { name: string; description: string; schema: Record<string, unknown> };
+};
+
+export type PersonalModel = ModelRef & {
+  issue?: string;
+  name: string;
+  complete: (req: CompletionRequest) => Promise<CompleteResult>;
+};
+
 export type CompleteResult = {
   text: string;
   /** Arguments of the requested tool, when the model called it. */
@@ -188,34 +205,14 @@ export class LlmError extends Error {
   }
 }
 
-/** AES-256-GCM with a key derived from POLIFONIA_SECRET. `open` returns null when the secret changed. */
-function sealer(secret: string) {
-  const key = Buffer.from(hkdfSync("sha256", secret, "polifonia", "credentials", 32));
-  return {
-    seal(text: string) {
-      const iv = randomBytes(12);
-      const c = createCipheriv("aes-256-gcm", key, iv);
-      const body = Buffer.concat([c.update(text, "utf8"), c.final()]);
-      return Buffer.concat([iv, c.getAuthTag(), body]).toString("base64");
-    },
-    open(sealed: string): string | null {
-      try {
-        const raw = Buffer.from(sealed, "base64");
-        const d = createDecipheriv("aes-256-gcm", key, raw.subarray(0, 12));
-        d.setAuthTag(raw.subarray(12, 28));
-        return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString("utf8");
-      } catch {
-        return null;
-      }
-    },
-  };
-}
-
 export function createLlm(db: Db, secret: string, opts: LlmOptions = {}) {
   const authContext = opts.authContext ?? defaultProviderAuthContext();
   const kinds = [...PROVIDER_KINDS, ...(opts.extraProviders ?? [])];
   const kindById = new Map(kinds.map((k) => [k.id, k]));
   const box = sealer(secret);
+  // Session loops outlive their HTTP request. Keep their selected connection isolated across concurrent runs.
+  const personal = new AsyncLocalStorage<PersonalModel>();
+  const matches = (m: PersonalModel, ref: ModelRef) => m.provider === ref.provider && m.model === ref.model;
 
   const row = (id: string) => db.select().from(providerTable).where(eq(providerTable.id, id)).get();
 
@@ -418,6 +415,7 @@ export function createLlm(db: Db, secret: string, opts: LlmOptions = {}) {
   return {
     /** Resolves once env-configured providers are connected. Await before serving requests. */
     ready,
+    withPersonalModel: (model: PersonalModel, next: () => Promise<void>) => personal.run(model, next),
 
     async providers() {
       const providers = await Promise.all(
@@ -506,18 +504,12 @@ export function createLlm(db: Db, secret: string, opts: LlmOptions = {}) {
     },
 
     /** One model call. Returns only the answer text: reasoning blocks are dropped (docs/v1.md §5). */
-    async complete(
-      ref: ModelRef,
-      req: {
-        system?: string;
-        prompt: string;
-        reasoning: Reasoning;
-        maxTokens?: number;
-        signal?: AbortSignal;
-        /** Offer one tool (JSON schema) for structured output; strict schemas where the provider supports them. */
-        tool?: { name: string; description: string; schema: Record<string, unknown> };
-      },
-    ): Promise<CompleteResult> {
+    async complete(ref: ModelRef, req: CompletionRequest): Promise<CompleteResult> {
+      const selected = personal.getStore();
+      if (selected) {
+        if (!matches(selected, ref)) throw new LlmError("model_not_enabled");
+        return selected.complete(req);
+      }
       const found = lookup(ref);
       if (!found) throw new LlmError("unknown_model", `${ref.provider}/${ref.model}`);
       const tools = req.tool && [
@@ -559,11 +551,25 @@ export function createLlm(db: Db, secret: string, opts: LlmOptions = {}) {
 
     /** Whether people may pick this model now (enabled and still in its provider's catalog). */
     isEnabled(ref: ModelRef) {
+      const selected = personal.getStore();
+      if (selected) return matches(selected, ref);
       return enabledRows().some((r) => sameRef(ref, { provider: r.providerId, model: r.modelId })) && !!lookup(ref);
     },
 
     /** Models people can pick, plus the instance defaults. */
     enabledModels() {
+      const selected = personal.getStore();
+      if (selected) {
+        const ref = pick(selected);
+        return {
+          models: [{
+            provider: ref.provider, id: ref.model, name: selected.name, vendor: ref.provider,
+            inputPrice: 0, outputPrice: 0, costUnknown: true, priceTier: null, local: false,
+            contextWindow: 0, maxTokens: 0,
+          }],
+          defaults: { strong: ref, intermediate: ref }, estimate: null, spendingLimit: defaultSpendingLimit(),
+        };
+      }
       const list = enabledRows().flatMap((r) => {
         const found = lookup({ provider: r.providerId, model: r.modelId });
         return found ? [describe(found)] : []; // ponytail: hidden when gone; "modelo indisponível" comes with Personas

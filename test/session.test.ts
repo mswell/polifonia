@@ -156,6 +156,19 @@ const rounds = (events: { type: string; data: { round: number } }[]) =>
 const ended = (events: { type: string; data: { reason: string } }[]) => events.find((e) => e.type === "session.ended")?.data.reason;
 
 describe("a Session", () => {
+  it("keeps the chosen room in history and replay, rejecting invalid rooms before starting", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    const start = (room: string) => call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T", room }, cookie);
+    expect((await start("unknown")).status).toBe(400);
+    script(faux, [summary(), summary({ continue: false })]);
+    const { session } = await json(await start("farol"));
+    const { events } = await finished(app, cookie, session.id);
+    expect(events[0].data.room).toBe("farol");
+    const { sessions } = await json(await call(app, "GET", "/api/sessions", undefined, cookie));
+    expect(sessions.map((s: { room: string }) => s.room)).toEqual(["farol"]);
+  });
+
   it("still runs Round 2 when everyone agrees at the Opening", async () => {
     const { app, cookie, faux } = await appWithFaux();
     const table = await leadership(app, cookie);
@@ -172,7 +185,7 @@ describe("a Session", () => {
       "session.started",
       "round.started", "turn", "cost", "turn", "cost", "moderator.summary", "cost",
       "round.started", "turn", "cost", "turn", "cost", "moderator.summary", "cost",
-      "synthesis", "cost",
+      "synthesis.started", "synthesis", "cost",
       "session.ended",
     ]);
   });
@@ -525,6 +538,7 @@ describe("failures", () => {
     const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
     const { events } = await finished(app, cookie, session.id);
     expect(seen.filter((s) => s.role !== "persona")).toEqual([]);
+    expect(events.some((e: Ev) => e.type === "synthesis.started")).toBe(false);
     expect(ended(events)).toBe("failure");
     expect((await call(app, "POST", `/api/sessions/${session.id}/synthesis`, undefined, cookie)).status).toBe(409);
   });
@@ -1017,6 +1031,18 @@ describe("questions before the Session", () => {
       { persona: "CEO", text: "Is there a board vote?" },
     ],
   };
+
+  it("never falls back to a remote default when local preparation was requested", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const seen = script(faux, [summary()], { asked });
+    const tb = await leadership(app, cookie);
+    const body = { topic: "Expand to Chile?", localOnly: true, tableId: tb.id, personas: tb.personas };
+    for (const route of ["", "/persona", "/review", "/questions"]) {
+      const res = await call(app, "POST", "/api/suggestions" + route, body, cookie);
+      expect((await json(res)).error).toBe("no_models");
+    }
+    expect(seen).toHaveLength(0);
+  });
 
   it("come from Personas at the Table, and their cost joins the Session", async () => {
     const { app, cookie, faux } = await appWithFaux();

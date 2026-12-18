@@ -228,7 +228,7 @@ describe("polifonia reset-password", () => {
 
     const out = resetPasswordCommand(db, ["reset-password", ADMIN.email.toUpperCase()], "https://poli.example");
     expect(out.code).toBe(0);
-    const token = /^https:\/\/poli\.example\/#link\/(\S+)$/m.exec(out.text)?.[1];
+    const token = /^https:\/\/poli\.example\/app\/#link\/(\S+)$/m.exec(out.text)?.[1];
     expect((await post(app, `/api/links/${token}`, { password: "forgot it, new one" })).status).toBe(200);
     expect((await signIn(app, { ...ADMIN, password: "forgot it, new one" })).status).toBe(200);
 

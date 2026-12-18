@@ -116,6 +116,6 @@ await server.listen();
 console.log(`
   Polifonia sandbox: ${web}
   Login: ${ADMIN.email} / ${ADMIN.password}
-  Stress-case Session: ${web}/#session/${started.session.id}
-  Screenshot: node scripts/shot.ts "${web}/#session/${started.session.id}" out.png [--mobile] [--dark] [--pt] [--pdf]
+  Stress-case Session: ${web}/app/#session/${started.session.id}
+  Screenshot: node scripts/shot.ts "${web}/app/#session/${started.session.id}" out.png [--mobile] [--dark] [--pt] [--pdf]
 `);

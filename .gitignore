@@ -7,3 +7,11 @@ data/
 eval/reports/
 .playwright-mcp/
 .claude/worktrees/
+.env*
+porkbun.json
+.vercel/
+*.db
+*.db-wal
+*.db-shm
+*.pem
+*.key

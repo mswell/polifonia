@@ -1,4 +1,4 @@
-// Suggesting Personas from the Topic (docs/v1.md §7): only on request, on the strong default.
+// Suggesting Personas from the Topic (docs/v1.md §7): only on request, using enabled models.
 // Suggested Personas live only in the page and the Session until the person saves them.
 import { Hono } from "hono";
 import { z } from "zod";
@@ -12,6 +12,10 @@ import { modelCalls } from "./session.ts";
 
 const FIRST_COUNT = 4;
 const MAX_PERSONAS = 6;
+
+const costOf = (r: { cost: number; costUnknown: boolean; strong: ModelRef }) => ({
+  cost: r.cost, costUnknown: r.costUnknown, ...(r.strong.provider === "chatgpt" ? { plan: true } : {}),
+});
 
 // Same limits as a saved Persona, so a suggestion can always be saved or started as is.
 const optional = (max: number) =>
@@ -64,14 +68,17 @@ export function suggestionRoutes(db: Db, llm: Llm, retryDelayMs: number) {
   app.onError(libraryErrors);
   const { structured } = modelCalls(llm, retryDelayMs);
 
-  /** One call on the strong default. Its cost is recorded for the account even when it fails. */
-  async function strongCall<T>(userId: string, system: string, prompt: string, tool: { name: string; description: string; schema: z.ZodType<T> }) {
-    const { models, defaults } = llm.enabledModels();
-    if (!defaults.strong || !models.length) throw new InputError({ error: "no_models" });
+  /** Local preparation must never fall back to the strong default. Its cost is recorded for the account even when it fails. */
+  async function prepare<T>(userId: string, system: string, prompt: string, tool: { name: string; description: string; schema: z.ZodType<T> }, localOnly = false) {
+    const enabled = llm.enabledModels();
+    const models = localOnly ? enabled.models.filter(m => m.local) : enabled.models;
+    if (!models.length) throw new InputError({ error: "no_models" });
+    const strong = localOnly ? { provider: models[0].provider, model: models[0].id } : enabled.defaults.strong;
+    if (!strong) throw new InputError({ error: "no_models" });
     let cost = 0;
     let costUnknown = false;
     const result = await structured(
-      defaults.strong,
+      strong,
       { system, prompt, reasoning: "low", maxTokens: 4_000 },
       tool,
       (c, unknown) => {
@@ -81,11 +88,11 @@ export function suggestionRoutes(db: Db, llm: Llm, retryDelayMs: number) {
     );
     const id = crypto.randomUUID();
     db.insert(suggestion).values({ id, userId, cost, costUnknown, createdAt: new Date() }).run();
-    return { id, result, cost, costUnknown, models, strong: defaults.strong };
+    return { id, result, cost, costUnknown, models, strong };
   }
 
-  const suggest = (userId: string, prompt: string, schema: z.ZodType<Suggested[]>) =>
-    strongCall(userId, SUGGESTION_SYSTEM, prompt, { ...PERSONAS_TOOL, schema });
+  const suggest = (userId: string, prompt: string, schema: z.ZodType<Suggested[]>, localOnly: boolean) =>
+    prepare(userId, SUGGESTION_SYSTEM, prompt, { ...PERSONAS_TOOL, schema }, localOnly);
 
   /** A saved or built-in Table (`tableId`), or the one being assembled (`personas`): 2 to 6 Personas. */
   function tableCards(body: Record<string, unknown>, userId: string): (Suggested & { model?: ModelRef })[] {
@@ -103,11 +110,12 @@ export function suggestionRoutes(db: Db, llm: Llm, retryDelayMs: number) {
 
   /** The first suggestion: 4 new Personas, the enabled models spread over them. */
   app.post("/suggestions", async (c) => {
-    const topic = topicField(await readBody(c));
-    const r = await suggest(c.get("userId"), suggestionPrompt(topic, FIRST_COUNT), personasSchema(FIRST_COUNT, []));
-    if (!r.result) return c.json({ error: "suggestion_failed", cost: r.cost, costUnknown: r.costUnknown }, 502);
+    const body: Record<string, unknown> = await readBody(c);
+    const topic = topicField(body);
+    const r = await suggest(c.get("userId"), suggestionPrompt(topic, FIRST_COUNT), personasSchema(FIRST_COUNT, []), body.localOnly === true);
+    if (!r.result) return c.json({ error: "suggestion_failed", ...costOf(r) }, 502);
     const picks = spreadModels(r.models, FIRST_COUNT);
-    return c.json({ id: r.id, personas: r.result.map((p, i) => withModel(p, picks[i])), cost: r.cost, costUnknown: r.costUnknown }, 201);
+    return c.json({ id: r.id, personas: r.result.map((p, i) => withModel(p, picks[i])), ...costOf(r) }, 201);
   });
 
   /**
@@ -126,12 +134,13 @@ export function suggestionRoutes(db: Db, llm: Llm, retryDelayMs: number) {
       c.get("userId"),
       onePersonaPrompt(topic, others, replacing),
       personasSchema(1, others.map((p) => p.name)),
+      body.localOnly === true,
     );
-    if (!r.result) return c.json({ error: "suggestion_failed", cost: r.cost, costUnknown: r.costUnknown }, 502);
-    const kept: ModelRef | undefined = replacing?.model && llm.isEnabled(replacing.model) ? replacing.model : undefined;
+    if (!r.result) return c.json({ error: "suggestion_failed", ...costOf(r) }, 502);
+    const kept: ModelRef | undefined = replacing?.model && r.models.some(m => m.provider === replacing.model?.provider && m.id === replacing.model.model) ? replacing.model : undefined;
     const seated = others.flatMap((p) => (p.model ? [p.model] : []));
     const persona = kept ? { ...r.result[0], model: kept } : withModel(r.result[0], nextModel(r.models, seated));
-    return c.json({ id: r.id, persona, cost: r.cost, costUnknown: r.costUnknown }, 201);
+    return c.json({ id: r.id, persona, ...costOf(r) }, 201);
   });
 
   /**
@@ -159,17 +168,17 @@ export function suggestionRoutes(db: Db, llm: Llm, retryDelayMs: number) {
           (!full || (replaced.every((n) => names.includes(n)) && new Set(replaced).size === replaced.length))
         );
       });
-    const r = await strongCall(c.get("userId"), REVIEW_SYSTEM, reviewPrompt(topic, current, full), { ...REVIEW_TOOL, schema });
-    if (!r.result) return c.json({ error: "suggestion_failed", cost: r.cost, costUnknown: r.costUnknown }, 502);
+    const r = await prepare(c.get("userId"), REVIEW_SYSTEM, reviewPrompt(topic, current, full), { ...REVIEW_TOOL, schema }, body.localOnly === true);
+    if (!r.result) return c.json({ error: "suggestion_failed", ...costOf(r) }, 502);
     const seated = current.flatMap((p) => (p.model ? [p.model] : []));
     const personas = r.result.personas.map(({ replaces, ...p }) => {
       const seat = full ? names.indexOf(lower(replaces!)) : -1;
       const kept = current[seat]?.model;
-      const persona = kept && llm.isEnabled(kept) ? { ...p, model: kept } : withModel(p, nextModel(r.models, seated));
+      const persona = kept && r.models.some(m => m.provider === kept.provider && m.id === kept.model) ? { ...p, model: kept } : withModel(p, nextModel(r.models, seated));
       seated.push(persona.model);
       return { ...persona, replaces: seat < 0 ? null : seat };
     });
-    return c.json({ id: r.id, note: r.result.note, personas, cost: r.cost, costUnknown: r.costUnknown }, 201);
+    return c.json({ id: r.id, note: r.result.note, personas, ...costOf(r) }, 201);
   });
 
   /**
@@ -191,9 +200,9 @@ export function suggestionRoutes(db: Db, llm: Llm, retryDelayMs: number) {
           })
           .slice(0, 3), // ponytail: extras dropped, not an error
       );
-    const r = await strongCall(c.get("userId"), QUESTIONS_SYSTEM, questionsPrompt(topic, current), { ...QUESTIONS_TOOL, schema });
-    if (!r.result) return c.json({ error: "suggestion_failed", cost: r.cost, costUnknown: r.costUnknown }, 502);
-    return c.json({ id: r.id, questions: r.result, cost: r.cost, costUnknown: r.costUnknown }, 201);
+    const r = await prepare(c.get("userId"), QUESTIONS_SYSTEM, questionsPrompt(topic, current), { ...QUESTIONS_TOOL, schema }, body.localOnly === true);
+    if (!r.result) return c.json({ error: "suggestion_failed", ...costOf(r) }, 502);
+    return c.json({ id: r.id, questions: r.result, ...costOf(r) }, 201);
   });
 
   /**
@@ -210,10 +219,10 @@ export function suggestionRoutes(db: Db, llm: Llm, retryDelayMs: number) {
     const keepUntouched = (changes: Partial<Suggested>) =>
       SuggestedPersona.parse({ ...current, ...Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined)) });
     const schema = current ? SuggestedPersona.partial().transform(keepUntouched) : SuggestedPersona;
-    const r = await strongCall(c.get("userId"), DESCRIBE_SYSTEM, describePrompt(text, current), { ...PERSONA_TOOL, schema });
-    if (!r.result) return c.json({ error: "suggestion_failed", cost: r.cost, costUnknown: r.costUnknown }, 502);
+    const r = await prepare(c.get("userId"), DESCRIBE_SYSTEM, describePrompt(text, current), { ...PERSONA_TOOL, schema });
+    if (!r.result) return c.json({ error: "suggestion_failed", ...costOf(r) }, 502);
     const model = current?.model && llm.isEnabled(current.model) ? current.model : r.strong;
-    return c.json({ id: r.id, persona: { ...r.result, model }, cost: r.cost, costUnknown: r.costUnknown }, 201);
+    return c.json({ id: r.id, persona: { ...r.result, model }, ...costOf(r) }, 201);
   });
 
   return app;

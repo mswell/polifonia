@@ -5,7 +5,7 @@ import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { compress } from "hono/compress";
-import { logger } from "hono/logger";
+import { requestLog } from "./request-log.ts";
 import { createApp, hasAdmin, MISSING_SECRET } from "./app.ts";
 import { openDb, type Db } from "./db.ts";
 
@@ -35,7 +35,7 @@ if (!hasAdmin(db)) {
 
 const web = "dist/web";
 const root = new Hono();
-root.use(logger());
+root.use(requestLog());
 root.route("/", createApp({ secret, db, installCode, baseURL: process.env.POLIFONIA_URL }));
 // Hashed file names: compress once, then the browser keeps them for good. index.html revalidates, so an upgrade shows up.
 root.use("/assets/*", compress(), async (c, next) => {
@@ -52,4 +52,4 @@ root.get("/assets/*", (c) => c.notFound()); // a stale chunk name must not get i
 root.get("*", serveStatic({ path: join(web, "index.html") })); // SPA fallback
 
 const port = Number(process.env.PORT ?? 3000);
-serve({ fetch: root.fetch, port }, () => console.log(`Polifonia listening on :${port}`));
+serve({ fetch: root.fetch, port, hostname: process.env.POLIFONIA_HOST }, () => console.log(`Polifonia listening on :${port} · App: /app/`));

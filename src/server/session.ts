@@ -1,9 +1,11 @@
+import { isRoom, type Room } from "../rooms.ts";
 // The Session loop: Rounds → Personas → Moderator → Synthesis (docs/v1.md §5). Runs in-process, no queue.
 import { and, asc, desc, eq, inArray, isNull, max, sum } from "drizzle-orm";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { isLocale } from "../web/translations.ts";
+import { PlanError } from "./chatgpt-api.ts";
 import type { Db } from "./db.ts";
 import { exportFileName, synthesisMarkdown } from "./export.ts";
 import { builtInTableView, draftTableView, findTable, InputError, libraryErrors, NotFound, readBody, type AuthedEnv } from "./library.ts";
@@ -81,6 +83,7 @@ export type SnapshotPersona = PromptPersona & { id: string; seat: number; model:
 
 /** What a Session runs with: a frozen copy of the Table at start. */
 export type Snapshot = {
+  room?: Room;
   tableName: string;
   personas: SnapshotPersona[];
   moderatorModel: ModelRef;
@@ -109,6 +112,7 @@ export type EventType =
   | "turn.failed"
   | "moderator.summary"
   | "cost"
+  | "synthesis.started"
   | "synthesis"
   | "session.ended"
   | "session.interrupted";
@@ -153,7 +157,7 @@ export function modelCalls(llm: Llm, retryDelayMs: number) {
       try {
         return await call();
       } catch (err) {
-        if (attempt === 2) throw err;
+        if (attempt === 2 || err instanceof PlanError) throw err;
         await new Promise((r) => setTimeout(r, retryDelayMs * 2 ** attempt));
       }
     }
@@ -392,7 +396,10 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
       }
 
       // No turn at all means nothing to synthesize. A failed Synthesis keeps the reason: its absence says it failed.
-      if (transcript.length > 0) await synthesize(info, transcript, meter, reason);
+      if (transcript.length > 0) {
+        emit(id, "synthesis.started", {});
+        await synthesize(info, transcript, meter, reason);
+      }
     } catch (err) {
       // Model failures are handled above; this is a bug or the database.
       reason = "failure";
@@ -444,10 +451,12 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
     },
 
     /** Validates the Table, freezes it and starts the loop in the background. */
-    start(userId: string, input: { tableId?: unknown; table?: unknown; topic?: unknown; suggestionIds?: unknown; useDefaultForUnavailable?: unknown; answers?: unknown }) {
+    start(userId: string, input: { room?: unknown; tableId?: unknown; table?: unknown; topic?: unknown; suggestionIds?: unknown; useDefaultForUnavailable?: unknown; answers?: unknown }) {
       const topic = typeof input.topic === "string" ? input.topic.trim() : "";
       if (!topic) throw new InputError({ error: "required", field: "topic" });
       if (topic.length > 4000) throw new InputError({ error: "too_long", field: "topic" });
+      const room = input.room === undefined ? "mirante" : input.room;
+      if (!isRoom(room)) throw new InputError({ error: "invalid", field: "room" });
       const answers = AnswersSchema.safeParse(input.answers ?? []);
       if (!answers.success) throw new InputError({ error: "invalid", field: "answers" });
       // A suggested Table comes whole in the body; a saved or built-in one by id.
@@ -474,6 +483,7 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
       if (anyUnavailable && (!defaults.strong || !defaults.intermediate)) throw new InputError({ error: "no_models" });
 
       const snapshot: Snapshot = {
+        room,
         tableName: table.name,
         personas: table.personas.map((p, seat) => ({
           id: p.id,
@@ -514,7 +524,7 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
       emit(id, "session.started", { topic, maxRounds: MAX_ROUNDS, ...snapshot, suggestionCost: prepaid.cost });
       active.add(id);
       run({ id, topic, snap: snapshot, createdAt }, prepaid).catch((err) => console.error(`session ${id}: could not record the end`, err));
-      return { session: { id, topic, status: "running" as const, tableName: snapshot.tableName, ...prepaid, createdAt } };
+      return { session: { id, topic, room, status: "running" as const, tableName: snapshot.tableName, ...prepaid, createdAt } };
     },
   };
 }
@@ -537,6 +547,8 @@ export function sessionRoutes(db: Db, sessions: Sessions) {
     topic: r.topic,
     status: r.status,
     tableName: (r.snapshot as Snapshot).tableName,
+    ...((r.snapshot as Snapshot).synthesisModel.provider === "chatgpt" ? { plan: true } : {}),
+    room: (r.snapshot as Snapshot).room ?? "mirante",
     cost: r.cost,
     costUnknown: r.costUnknown,
     createdAt: r.createdAt,

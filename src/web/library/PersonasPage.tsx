@@ -5,7 +5,7 @@ import { Label } from "@/components/ui/label";
 import { ErrorLine } from "../admin/ProviderForms";
 import { api, useErrorText, type ModelRef, type ModelsInfo, type Persona } from "../api";
 import { useCostText, useT, type Cost } from "../i18n";
-import { Glyph } from "../session/SessionPage";
+import { Portrait } from "../rooms/Scene";
 import { ModelSelect } from "./ModelSelect";
 
 const card = "rounded-panel border bg-card p-5";
@@ -82,7 +82,7 @@ export function PersonasPage({ models }: { models: ModelsInfo }) {
   return (
     <div className="mx-auto grid max-w-4xl gap-4 py-4">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="font-display text-2xl font-bold tracking-tight">{t("personas.title")}</h1>
+        <div><p className="room-kicker">{t("room.library")}</p><h1 className="font-display text-3xl font-bold tracking-tight">{t("personas.title")}</h1></div>
         <Button onClick={() => setEditing("new")}>
           {t("personas.new")}
         </Button>
@@ -95,14 +95,13 @@ export function PersonasPage({ models }: { models: ModelsInfo }) {
       <div className="grid gap-3 sm:grid-cols-2">
         {list.map((p, idx) => (
           <div key={p.id} className="overflow-hidden rounded-panel border bg-card">
-            <div className="h-1" style={{ background: `var(--seat-${idx % 6})` }} />
-            <div className="p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  <Glyph seat={idx} size={30} halo={false} />
+            <div className="p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
+                  <Portrait seat={idx} />
                   <div className="min-w-0">
-                    <h2 className="truncate font-display text-base font-bold">{p.name}</h2>
-                    {p.role && p.role !== p.name && <p className="truncate text-xs text-muted-foreground">{p.role}</p>}
+                    <h2 className="font-display text-lg font-bold">{p.name}</h2>
+                    {p.role && p.role !== p.name && <p className="text-sm text-muted-foreground">{p.role}</p>}
                   </div>
                 </div>
                 <div className="flex shrink-0 gap-1">

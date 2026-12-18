@@ -20,11 +20,11 @@ export function useMoney() {
   return moneyFormat(useLocale());
 }
 
-export type Cost = { cost: number; costUnknown: boolean };
+export type Cost = { plan?: boolean; cost: number; costUnknown: boolean };
 
 /** "US$ X", plus "+ unknown cost" when a price was missing (docs/v1.md §4). */
 export function useCostText() {
   const t = useT();
   const money = useMoney();
-  return (c: Cost) => money(c.cost) + (c.costUnknown ? ` + ${t("model.costUnknown")}` : "");
+  return (c: Cost) => c.plan ? t("chatgpt.plan") : money(c.cost) + (c.costUnknown ? ` + ${t("model.costUnknown")}` : "");
 }

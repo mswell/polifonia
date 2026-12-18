@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { APIError } from "better-auth/api";
 import { accountRoutes, linkRoutes } from "./accounts.ts";
+import { createChatgpt } from "./chatgpt.ts";
 import { createAuth } from "./auth.ts";
 import type { Db } from "./db.ts";
 import { createLlm, type LlmOptions } from "./llm.ts";
@@ -19,6 +20,7 @@ export type AppOptions = {
   installCode: string | null;
   baseURL?: string;
   llm?: LlmOptions;
+  chatgptFetch?: typeof fetch;
   /** Base wait between retries of a model call; tests use 0. */
   retryDelayMs?: number;
 };
@@ -45,6 +47,8 @@ export function createApp(opts: AppOptions) {
   const auth = createAuth(db, opts.secret, opts.baseURL);
   const llm = createLlm(db, opts.secret, opts.llm);
   const app = new Hono();
+  const chatgpt = createChatgpt(db, opts.secret, opts.baseURL, opts.chatgptFetch);
+  app.get("/auth/callback", chatgpt.callback);
 
   app.get("/health", (c) => c.json({ ok: true }));
 
@@ -78,11 +82,12 @@ export function createApp(opts: AppOptions) {
 
   // Every /api route registered from here on needs a signed-in person (routes above answer first);
   // /api/admin/* needs an admin.
-  const guarded = new Hono<AuthedEnv & { Variables: { isAdmin: boolean } }>();
+  const guarded = new Hono<AuthedEnv & { Variables: { isAdmin: boolean; loginId: string } }>();
   guarded.use("*", async (c, next) => {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
     if (!session) return c.json({ error: "unauthenticated" }, 401);
     await llm.ready;
+    c.set("loginId", session.session.id);
     c.set("userId", session.user.id);
     c.set("isAdmin", session.user.role === "admin");
     await next();
@@ -93,6 +98,24 @@ export function createApp(opts: AppOptions) {
   });
   guarded.route("/admin/accounts", accountRoutes(db));
   guarded.route("/admin", adminRoutes(llm));
+  guarded.get("/admin/models", c => c.json(llm.enabledModels()));
+  guarded.route("/chatgpt", chatgpt.routes);
+  guarded.use("*", async (c, next) => {
+    const selected = c.get("isAdmin") && chatgpt.local(c) ? chatgpt.active(c.get("userId")) : undefined;
+    const expected = c.req.header("x-polifonia-connection");
+    if (c.req.method === "POST" && expected && expected !== (selected?.provider ?? "shared"))
+      return c.json({ error: "connection_changed" }, 409);
+    if (!selected) return next();
+    if (c.req.method === "POST" && c.req.header("origin") !== new URL(c.req.url).origin)
+      return c.json({ error: "forbidden" }, 403);
+    const inference = c.req.method === "POST" && /^\/api\/(suggestions(?:\/.*)?|sessions(?:\/[^/]+\/synthesis)?)$/.test(c.req.path);
+    if (inference && selected.issue) return c.json({ error: "chatgpt_" + selected.issue }, 409);
+    await llm.withPersonalModel(selected, next);
+    if (inference && c.res.status === 502) {
+      const issue = chatgpt.active(c.get("userId"))?.issue;
+      if (issue) c.res = c.json({ error: "chatgpt_" + issue }, 409);
+    }
+  });
   guarded.route("/", modelRoutes(llm));
   guarded.route("/", libraryRoutes(db, llm));
   guarded.route("/", sessionRoutes(db, createSessions(db, llm, opts.retryDelayMs)));

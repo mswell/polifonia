@@ -18,7 +18,7 @@ export function ModelSelect(props: { id: string; label: string; value: ModelRef 
   const { value, models } = props;
   const current = value && models.find((m) => keyOf(m) === key(value));
   const price = (m: EnabledModel) =>
-    m.local ? t("model.local") : m.costUnknown ? t("model.costUnknown") : (m.priceTier ?? t("model.free"));
+    m.provider === "chatgpt" ? t("chatgpt.plan") : m.local ? t("model.local") : m.costUnknown ? t("model.costUnknown") : (m.priceTier ?? t("model.free"));
 
   return (
     <div className="grid gap-1.5">

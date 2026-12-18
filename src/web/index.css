@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource-variable/space-grotesk";
 @import "@fontsource-variable/dm-sans";
 @import "@fontsource-variable/jetbrains-mono";
 
@@ -120,7 +120,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --font-display: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  --font-display: "Space Grotesk Variable", system-ui, sans-serif;
   --font-sans: "DM Sans Variable", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
   /* DESIGN.md scale: rounded-bubble (speech), rounded-panel (cards, columns); text-reading (speech and Synthesis items) */
@@ -258,4 +258,76 @@
   .menu-pop[data-state="open"] {
     animation: fade-in 120ms ease-out;
   }
+}
+
+/* Sala de Coro. Keep the same reading measure with two or six voices. */
+@layer base {
+  body { overflow-wrap: anywhere; }
+  h1, h2, h3 { letter-spacing: -.035em; line-height: 1.14; }
+  button:enabled, summary { cursor: pointer; }
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .345em;
+  font: 700 29px/1 var(--font-display);
+  letter-spacing: -.05em;
+  white-space: nowrap;
+}
+.brand svg { width: 1.07em; height: 1.07em; }
+@media (max-width: 580px) {
+  .brand { font-size: 22px; gap: 6px; }
+}
+.choir-nav nav > :is(a, button) {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+}
+@media (max-width: 767px) {
+  .choir-nav nav > :is(a, button) { padding: 6px; font-size: 13px; }
+  .choir-nav nav button > :not(:first-child) { display: none; }
+}
+@media (max-width: 360px) {
+  .choir-nav nav > :is(a, button) { padding-inline: 3px; font-size: 12px; }
+}
+.choir-stage [data-slot=button]:is([data-size=default],[data-size=lg]) {
+  min-height: 44px;
+  height: auto;
+  font-weight: 600;
+  white-space: normal;
+}
+.choir-stage [data-variant=outline] { background: var(--card); }
+.choir-stage [data-variant=outline]:hover { background: var(--secondary); border-color: var(--foreground); }
+.choir-deck {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 162px), 1fr));
+}
+@media (max-width: 760px) {
+  .choir-deck { grid-template-columns: minmax(0,1fr); }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .choir-stage, .choir-step { animation: fade-in 160ms ease-out; }
+  .choir-meter { transition: transform 550ms cubic-bezier(.16,1,.3,1); }
+}
+
+.choir-column {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+}
+.choir-column > * {
+  min-width: 0;
+  padding: clamp(16px, 2vw, 22px);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+}
+.choir-orbit {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: clamp(340px, 80vw, 400px);
+  background: radial-gradient(ellipse closest-side, transparent 69%, var(--border) 70%, transparent 71%);
 }

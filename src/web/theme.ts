@@ -5,13 +5,13 @@ export type Theme = "system" | "light" | "dark";
 function read(): Theme {
   try {
     const t = localStorage.getItem("theme");
-    return t === "light" || t === "dark" ? t : "system";
+    return t === "light" || t === "system" ? t : "dark";
   } catch {
-    return "system";
+    return "dark";
   }
 }
 
-/** Light/dark follows the system unless the person picks one (kept per browser). */
+/** The rooms open in dusk colors. Remember explicit Light and System choices too. */
 export function useTheme() {
   const [theme, setTheme] = useState<Theme>(read);
   useEffect(() => {
@@ -20,7 +20,7 @@ export function useTheme() {
       document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "system" && media.matches));
     apply();
     try {
-      theme === "system" ? localStorage.removeItem("theme") : localStorage.setItem("theme", theme);
+      localStorage.setItem("theme", theme);
     } catch {}
     // Paper is white: print the report in light whatever the screen theme.
     const light = () => document.documentElement.classList.remove("dark");
@@ -34,4 +34,15 @@ export function useTheme() {
     };
   }, [theme]);
   return [theme, setTheme] as const;
+}
+
+export function useRoomMotion() {
+  const [motion, setMotion] = useState(() => {
+    try { return localStorage.getItem("roomMotion") !== "off"; } catch { return true; }
+  });
+  useEffect(() => {
+    document.documentElement.classList.toggle("room-still", !motion);
+    try { localStorage.setItem("roomMotion", motion ? "on" : "off"); } catch { /* Optional preference. */ }
+  }, [motion]);
+  return [motion, setMotion] as const;
 }

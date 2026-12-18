@@ -7,7 +7,7 @@ import { CompatibleForm, KEY_LINKS, KeyForm, KeyLink } from "./ProviderForms";
 // Ollama on the host, seen from inside the container (compose maps host.docker.internal).
 const OLLAMA_URL = "http://host.docker.internal:11434";
 
-/** First use for the admin: connect OpenRouter (or Ollama), then see what a Session costs (docs/v1.md §11). */
+/** First use for the admin: choose a personal plan or connect a shared provider (docs/v1.md §11). */
 export function FirstConnect({ onDone }: { onDone: () => void }) {
   const t = useT();
   const [info, setInfo] = useState<ModelsInfo | null>(null);
@@ -32,7 +32,8 @@ export function FirstConnect({ onDone }: { onDone: () => void }) {
       <h1 className="font-display text-4xl font-extrabold tracking-tight">{t("connect.title")}</h1>
       <p className="mt-3 text-muted-foreground">{t("connect.intro")}</p>
 
-      <div className="mt-8 rounded-panel border bg-card p-5">
+      <a href="#admin" className="mt-3 inline-block text-sm font-semibold underline underline-offset-4">{t("connect.allProviders")}</a>
+      <div className="mt-4 rounded-panel border bg-card p-5">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="font-display text-xl font-bold">OpenRouter</h2>
           <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold">{t("connect.recommended")}</span>

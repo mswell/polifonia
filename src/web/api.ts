@@ -15,14 +15,20 @@ export type Persona = PersonaView;
 export type Table = TableView;
 
 export type { Snapshot, SnapshotPersona };
-export type SessionSummary = { id: string; topic: string; status: "running" | "ended" | "interrupted"; tableName: string; createdAt: string };
+export type SessionSummary = { plan?: boolean; room: Snapshot["room"]; id: string; topic: string; status: "running" | "ended" | "interrupted"; tableName: string; cost: number; costUnknown: boolean; createdAt: string };
 
 export type ApiError = { error: string; message?: string };
+
+// Send the billing choice shown in this tab. A second tab can change it.
+let connection = "shared";
+export function setDisplayedConnection(models: ModelsInfo) {
+  connection = models.defaults.strong?.provider === "chatgpt" ? "chatgpt" : "shared";
+}
 
 export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method,
-    headers: body === undefined ? {} : { "content-type": "application/json" },
+    headers: { "x-polifonia-connection": connection, ...(body === undefined ? {} : { "content-type": "application/json" }) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({ error: "generic" }));

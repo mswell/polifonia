@@ -10,10 +10,10 @@ import { builtInTables } from "../../server/built-in-tables.ts";
 import { useLocale, useMoney, useT } from "../i18n";
 import { ModelSelect } from "./ModelSelect";
 import { ConfirmDelete } from "./PersonasPage";
-import { Glyph } from "../session/SessionPage";
+import { Portrait } from "../rooms/Scene";
 import { TableReview, type ReviewedPersona } from "./TableReview";
 
-const card = "rounded-panel border bg-card p-5";
+const card = "flex min-w-0 flex-col gap-3 rounded-panel border bg-card p-5";
 
 export function TablesPage({ models }: { models: ModelsInfo }) {
   const t = useT();
@@ -77,7 +77,7 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
   return (
     <div className="mx-auto grid max-w-4xl gap-4 py-4">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="font-display text-2xl font-bold tracking-tight">{t("tables.title")}</h1>
+        <div><p className="room-kicker">{t("room.library")}</p><h1 className="font-display text-3xl font-bold tracking-tight">{t("tables.title")}</h1></div>
         <Button onClick={() => setEditing("new")}>
           {t("tables.new")}
         </Button>
@@ -89,7 +89,7 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
       <div className="grid gap-3 sm:grid-cols-2">
         {list.map((tb) => (
           <div key={tb.id} className={card}>
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="font-display text-lg font-bold">{tb.name}</h2>
                 {tb.description && <p className="text-sm text-muted-foreground">{tb.description}</p>}
@@ -109,6 +109,7 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
               <span className="font-mono text-xs text-muted-foreground">{money(tb.spendingLimit)}</span>
             </p>
             <Warnings table={tb} />
+            {!tb.incomplete && <Button asChild variant="outline"><a href={`#table/${tb.id}`}>{t("home.use")}</a></Button>}
             {deleting === tb.id && (
               <ConfirmDelete
                 ask={t("tables.deleteAsk", { name: tb.name })}
@@ -131,7 +132,7 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
       <div className="grid gap-3 sm:grid-cols-2">
         {builtInTables(locale).map((r) => (
           <div key={r.id} className={card}>
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <h3 className="font-display text-lg font-bold">{r.name}</h3>
               <Button
                 variant="ghost"
@@ -158,6 +159,7 @@ export function TablesPage({ models }: { models: ModelsInfo }) {
             </div>
             <Seats names={r.personas.map((p) => p.name)} />
             <p className="mt-2 text-sm text-muted-foreground">{r.topic}</p>
+            <Button asChild variant="outline"><a href={`#table/${r.id}`}>{t("home.use")}</a></Button>
             <TableReview
               request={{ tableId: r.id, topic: r.topic }}
               seats={r.personas.map((p) => p.name)}
@@ -179,7 +181,7 @@ function Seats({ names }: { names: string[] }) {
     <ul className="mt-3 flex flex-wrap gap-x-3 gap-y-1.5 text-sm">
       {names.map((name, seat) => (
         <li key={seat} className="inline-flex items-center gap-1.5">
-          <Glyph seat={seat} size={18} halo={false} />
+          <Portrait seat={seat} />
           {name}
         </li>
       ))}

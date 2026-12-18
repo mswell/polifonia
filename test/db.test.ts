@@ -13,8 +13,8 @@ function oneBehind({ undoSchema = true } = {}) {
   const raw = new Database(file);
   raw.prepare("INSERT INTO setting (key, value) VALUES ('marker', 'kept')").run();
   raw.prepare("DELETE FROM __drizzle_migrations WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)").run();
-  // ponytail: undoes what the newest migration (0006_accounts) adds; update it with each new migration.
-  if (undoSchema) raw.prepare("ALTER TABLE user DROP COLUMN disabled").run();
+  // ponytail: undoes what the newest migration (0007_personal_connection) adds; update it with each new migration.
+  if (undoSchema) raw.prepare("DROP TABLE personal_connection").run();
   raw.close();
   return { dir, file, backups: join(dir, "backups") };
 }
@@ -56,7 +56,7 @@ describe("migrations", () => {
   });
 
   it("refuse to start when a migration fails, naming the file to restore", () => {
-    const { file, backups } = oneBehind({ undoSchema: false }); // re-adding the column fails
+    const { file, backups } = oneBehind({ undoSchema: false }); // re-creating the table fails
     expect(() => openDb(file, "1.2.3")).toThrow(join(backups, "pre-1.2.3.db"));
     expect(marker(join(backups, "pre-1.2.3.db"))).toBe("kept");
   });

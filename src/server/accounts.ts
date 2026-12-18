@@ -32,7 +32,7 @@ export function createLink(db: Db, kind: LinkKind, userId = "") {
 }
 
 /** Where the link opens in the web app. */
-export const linkPath = (token: string) => `/#link/${token}`;
+export const linkPath = (token: string) => `/app/#link/${token}`;
 
 function findLink(db: Db, token: string) {
   for (const kind of ["invite", "reset"] as const) {

@@ -1,16 +1,45 @@
+import { Brand } from "./Brand";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "./auth-client";
 import { useT } from "./i18n";
-import type { MessageKey } from "./translations";
+import { LoginView } from "./LoginView";
+import type { Locale, MessageKey } from "./translations";
+
+export function LoadingNotice() {
+  const t = useT();
+  return (
+    <main className="grid min-h-screen place-items-center p-4">
+      <div className="grid justify-items-center gap-3">
+        <Brand />
+        <p role="status" className="text-sm text-muted-foreground">{t("common.loading")}</p>
+      </div>
+    </main>
+  );
+}
+
+export function LoadError({ onRetry }: { onRetry: () => void }) {
+  const t = useT();
+  return (
+    <main className="grid min-h-screen place-items-center p-4">
+      <div role="alert" className="grid max-w-sm justify-items-center gap-3 rounded-panel border bg-card p-6 text-center">
+        <Brand />
+        <p className="text-sm text-destructive">{t("common.loadFailed")}</p>
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          {t("common.retry")}
+        </Button>
+      </div>
+    </main>
+  );
+}
 
 function Card({ title, intro, children }: { title: string; intro?: string; children: ReactNode }) {
   return (
     <main className="grid min-h-screen place-items-center p-4">
       <div className="w-full max-w-sm rounded-panel border bg-card p-8">
-        <div className="mb-6 font-display text-2xl font-extrabold tracking-tight">polifonia</div>
+        <div className="mb-6"><Brand /></div>
         <h1 className="font-display text-3xl font-bold tracking-tight">{title}</h1>
         {intro && <p className="mt-2 text-sm text-muted-foreground">{intro}</p>}
         <div className="mt-6">{children}</div>
@@ -81,25 +110,21 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
   );
 }
 
-export function LoginScreen({ onDone }: { onDone: () => void }) {
-  const t = useT();
+export function LoginScreen({ onDone, onLocale }: { onDone: () => void; onLocale: (locale: Locale) => void }) {
+  const [welcome, setWelcome] = useState("");
   const form = useForm(async ({ email, password }) => {
-    const { error } = await authClient.signIn.email({ email, password });
+    const { error } = await authClient.signIn.email({ email, password }, {
+      async onSuccess({ data }) {
+        setWelcome(data.user.name);
+        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          await new Promise((resolve) => setTimeout(resolve, 650));
+        }
+      },
+    });
     if (!error) return void onDone();
     return error.code ?? "error";
   });
-  return (
-    <Card title={t("login.title")}>
-      <form onSubmit={form.onSubmit} className="grid gap-4">
-        <Field id="email" label={t("field.email")} type="email" autoComplete="email" spellCheck={false} />
-        <Field id="password" label={t("field.password")} type="password" autoComplete="current-password" />
-        {form.error && <p role="alert" className="text-sm text-destructive">{t(form.error)}</p>}
-        <Button type="submit" disabled={form.busy} className="mt-2">
-          {form.busy ? t("common.loading") : t("login.submit")}
-        </Button>
-      </form>
-    </Card>
-  );
+  return <LoginView {...form} welcome={welcome} onLocale={onLocale} />;
 }
 
 /** Opening an invite or password reset link (docs/v1.md §3). Both end signed in. */
@@ -125,25 +150,8 @@ export function LinkScreen({ token, onDone }: { token: string; onDone: () => voi
     return ((await res.json().catch(() => ({}))) as { error?: string }).error ?? "error";
   });
 
-  if (loadError)
-    return (
-      <main className="grid min-h-screen place-items-center p-4">
-        <div role="alert" className="grid max-w-sm justify-items-center gap-3 rounded-panel border bg-card p-6 text-center">
-          <p className="text-sm text-destructive">{t("common.loadFailed")}</p>
-          <Button variant="outline" size="sm" onClick={loadLink}>
-            {t("common.retry")}
-          </Button>
-        </div>
-      </main>
-    );
-  if (!link)
-    return (
-      <main className="grid min-h-screen place-items-center p-4">
-        <p role="status" className="text-sm text-muted-foreground">
-          {t("common.loading")}
-        </p>
-      </main>
-    );
+  if (loadError) return <LoadError onRetry={loadLink} />;
+  if (!link) return <LoadingNotice />;
   if (!link.kind)
     return (
       <Card title={t("link.invalid.title")}>

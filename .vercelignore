@@ -1,0 +1,13 @@
+.env*
+data/
+porkbun.json
+.claude/
+.playwright-mcp/
+prototypes/
+dist/
+.vercel/
+*.db
+*.db-wal
+*.db-shm
+*.pem
+*.key

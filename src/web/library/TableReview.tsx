@@ -28,8 +28,12 @@ export function TableReview({
   hint,
   closeOnAccept,
   paidHint = true,
+  disabled = false,
+  onBusyChange,
 }: {
   request: object;
+  disabled?: boolean;
+  onBusyChange?: (busy: boolean) => void;
   /** Names at the Table, by seat: shown as "In place of …". */
   seats: string[];
   onAccept: (p: ReviewedPersona) => Promise<void> | void;
@@ -49,6 +53,7 @@ export function TableReview({
 
   async function run(job: () => Promise<void>) {
     setBusy(true);
+    onBusyChange?.(true);
     setError(null);
     try {
       await job();
@@ -57,6 +62,7 @@ export function TableReview({
       setError(errorText(err) + (typeof c.cost === "number" ? ` (${t("review.cost", { cost: costText(c as Cost) })})` : ""));
     } finally {
       setBusy(false);
+      onBusyChange?.(false);
     }
   }
 
@@ -70,12 +76,12 @@ export function TableReview({
   const costParts = review ? t("review.cost", { cost: "\u0000" }).split("\u0000") : null;
 
   return (
-    <div className="mt-3 grid gap-2">
+    <div className="grid min-w-0 flex-1 basis-96 gap-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Button variant="secondary" size="sm" disabled={busy} onClick={read}>
+        <Button variant="secondary" size="sm" disabled={busy || disabled} onClick={read}>
           {busy && !review ? t("review.reading") : t("review.read")}
         </Button>
-        {paidHint && !review && <span className="text-xs text-muted-foreground">{t("review.paid")}</span>}
+        {paidHint && !review && <span className="text-sm text-muted-foreground">{t("review.paid")}</span>}
       </div>
       <ErrorLine text={error} />
       <div aria-live="polite">
@@ -83,7 +89,7 @@ export function TableReview({
           <div className="grid gap-2 rounded-panel border p-3 text-sm">
             <p className="font-medium">{review.note}</p>
             {review.personas.map((p) => (
-              <div key={p.name} className="flex items-start justify-between gap-3">
+              <div key={p.name} className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <b className="font-display">{p.name}</b> <span className="text-muted-foreground">{p.role}</span>
                   <p>{p.stake}</p>
@@ -91,7 +97,7 @@ export function TableReview({
                 <Button
                   variant="ghost"
                   size="sm"
-                  disabled={busy}
+                  disabled={busy || disabled}
                   aria-label={p.replaces === null ? `${t("review.add")} ${p.name}` : undefined}
                   onClick={() =>
                     run(async () => {

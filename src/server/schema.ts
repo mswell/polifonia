@@ -168,3 +168,10 @@ export const suggestion = sqliteTable("suggestion", {
   costUnknown: integer("cost_unknown", { mode: "boolean" }).notNull(),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+// A personal authorization is never an installation-wide provider credential.
+export const personalConnection = sqliteTable("personal_connection", {
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  provider: text("provider").notNull(),
+  sealed: text("sealed").notNull(),
+}, (t) => [primaryKey({ columns: [t.userId, t.provider] })]);

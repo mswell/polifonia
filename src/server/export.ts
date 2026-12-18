@@ -36,7 +36,7 @@ export function synthesisMarkdown(events: SessionEvent[], locale: Locale, withTr
       date: new Date(h.date).toLocaleDateString(locale),
       rounds: String(h.rounds),
       reason: t(`session.reason.${h.reason}`),
-      cost: moneyFormat(locale)(h.cost) + (h.costUnknown ? ` ${t("session.costUnknown")}` : ""),
+      cost: h.personas[0]?.model.provider === "chatgpt" ? t("chatgpt.plan") : moneyFormat(locale)(h.cost) + (h.costUnknown ? ` ${t("session.costUnknown")}` : ""),
     }),
     h.personas.map((p) => `- **${p.name}**: ${p.role} · ${p.model.model}`).join("\n"),
     h.reason === "spending_limit" ? `**${t(h.rounds === 1 ? "session.limitBeforeCritique" : "session.limitReached")}**` : "",

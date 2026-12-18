@@ -1,5 +1,6 @@
-import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
-import { ChevronUp } from "lucide-react";
+import { PlanNotice } from "../Chatgpt";
+import { createContext, useContext, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import { CloseModal, Modal } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { EndReason, EventType, ModeratorNotes, Synthesis } from "../../server/session.ts";
@@ -7,6 +8,9 @@ import { api, type ModelRef, type Snapshot, type SnapshotPersona } from "../api"
 import { useLocale, useMoney, useT } from "../i18n";
 import { ConfirmDelete } from "../library/PersonasPage";
 import { md } from "../lib/markdown";
+import { Scene, RoomTabs, Portrait, Pixel, lastRoom } from "../rooms/Scene";
+import type { Room } from "../../rooms";
+import { Debate } from "../rooms/Debate";
 import { Report } from "./Report";
 
 const SHAPES = ["▲", "●", "◆", "■", "⬟", "★"];
@@ -17,6 +21,7 @@ const EVENT_TYPES: EventType[] = [
   "turn.failed",
   "moderator.summary",
   "cost",
+  "synthesis.started",
   "synthesis",
   "session.ended",
   "session.interrupted",
@@ -36,6 +41,7 @@ type Notes = ModeratorNotes & { round: number };
 
 export type SessionState = {
   seq: number;
+  room?: Room;
   topic: string;
   tableName: string;
   maxRounds: number;
@@ -47,6 +53,7 @@ export type SessionState = {
   answers?: Snapshot["answers"];
   /** failed: Personas that still failed after the retries in that Round. */
   rounds: { round: number; turns: Turn[]; failed: { personaId: string; name: string }[]; notes?: Notes }[];
+  generating: boolean;
   synthesis?: Synthesis;
   /** estimate: the next Round plus the Synthesis, once a Round has ended. */
   cost: { total: number; costUnknown: boolean; estimate: number | null };
@@ -63,6 +70,7 @@ const empty: SessionState = {
   suggestionCost: 0,
   personas: [],
   rounds: [],
+  generating: false,
   cost: { total: 0, costUnknown: false, estimate: null },
 };
 
@@ -75,7 +83,7 @@ function apply(s: SessionState, e: { seq: number; type: EventType; data: any }):
     next.rounds.map((r) => (r.round === round ? fn(r) : r));
   switch (e.type) {
     case "session.started":
-      return { ...next, topic: d.topic, tableName: d.tableName, maxRounds: d.maxRounds, spendingLimit: d.spendingLimit, suggestionCost: d.suggestionCost ?? 0, personas: d.personas, answers: d.answers };
+      return { ...next, room: d.room, topic: d.topic, tableName: d.tableName, maxRounds: d.maxRounds, spendingLimit: d.spendingLimit, suggestionCost: d.suggestionCost ?? 0, personas: d.personas, answers: d.answers };
     case "round.started":
       return { ...next, rounds: [...next.rounds, { round: d.round, turns: [], failed: [] }] };
     case "turn":
@@ -86,12 +94,14 @@ function apply(s: SessionState, e: { seq: number; type: EventType; data: any }):
       return { ...next, rounds: updateRound(d.round, (r) => ({ ...r, notes: d })) };
     case "cost":
       return { ...next, cost: d };
+    case "synthesis.started":
+      return { ...next, generating: true };
     case "synthesis":
-      return { ...next, synthesis: d };
+      return { ...next, generating: false, synthesis: d };
     case "session.ended":
-      return { ...next, ended: d.reason };
+      return { ...next, generating: false, ended: d.reason };
     case "session.interrupted":
-      return { ...next, ended: "interrupted" };
+      return { ...next, generating: false, ended: "interrupted" };
     default:
       return next;
   }
@@ -215,6 +225,19 @@ export function SessionChat({
 }) {
   const t = useT();
   const money = useMoney();
+  const [choice, setChoice] = useState<Room>();
+  const room = choice ?? lastRoom(id, state.room);
+  const [replay, setReplay] = useState(false);
+  const showResult = !!state.synthesis && !replay;
+  const changeRoom = (next: Room) => {
+    setChoice(next);
+    try { localStorage.setItem("room:" + id, next); } catch { /* Per-visit preference only. */ }
+  };
+  useEffect(() => {
+    if (!showResult) return;
+    document.getElementById("content")?.focus();
+    window.scrollTo(0, 0);
+  }, [showResult]);
   const [deleting, setDeleting] = useState(false);
   const [synthesizing, setSynthesizing] = useState<"busy" | "failed" | null>(null);
   const [withTranscript, setWithTranscript] = useState(false);
@@ -240,21 +263,25 @@ export function SessionChat({
   return (
     <>
     {/* With a Synthesis, paper gets the report instead of the screen (Ctrl+P too). */}
-    {state.synthesis && <Report state={state} synthesis={state.synthesis} withTranscript={withTranscript} notice={notice} />}
-    <div className={`mx-auto max-w-3xl pb-24 ${state.synthesis ? "print:hidden" : ""}`}>
-      <header className="sticky top-2 z-10 flex items-center justify-between gap-3 rounded-panel border bg-card px-4 py-2.5 print:static">
-        <h1 className="min-w-0 line-clamp-2 sm:line-clamp-1 font-display text-base font-bold leading-snug" title={state.topic}>
-          {state.topic || t("session.now")}
-        </h1>
-        {state.tableName && (
-          <p className="max-w-[40%] shrink-0 truncate text-xs text-muted-foreground" title={state.tableName}>
-            {state.tableName}
-          </p>
-        )}
-      </header>
-      <p role="status" className="sr-only">
-        {state.synthesis ? t("session.synthesis") : ""}
-      </p>
+    {state.synthesis && <Report room={room} state={state} synthesis={state.synthesis} withTranscript={withTranscript} notice={notice} />}
+    <div data-room={room} className={state.synthesis ? "pb-12 print:hidden" : "pb-6"}>
+      {state.personas.length > 0 && !showResult && (
+        <>
+          <Debate state={state} room={room} onRoom={changeRoom} onFinish={() => setReplay(false)}
+            renderBar={controls => <SessionBar id={id} state={state}>{controls}</SessionBar>} />
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+            <RoundTable state={state} /> {state.tableName}
+          </div>
+        </>
+      )}
+      {showResult && state.synthesis && (
+        <RoundsContext.Provider value={state.rounds}>
+          <SynthesisView id={id} room={room} onRoom={changeRoom} onReplay={() => setReplay(true)}
+            withTranscript={withTranscript} onWithTranscript={setWithTranscript}
+            synthesis={state.synthesis} personas={state.personas} notice={notice} />
+        </RoundsContext.Provider>
+      )}
+      <p role="status" className="sr-only">{state.synthesis ? t("session.synthesis") : ""}</p>
       {state.seq === 0 && (
         state.connectionError ? (
           <div role="alert" className="mx-auto mt-10 grid max-w-sm justify-items-center gap-3 rounded-panel border bg-card p-6 text-center">
@@ -293,18 +320,7 @@ export function SessionChat({
         </details>
       )}
 
-      {state.synthesis && (
-        <SynthesisView
-          id={id}
-          withTranscript={withTranscript}
-          onWithTranscript={setWithTranscript}
-          synthesis={state.synthesis}
-          personas={state.personas}
-          notice={notice}
-        />
-      )}
-
-      <Collapsed when={!!state.synthesis} title={t("session.transcript")}>
+      <Collapsed title={t("session.transcript")}>
         {/* Live: new turns are read out; once ended, the log is quiet. */}
         <div role="log" aria-live={state.ended ? "off" : "polite"}>
         {state.rounds.map((r, i) => (
@@ -315,14 +331,14 @@ export function SessionChat({
             </p>
             {r.turns.map((turn) => (
               <div key={turn.personaId} id={turnId(r.round, turn.personaId)} tabIndex={-1} className="turn-in my-3.5 flex scroll-mt-24 items-start gap-3 outline-none" style={{ ["--c" as string]: `var(--seat-${seatOf(turn.personaId) % 6})` }}>
-                <Glyph seat={seatOf(turn.personaId)} />
-                <div className="max-w-[620px] rounded-bubble rounded-bl-md border bg-card px-4 py-2.5">
-                  <div className="flex flex-wrap items-baseline gap-x-2">
+                <Portrait seat={seatOf(turn.personaId)} />
+                <div className="min-w-0 flex-1 rounded-panel border bg-card px-4 py-3">
+                  <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2">
                     <b className="font-display text-sm" style={{ color: "color-mix(in srgb, var(--c) 55%, var(--foreground))" }}>
                       {turn.name}
                     </b>
                     <span className="font-mono text-xs text-muted-foreground">
-                      {turn.model.model} · {turn.costUnknown ? t("model.costUnknown") : money(turn.cost)}
+                      {turn.model.model} · {turn.model.provider === "chatgpt" ? t("chatgpt.plan") : turn.costUnknown ? t("model.costUnknown") : money(turn.cost)}
                     </span>
                   </div>
                   <p className="whitespace-pre-wrap text-reading">
@@ -382,7 +398,7 @@ export function SessionChat({
         <div className="mt-3 text-center">
           <p role="alert" className="text-sm">{t(synthesizing === "failed" ? "session.synthesisFailedAgain" : "session.synthesisFailed")}</p>
           <Button className="mt-2" disabled={synthesizing === "busy"} onClick={synthesizeAgain}>
-            {synthesizing === "busy" ? t("common.loading") : t("session.synthesizeAgain")}
+            {synthesizing === "busy" ? t("room.generating") : t("session.synthesizeAgain")}
           </Button>
         </div>
       )}
@@ -411,10 +427,9 @@ export function SessionChat({
 }
 
 /** The transcript folds away once the Synthesis is out; a source opens it. */
-function Collapsed({ when, title, children }: { when: boolean; title: string; children: ReactNode }) {
-  if (!when) return <>{children}</>;
+function Collapsed({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <details className="mt-8">
+    <details id="transcript" className="mt-8">
       <summary className="hit cursor-pointer text-center text-sm font-semibold text-muted-foreground">{title}</summary>
       {children}
     </details>
@@ -450,50 +465,70 @@ function MoreLists({ synthesis, personas }: { synthesis: Synthesis; personas: Sn
 const turnId = (round: number, personaId: string) => `turn-${round}-${personaId}`;
 type Source = { persona: string; round: number };
 
-/**
- * Each source leads to its turn: the speaker's shape and the Round, the name for screen readers and on hover.
- * A button, not a link: the hash is the app's route.
- */
+const RoundsContext = createContext<SessionState["rounds"]>([]);
+
+function showTranscript(target?: string) {
+  const transcript = document.getElementById("transcript");
+  transcript?.setAttribute("open", "");
+  const el = target ? document.getElementById(target) : transcript?.querySelector("summary");
+  el?.focus({ preventScroll: true });
+  el?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+
+/** The citation is a reading overlay. The full turn is still reachable in the transcript. */
 function Sources({ sources, personas }: { sources: Source[]; personas: SnapshotPersona[] }) {
   const t = useT();
-  const go = (id: string) => {
-    const el = document.getElementById(id);
-    el?.closest("details")?.setAttribute("open", "");
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
-    el?.focus({ preventScroll: true });
-  };
+  const rounds = useContext(RoundsContext);
+  const target = useRef<string | null>(null);
+  if (!sources.length) return null;
   return (
-    <span className="ml-1 inline-flex flex-wrap gap-1 align-middle">
+    <span className="mt-3 flex min-w-0 flex-wrap gap-2">
       {sources.map((s) => {
-        const p = personas.find((x) => x.name === s.persona);
-        if (!p) return null;
+        const p = personas.find(x => x.name === s.persona);
+        const turn = rounds.find(r => r.round === s.round)?.turns.find(x => x.personaId === p?.id);
+        if (!p || !turn) return null;
         const label = t("session.source", { name: s.persona, round: String(s.round) });
         return (
-          <button
-            key={`${s.persona}-${s.round}`}
-            type="button"
-            onClick={() => go(turnId(s.round, p.id))}
-            title={label}
-            aria-label={label}
-            className="hit inline-flex items-center gap-1 rounded-full border border-input py-px pr-1.5 pl-px font-mono text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
-          >
-            <Glyph seat={p.seat} size={16} halo={false} />
-            {t("session.roundShort", { round: String(s.round) })}
-          </button>
+          <Modal key={turnId(s.round, p.id)} title={t("session.quote")}
+            onCloseAutoFocus={event => {
+              if (!target.current) return;
+              event.preventDefault();
+              showTranscript(target.current);
+              target.current = null;
+            }}
+            trigger={
+              <button type="button" aria-label={label} title={label}
+                className="room-source">
+                <Portrait seat={p.seat} />
+                <span className="max-w-40 truncate">{p.name}</span>
+                <span className="shrink-0">{t("session.roundShort", { round: String(s.round) })}</span>
+              </button>
+            }>
+            <div className="flex items-center gap-3"><Portrait seat={p.seat} /><b>{label}</b> {p.role !== p.name && p.role}</div>
+            <p className="my-5 whitespace-pre-wrap text-reading">{md(turn.text)}</p>
+            <div className="flex flex-wrap gap-2">
+              <CloseModal asChild><Button>{t("session.read")}</Button></CloseModal>
+              <CloseModal asChild>
+                <Button variant="outline" onClick={() => { target.current = turnId(s.round, p.id); }}>
+                  {t("session.full")}
+                </Button>
+              </CloseModal>
+            </div>
+          </Modal>
         );
       })}
     </span>
   );
 }
 
-const h3 = "mt-8 font-display text-lg font-bold";
+const h3 = "font-display text-xl font-bold";
 
 /**
  * The Synthesis at the top of the Session, in the printed report's order: the first move, the rest of the plan,
  * where they agree and disagree, then what to check before acting. Export closes it.
  */
 function SynthesisView({
+  room, onRoom, onReplay,
   id,
   withTranscript,
   onWithTranscript,
@@ -501,6 +536,9 @@ function SynthesisView({
   personas,
   notice,
 }: {
+  room: Room;
+  onRoom: (next: Room) => void;
+  onReplay: () => void;
   id: string;
   withTranscript: boolean;
   onWithTranscript: (on: boolean) => void;
@@ -514,9 +552,55 @@ function SynthesisView({
   const { header, recommendation } = synthesis;
   const [first, ...rest] = recommendation.actions;
   const seatOf = (name: string) => personas.find((p) => p.name === name)?.seat;
+  const partial = ["stopped_by_user", "failure", "spending_limit"].includes(header.reason);
+  const cards = [
+    ...synthesis.consensus.map(item => ({ ...item, title: t("session.consensus") })),
+    ...recommendation.conditions.map(item => ({ ...item, title: t("session.conditions") })),
+  ];
   return (
-    <section className="synthesis-in mt-4 rounded-panel border bg-card p-5 sm:p-6">
-      <h2 className="font-display text-2xl font-extrabold">{t("session.synthesis")}</h2>
+    <section className="synthesis-in">
+      <div className="room-head">
+        <h1>{t(partial ? "room.partial" : "session.summary")}</h1>
+        <span className="room-meta">{t(`room.${room}`)} · {t("room.size", { count: String(personas.length) })} · {t("report.rounds")} {header.rounds} · {header.personas[0]?.model.provider === "chatgpt" ? t("chatgpt.plan") : money(header.cost) + (header.costUnknown ? " " + t("session.costUnknown") : "")}</span>
+      </div>
+      {notice && <p className="mt-3 text-sm font-semibold">{notice}</p>}
+      <div className="closing">
+        <Scene key={room} room={room} people={personas} result={partial ? "partial" : "complete"} />
+        <div className="finalwords">
+          <div className="room-kicker"><Pixel icon={partial ? "split" : "check"} />{t(partial ? "room.open" : "session.lead")}</div>
+          <h2>{md(first?.text || header.topic)}</h2>
+          {first && <p>{header.topic}</p>}
+          {first && <Sources sources={first.sources} personas={personas} />}
+          {partial && <Button variant="outline" className="mt-3" onClick={() => showTranscript()}>{t("session.viewTurns")}</Button>}
+        </div>
+      </div>
+      <div className="room-insights">
+        {cards.map((item,i) => {
+          const seat = seatOf(item.sources[0]?.persona);
+          return <article key={i}>
+            {seat !== undefined ? <Portrait seat={seat} /> : <Pixel icon="file" />}
+            <div className="min-w-0">
+              <h3 className={h3}>{item.title}</h3>
+              <p>{md(item.text)}</p>
+              <Sources sources={item.sources} personas={personas} />
+            </div>
+          </article>;
+        })}
+      </div>
+      {rest.length > 0 && <section className="room-road">
+        <h2 className={h3}>{t("session.plan")}</h2>
+        <ol>{rest.map((action,i) => (
+          <li key={i}>
+            <Pixel icon={i === 0 ? "coin" : i === 1 ? "undo" : "file"} />
+            <div className="min-w-0">{md(action.text)}<Sources sources={action.sources} personas={personas} /></div>
+          </li>
+        ))}</ol>
+      </section>}
+      <ExportBar id={id} room={room} onRoom={onRoom} withTranscript={withTranscript} onWithTranscript={onWithTranscript} synthesis={synthesis} />
+      <div className="room-head my-5">
+        <RoomTabs room={room} onChange={onRoom} />
+        <Button variant="outline" onClick={onReplay}>{t("room.replay")} ↻</Button>
+      </div>
       <p className="mt-1 text-xs text-muted-foreground">
         {withMono(
           t("session.header", {
@@ -525,17 +609,13 @@ function SynthesisView({
             reason: t(`session.reason.${header.reason}`),
             cost: "\u0000cost\u0000",
           }),
-          { cost: money(header.cost) + (header.costUnknown ? ` ${t("session.costUnknown")}` : "") },
+          { cost: header.personas[0]?.model.provider === "chatgpt" ? t("chatgpt.plan") : money(header.cost) + (header.costUnknown ? ` ${t("session.costUnknown")}` : "") },
         )}
       </p>
       <details className="mt-3 text-sm">
         <summary className="hit flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1.5 [&::-webkit-details-marker]:hidden">
-          {header.personas.map((p) => (
-            <span key={p.name} className="inline-flex items-center gap-1.5">
-              <Glyph seat={seatOf(p.name) ?? 0} size={18} halo={false} />
-              {p.name}
-            </span>
-          ))}
+          <SeatDots seats={header.personas.map(p => seatOf(p.name) ?? 0)} />
+          <span>{t("home.seats", { count: String(header.personas.length) })}</span>
           <span className="text-xs text-muted-foreground underline underline-offset-2">{t("model.details")}</span>
         </summary>
         <ul className="mt-2 grid gap-1 text-muted-foreground">
@@ -546,95 +626,42 @@ function SynthesisView({
           ))}
         </ul>
       </details>
-      {notice && <p className="mt-3 text-sm font-semibold">{notice}</p>}
+      <div className="choir-column mt-5">
+          {synthesis.disagreements.length > 0 && (
+            <section>
+              <h3 className={h3}>{t("session.disagreements")}</h3>
+              {synthesis.disagreements.map((d, i) => (
+                <div key={i} className="mt-3">
+                  <p className="text-sm font-semibold">{md(d.topic)}</p>
+                  <div className="mt-2 grid gap-2">
+                    {d.sides.map((side, i) => {
+                      const seat = seatOf(side.sources[0]?.persona ?? "");
+                      const c = seat === undefined ? "var(--border)" : `var(--seat-${seat % 6})`;
+                      return (
+                        <div key={i} className="min-w-0 border-t py-3 text-reading">
+                          <b style={{ color: seat === undefined ? undefined : `color-mix(in srgb, ${c} 55%, var(--foreground))` }}>{md(side.position)}</b>
+                          <p className="mt-1 leading-relaxed">{md(side.argument)}</p>
+                          <div className="mt-1.5 -ml-1">
+                            <Sources sources={side.sources} personas={personas} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
 
-      {first && (
-        <div className="mt-6 rounded-2xl bg-secondary p-5">
-          <p className="text-xs font-medium text-muted-foreground">{t("report.firstMove")}</p>
-          <p className="mt-1.5 font-display text-xl font-bold leading-snug text-balance">{md(first.text)}</p>
-          <div className="mt-2 -ml-1">
-            <Sources sources={first.sources} personas={personas} />
-          </div>
-        </div>
-      )}
-      {rest.length > 0 && (
-        <>
-          <h3 className={h3}>{t("session.recommendation")}</h3>
-          <ol className="mt-1 divide-y">
-            {rest.map((a, i) => (
-              <li key={i} className="grid grid-cols-[1.75rem_1fr] py-2.5">
-                <span className="font-display text-lg font-extrabold leading-snug">{i + 1}</span>
-                <span className="text-reading font-medium">
-                  {md(a.text)}
-                  <Sources sources={a.sources} personas={personas} />
-                </span>
-              </li>
-            ))}
-          </ol>
-        </>
-      )}
-      {recommendation.conditions.length > 0 && (
-        <>
-          <h3 className={h3}>{t("session.conditions")}</h3>
-          <ul className="mt-1 divide-y">
-            {recommendation.conditions.map((c, i) => (
-              <li key={i} className="py-2 text-sm leading-relaxed">
-                {md(c.text)}
-                <Sources sources={c.sources} personas={personas} />
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-
-      {synthesis.consensus.length > 0 && (
-        <>
-          <h3 className={h3}>{t("session.consensus")}</h3>
-          <ul className="mt-1 divide-y">
-            {synthesis.consensus.map((c, i) => (
-              <li key={i} className="py-2 text-reading">
-                {md(c.text)}
-                <Sources sources={c.sources} personas={personas} />
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-
-      {synthesis.disagreements.length > 0 && (
-        <>
-          <h3 className={h3}>{t("session.disagreements")}</h3>
-          {synthesis.disagreements.map((d, i) => (
-            <div key={i} className="mt-3">
-              <p className="text-sm font-semibold">{md(d.topic)}</p>
-              <div className="mt-2 grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(0,1fr))]">
-                {d.sides.map((side, i) => {
-                  const seat = seatOf(side.sources[0]?.persona ?? "");
-                  const c = seat === undefined ? "var(--border)" : `var(--seat-${seat % 6})`;
-                  return (
-                    <div key={i} className="min-w-0 rounded-2xl border border-t-4 p-3 text-sm" style={{ borderTopColor: c }}>
-                      <b>{md(side.position)}</b>
-                      <p className="mt-1 leading-relaxed">{md(side.argument)}</p>
-                      <div className="mt-1.5 -ml-1">
-                        <Sources sources={side.sources} personas={personas} />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </>
-      )}
-
-      <MoreLists synthesis={synthesis} personas={personas} />
-      <ExportBar id={id} withTranscript={withTranscript} onWithTranscript={onWithTranscript} />
+          <MoreLists synthesis={synthesis} personas={personas} />
+      </div>
+      <p className="my-4 text-sm text-muted-foreground">{t("session.notice")}</p>
     </section>
   );
 }
 
 /** Markdown (download, copy) and the browser's print to PDF (docs/v1.md §6). No public link. */
-function ExportBar({ id, withTranscript, onWithTranscript }: { id: string; withTranscript: boolean; onWithTranscript: (on: boolean) => void }) {
+function ExportBar({ id, room, onRoom, synthesis, withTranscript, onWithTranscript }: { room: Room; onRoom: (room: Room) => void; synthesis: Synthesis; id: string; withTranscript: boolean; onWithTranscript: (on: boolean) => void }) {
   const t = useT();
   const locale = useLocale();
   const [copy, setCopy] = useState<"copied" | "failed" | null>(null);
@@ -657,153 +684,153 @@ function ExportBar({ id, withTranscript, onWithTranscript }: { id: string; withT
   };
   const print = () => window.print();
   return (
-    <div className="mt-8 flex flex-wrap items-center gap-2 border-t pt-4 print:hidden">
-      <label htmlFor="export-transcript" className="hit mr-1 flex cursor-pointer items-center gap-1.5 text-sm">
-        <Checkbox id="export-transcript" checked={withTranscript} onCheckedChange={(v) => onWithTranscript(v === true)} />
-        {t("export.transcript")}
-      </label>
-      <Button asChild variant="outline" size="sm">
-        <a href={url} download>
-          {t("export.download")}
-        </a>
-      </Button>
-      <Button variant="outline" size="sm" onClick={copyMarkdown}>
-        {copy === "copied" ? t("export.copied") : t("export.copy")}
-      </Button>
-      <Button variant="outline" size="sm" onClick={print}>
-        {t("export.print")}
-      </Button>
-      <p role="status" className={copy === "failed" ? "basis-full text-sm text-destructive" : "sr-only"}>
-        {copy === "copied" ? t("export.copied") : copy === "failed" ? t("export.copyFailed") : ""}
-      </p>
+    <div className="room-actions">
+      <Button variant="outline" onClick={() => showTranscript()}>{t("session.viewTurns")}</Button>
+      <Button asChild variant="outline"><a href="#sessions">{t("sessions.title")}</a></Button>
+      <Modal title={t("room.exportTitle")} trigger={<Button>{t("room.export")} →</Button>}>
+        <RoomTabs room={room} onChange={onRoom} />
+        <div className="my-4 flex gap-1">{synthesis.header.personas.map((p,i) => <Portrait key={p.name} seat={i} />)}</div>
+        <h3 className={h3}>{t("room.summary")}</h3>
+        <p className="my-3">{md(synthesis.recommendation.actions[0]?.text ?? synthesis.header.topic)}</p>
+        <label htmlFor="export-transcript" className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+          <Checkbox id="export-transcript" checked={withTranscript} onCheckedChange={v => onWithTranscript(v === true)} />
+          {t("export.transcript")}
+        </label>
+        <div className="my-4 flex flex-wrap gap-2">
+          <Button variant="outline" onClick={copyMarkdown}>{copy === "copied" ? t("export.copied") : t("session.copy")}</Button>
+          <Button asChild variant="outline"><a href={url} download>{t("export.download")}</a></Button>
+          <Button onClick={print}>{t("export.print")}</Button>
+        </div>
+        <p role="status" className={copy === "failed" ? "text-sm text-destructive" : "sr-only"}>
+          {copy === "copied" ? t("export.copied") : copy === "failed" ? t("export.copyFailed") : ""}
+        </p>
+        <div className="flex flex-wrap justify-between gap-2 border-t pt-3">
+          <CloseModal asChild><Button variant="outline">← {t("session.synthesis")}</Button></CloseModal>
+          <Button asChild><a href="#">{t("sessions.new")}</a></Button>
+        </div>
+      </Modal>
     </div>
   );
 }
 
-/**
- * Below lg the right column is gone: while the Session runs, a bar at the bottom keeps the Round, the spend
- * against the limit and, one tap away, the whole panel with "End and synthesize".
- */
-export function SessionBar({ id, state }: { id: string; state: SessionState }) {
-  const t = useT();
-  const money = useMoney();
-  if (state.personas.length === 0) return null;
+function seatStatus(state: SessionState, id: string) {
   const current = state.rounds.at(-1);
-  const roundsCost = state.cost.total - state.suggestionCost;
-  return (
-    <details className="group fixed inset-x-3 bottom-3 z-20 rounded-panel border bg-card lg:hidden print:hidden">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden">
-        <span className="font-semibold">
-          {state.ended
-            ? t("session.done")
-            : current
-              ? t("session.roundOf", { round: String(current.round), max: String(state.maxRounds) })
-              : t("session.now")}
-        </span>
-        <span className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span>
-            {withMono(t("session.spentOf", { spent: "\u0000spent\u0000", limit: "\u0000limit\u0000" }), {
-              spent: money(roundsCost),
-              limit: money(state.spendingLimit),
-            })}
-          </span>
-          <ChevronUp aria-hidden className="size-4 transition-transform motion-reduce:transition-none group-open:rotate-180" />
-        </span>
-      </summary>
-      <div className="max-h-[65vh] overflow-y-auto border-t px-4 pt-3 pb-4">
-        <SessionPanel id={id} state={state} />
-      </div>
-    </details>
-  );
+  if (current?.turns.some(x => x.personaId === id)) return "session.spoke";
+  if (current?.failed.some(x => x.personaId === id)) return "session.failed";
+  return state.ended || !current || current.notes ? "session.waiting" : "session.typing";
 }
 
-/** Right column: Round, who spoke, spend against the limit, clashes, "End and synthesize". */
-export function SessionPanel({ id, state }: { id: string; state: SessionState }) {
+/** Real turns can arrive in parallel. Show every pending voice, without inventing a single speaker. */
+function RoundTable({ state }: { state: SessionState }) {
   const t = useT();
-  const money = useMoney();
-  const [stopping, setStopping] = useState(false);
-  const roundsCost = state.cost.total - state.suggestionCost;
-  const limitUsed = state.spendingLimit > 0 ? Math.min(1, roundsCost / state.spendingLimit) : 0;
-  const stop = () => {
-    setStopping(true);
-    api("POST", `/api/sessions/${id}/stop`).catch(() => {}); // a 409 means it already ended: the stream says so
-  };
   const current = state.rounds.at(-1);
-  const clashes = state.rounds.findLast((r) => r.notes)?.notes?.clashes ?? [];
-  const head = "mt-4 mb-1 font-display text-xs font-semibold text-muted-foreground";
   return (
-    <div>
-      <div className="flex items-center justify-between gap-2">
-        <p className={`${head} mt-0`}>{t(state.ended ? "session.done" : "session.now")}</p>
-        {current && !state.ended && (
-          <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium">
-            {t("session.roundOf", { round: String(current.round), max: String(state.maxRounds) })}
-          </span>
-        )}
-      </div>
-      {/* Compact live Table roster */}
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        {state.personas.map((p) => {
-          const spoke = current?.turns.some((x) => x.personaId === p.id);
-          const failed = current?.failed.some((x) => x.personaId === p.id);
-          const speaking = !state.ended && !spoke && !failed && !current?.notes;
+    <Modal title={state.tableName} trigger={<Button variant="outline">{t("session.radial")}</Button>}>
+      <div className="choir-orbit">
+        <b className="absolute max-w-[32%] text-center text-sm">
+          {current ? t("session.round", { round: String(current.round) }) : t("session.now")}
+        </b>
+        {state.personas.map((p, i) => {
+          const angle = i * 2 * Math.PI / state.personas.length;
           return (
-            <div
-              key={p.id}
-              className={`flex items-center gap-2 rounded-xl border bg-background px-2.5 py-2 text-xs ${speaking ? "border-foreground/40" : ""}`}
-            >
-              <Glyph seat={p.seat} size={22} halo={speaking} />
-              <div className="min-w-0 flex-1">
-                <span className="block truncate font-semibold" title={p.name}>{p.name}</span>
-                {!state.ended && (
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {spoke ? t("session.spoke") : failed ? t("session.failed") : current?.notes ? t("session.waiting") : t("session.typing")}
-                  </span>
-                )}
-              </div>
+            <div key={p.id} className="absolute grid w-[30%] -translate-1/2 justify-items-center gap-2 text-center"
+              style={{ left: `${50 + 34 * Math.sin(angle)}%`, top: `${50 - 35 * Math.cos(angle)}%` }}>
+              <Glyph seat={p.seat} halo={seatStatus(state, p.id) === "session.typing"} size={30} />
+              <span className="line-clamp-2 text-xs font-semibold" title={p.name}>{p.name}</span>
             </div>
           );
         })}
       </div>
-      <p className={head}>{t("session.spent")}</p>
-      <p className="font-mono text-lg font-bold">
-        {money(state.cost.total)}{" "}
-        {state.cost.costUnknown && <span className="font-sans text-xs font-normal text-muted-foreground">{t("session.costUnknown")}</span>}
-      </p>
-      <div
-        role="meter"
-        aria-label={t("session.spent")}
-        aria-valuemin={0}
-        aria-valuemax={state.spendingLimit}
-        aria-valuenow={roundsCost}
-        aria-valuetext={t("session.spentOf", { spent: money(roundsCost), limit: money(state.spendingLimit) })}
-        className="mt-1.5 h-2 overflow-hidden rounded-full bg-secondary"
-      >
-        <div className="h-full rounded-full" style={{ width: `${limitUsed * 100}%`, background: "var(--gradient)" }} />
+      <Roster state={state} />
+      <Clashes state={state} />
+      <div className="sticky -bottom-5 -mx-5 -mb-5 mt-4 border-t bg-card px-5 py-3">
+        <CloseModal asChild><Button>{t("session.back")}</Button></CloseModal>
       </div>
-      <p className="mt-1 text-xs text-muted-foreground">
-        {withMono(t("session.limit", { limit: "\u0000limit\u0000" }), { limit: money(state.spendingLimit) })}
-      </p>
-      {!state.ended && state.cost.estimate !== null && (
-        <p className="mt-1 text-xs text-muted-foreground">
-          {withMono(t("session.estimate", { cost: "\u0000cost\u0000" }), { cost: money(state.cost.estimate) })}
-        </p>
-      )}
-      {!state.synthesis && clashes.length > 0 && (
-        <>
-          <p className={head}>{t("session.clashes")}</p>
-          <ul className="space-y-1 text-sm">
-            {clashes.map((c) => (
-              <li key={c}>{md(c)}</li>
-            ))}
-          </ul>
-        </>
-      )}
-      {!state.ended && state.personas.length > 0 && (
-        <Button variant="outline" className="mt-5 w-full" disabled={stopping} onClick={stop}>
-          {stopping ? t("session.stopping") : t("session.stop")}
-        </Button>
-      )}
+    </Modal>
+  );
+}
+
+function Roster({ state }: { state: SessionState }) {
+  const t = useT();
+  return state.personas.map(p => {
+    const status = seatStatus(state, p.id);
+    return (
+      <div key={p.id} className="flex items-center gap-3 border-t py-4 text-sm">
+        <Glyph seat={p.seat} size={30} halo={status === "session.typing"} />
+        <span className="min-w-0 flex-1 font-display font-bold">{p.name}</span>
+        {!state.ended && <span className="text-xs text-muted-foreground">{t(status)}</span>}
+      </div>
+    );
+  });
+}
+
+function Clashes({ state }: { state: SessionState }) {
+  const t = useT();
+  const clashes = state.rounds.findLast(r => r.notes)?.notes?.clashes ?? [];
+  if (!clashes.length) return null;
+  return (
+    <div className="mt-5 border-t pt-4">
+      <h3 className="font-semibold">{t("session.clashes")}</h3>
+      <ul className="mt-2 space-y-2 text-sm">{clashes.map(c => <li key={c}>{md(c)}</li>)}</ul>
     </div>
+  );
+}
+
+function SessionBar({ id, state, children }: { id: string; state: SessionState; children: ReactNode }) {
+  const t = useT();
+  const money = useMoney();
+  const [stopping, setStopping] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  if (!state.personas.length) return null;
+  const spent = Math.max(0, state.cost.total - state.suggestionCost);
+  const used = state.spendingLimit > 0 ? Math.min(1, spent / state.spendingLimit) : 0;
+  async function stop() {
+    setConfirm(false);
+    setStopping(true);
+    setFailed(false);
+    try {
+      await api("POST", `/api/sessions/${id}/stop`);
+    } catch {
+      setFailed(true);
+      setStopping(false);
+    }
+  }
+  return (
+    <footer className="session-cost mt-3 sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t bg-background py-3 print:hidden">
+      {state.personas[0].model.provider === "chatgpt" ? <PlanNotice checkIssue={!!state.ended && !state.synthesis} /> :
+      <div className="min-w-0 flex-1 basis-64">
+        <div className="flex flex-wrap justify-between gap-1 text-sm">
+          <span>{t("session.spent")}</span>
+          <span className="font-mono text-xs">
+            {money(spent)} / {money(state.spendingLimit)} {state.cost.costUnknown && t("session.costUnknown")}
+          </span>
+        </div>
+        <div role="meter" aria-label={t("session.spent")} aria-valuemin={0} aria-valuemax={state.spendingLimit}
+          aria-valuenow={Math.min(spent, state.spendingLimit)}
+          aria-valuetext={t("session.spentOf", { spent: money(spent), limit: money(state.spendingLimit) })}
+          className="my-2 h-1.5 overflow-hidden rounded-full bg-secondary">
+          <div className="choir-meter h-full origin-left rounded-full" style={{ transform: `scaleX(${used})`, background: "var(--gradient)" }} />
+        </div>
+        {state.suggestionCost > 0 && <p className="text-xs text-muted-foreground">{t("session.total")} <span className="font-mono">{money(state.cost.total)}</span></p>}
+        {!state.ended && !state.generating && state.cost.estimate !== null && (
+          <p className="text-xs text-muted-foreground">
+            {withMono(t("session.estimate", { cost: "\u0000cost\u0000" }), { cost: money(state.cost.estimate) })}
+          </p>
+        )}
+      </div>}
+      {!state.ended && !state.synthesis && !state.generating && (
+        <Modal open={confirm} onOpenChange={setConfirm} title={t("session.confirm")}
+          trigger={<Button variant="outline" aria-label={t(stopping ? "session.stopping" : "session.stop")} disabled={stopping}>{t(stopping ? "session.stopping" : "room.stop")}</Button>}>
+          <p>{t("session.confirmHint")}</p>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <CloseModal asChild><Button variant="outline">{t("session.back")}</Button></CloseModal>
+            <Button onClick={stop}>{t("session.stop")}</Button>
+          </div>
+        </Modal>
+      )}
+      {children}
+      {failed && !state.ended && !state.generating && <p role="alert" className="text-sm text-destructive">{t("session.stopError")}</p>}
+    </footer>
   );
 }

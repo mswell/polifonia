@@ -1,7 +1,9 @@
+import { Brand } from "./Brand";
 import { ChevronDown, ChevronsUpDown } from "lucide-react";
-import { type ReactNode } from "react";
+import type { ReactNode } from "react";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -12,25 +14,24 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { authClient } from "./auth-client";
 import { isLocale, useT } from "./i18n";
-import { useTheme, type Theme } from "./theme";
+import { useRoomMotion, useTheme, type Theme } from "./theme";
 import type { SessionSummary } from "./api";
 import { LOCALES, type Locale } from "./translations";
 
-const panel = "rounded-panel border bg-card p-4";
+
 
 type Props = { user: { name: string; email: string }; locale: Locale; onSignOut: () => void; isAdmin: boolean };
 
-/** Top floating pill navigation + focused stage (Option 1 — A Mesa Redonda). */
+/** Navigation shared by the three rooms. */
 export function Shell({
   children,
-  aside,
   sessions,
   activeSessionId,
   activeRoute = "",
   ...props
-}: Props & { children?: ReactNode; aside?: ReactNode; sessions: SessionSummary[]; activeSessionId?: string; activeRoute?: string }) {
+}: Props & { children?: ReactNode; sessions: SessionSummary[]; activeSessionId?: string; activeRoute?: string }) {
   const t = useT();
-  const isHome = !activeRoute || activeRoute === "#";
+  const isHome = !activeRoute || activeRoute === "#" || activeRoute.startsWith("#table/");
   const navCls = (active: boolean) =>
     `hit rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
       active ? "bg-secondary text-foreground font-semibold" : "text-muted-foreground hover:text-foreground"
@@ -45,46 +46,33 @@ export function Shell({
       >
         {t("shell.skip")}
       </button>
-      <div className="mx-auto flex min-h-screen max-w-[1440px] flex-col gap-4 p-3.5 sm:px-6 sm:py-5 print:block print:p-0">
-        <header className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-          <a href="#" translate="no" className="hit font-display text-xl font-extrabold tracking-tight hover:opacity-85">
-            polifonia
+      <div className="mx-auto flex min-h-screen max-w-[1300px] flex-col gap-3 p-3.5 sm:px-[3vw] sm:py-[18px] print:block print:p-0">
+        <header className="choir-nav flex flex-wrap items-center justify-between gap-2 print:hidden">
+          <a href="#" className="hit hover:opacity-85">
+            <Brand />
           </a>
           <nav
             aria-label={t("shell.nav")}
-            className="flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto rounded-full border bg-card p-1"
+            className="order-last flex w-full items-center justify-between gap-0.5 rounded-full border bg-card p-1 md:order-none md:w-auto"
           >
             <a href="#" className={navCls(isHome)} aria-current={isHome ? "page" : undefined}>
               {t("menu.home")}
             </a>
-            <SessionsMenu sessions={sessions} activeSessionId={activeSessionId} active={!!activeSessionId} />
-            <a href="#personas" className={navCls(activeRoute === "#personas")} aria-current={activeRoute === "#personas" ? "page" : undefined}>
-              {t("menu.personas")}
-            </a>
+            <SessionsMenu sessions={sessions} activeSessionId={activeSessionId} active={!!activeSessionId || activeRoute === "#sessions"} />
             <a href="#tables" className={navCls(activeRoute === "#tables")} aria-current={activeRoute === "#tables" ? "page" : undefined}>
               {t("menu.tables")}
             </a>
-            {props.isAdmin && (
-              <a href="#admin" className={navCls(activeRoute === "#admin")} aria-current={activeRoute === "#admin" ? "page" : undefined}>
-                {t("menu.admin")}
-              </a>
-            )}
+            <a href="#personas" className={navCls(activeRoute === "#personas")} aria-current={activeRoute === "#personas" ? "page" : undefined}>
+              {t("menu.personas")}
+            </a>
           </nav>
           <div className="flex items-center gap-2">
             <UserMenu {...props} />
           </div>
         </header>
 
-        <div className={`grid flex-1 gap-5 print:block ${aside ? "lg:grid-cols-[360px_1fr]" : ""}`}>
-          {aside && (
-            <aside
-              aria-label={t("session.now")}
-              className={`${panel} hidden print:hidden lg:sticky lg:top-4 lg:block lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto`}
-            >
-              {aside}
-            </aside>
-          )}
-          <main id="content" tabIndex={-1} className="min-w-0 outline-none print:p-0">
+        <div className="mx-auto w-full max-w-[1152px] flex-1 print:block">
+          <main id="content" tabIndex={-1} className="choir-stage min-w-0 outline-none print:p-0">
             {children}
           </main>
         </div>
@@ -108,6 +96,7 @@ function SessionsMenu({ sessions, activeSessionId, active }: { sessions: Session
         <ChevronDown aria-hidden className="size-3.5 opacity-70" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="center" className="max-h-96 w-80 overflow-y-auto">
+        <DropdownMenuItem asChild><a href="#sessions">{t("sessions.all")}</a></DropdownMenuItem>
         <DropdownMenuItem onSelect={() => (location.hash = "")} className="font-semibold">
           {t("sessions.new")}
         </DropdownMenuItem>
@@ -132,9 +121,10 @@ function SessionsMenu({ sessions, activeSessionId, active }: { sessions: Session
   );
 }
 
-function UserMenu({ user, locale, onSignOut }: Props) {
+function UserMenu({ user, locale, onSignOut, isAdmin }: Props) {
   const t = useT();
   const [theme, setTheme] = useTheme();
+  const [motion, setMotion] = useRoomMotion();
   const initial = (user.name || user.email || "?").slice(0, 1).toUpperCase();
   return (
     <DropdownMenu>
@@ -152,6 +142,7 @@ function UserMenu({ user, locale, onSignOut }: Props) {
           <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {isAdmin && <DropdownMenuItem asChild><a href="#admin">{t("menu.admin")}</a></DropdownMenuItem>}
         <DropdownMenuLabel>{t("menu.language")}</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={locale}
@@ -173,6 +164,7 @@ function UserMenu({ user, locale, onSignOut }: Props) {
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
+        <DropdownMenuCheckboxItem checked={motion} onCheckedChange={setMotion}>{t("room.animations")}</DropdownMenuCheckboxItem>
         <DropdownMenuItem onSelect={() => authClient.signOut().then(onSignOut)}>{t("menu.signOut")}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
