@@ -24,3 +24,22 @@ it("keeps local credentials out of Git, Docker builds and site uploads", () => {
     expect(rules, file).toEqual(expect.arrayContaining(["porkbun.json", ".env*"]));
   }
 });
+
+it("serves sharing metadata and a matching preview image before JavaScript runs", () => {
+  const html = readFileSync("src/web/index.html", "utf8").split("</head>")[0];
+  const tags = new Map([...html.matchAll(/<meta (?:property|name)="([^"]+)" content="([^"]+)"/g)]
+    .map(([, name, value]) => [name, value]));
+  const url = "https://polifonia.themoraes.com/";
+  expect(tags.get("og:url")).toBe(url);
+  expect(tags.get("og:title")).toContain("Polifonia");
+  expect(tags.get("og:description")).toBe(tags.get("description"));
+  expect(tags.get("twitter:card")).toBe("summary_large_image");
+  expect(tags.get("twitter:image")).toBe(tags.get("og:image"));
+  expect(tags.get("og:image:type")).toBe("image/png");
+  const image = new URL(tags.get("og:image")!);
+  expect(image.origin).toBe(new URL(url).origin);
+  const png = readFileSync("src/web/public" + image.pathname);
+  expect(png.toString("ascii", 1, 4)).toBe("PNG");
+  expect(String(png.readUInt32BE(16))).toBe(tags.get("og:image:width"));
+  expect(String(png.readUInt32BE(20))).toBe(tags.get("og:image:height"));
+});

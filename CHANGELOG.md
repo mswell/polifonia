@@ -4,6 +4,8 @@ All notable changes to Polifonia. Versions follow [SemVer](https://semver.org).
 
 ## Unreleased
 
+- Show the Mirante scene, title and description when sharing the public site.
+
 - Use the Polifonia mark as the favicon and correct SVG rendering in two rooms.
 
 - Keep sensitive URLs out of HTTP access logs and exclude local credentials from Git, Docker and Vercel.

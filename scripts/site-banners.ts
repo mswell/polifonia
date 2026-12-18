@@ -1,7 +1,9 @@
+import { writeFile } from "node:fs/promises";
 import type { Browser } from "playwright-core";
 
 // Compose the GitHub headers from the actual brand, type and scenes of the public site.
 export async function writeSiteBanners(browser: Browser, origin: string) {
+  let preview: Buffer | undefined;
   for (const locale of ["en", "pt-BR"]) {
     const context = await browser.newContext({ locale, reducedMotion: "reduce", viewport: { width: 1280, height: 820 } });
     try {
@@ -25,6 +27,21 @@ export async function writeSiteBanners(browser: Browser, origin: string) {
       });
       const hero = page.locator(".showcase-hero");
       await hero.screenshot({ path: `docs/examples/polifonia-${locale}.png` });
+      if (locale === "pt-BR") {
+        // Keep the brand and Table centered for messengers that crop square thumbnails.
+        const style = await page.addStyleTag({ content: `
+          .showcase-hero { width: 1200px; }
+          .showcase-hero::after { background: linear-gradient(transparent 65%, #14121d 99%); }
+          .showcase-hero .showcase-wrap { display: flex; flex-direction: column; justify-content: center; height: 630px; }
+          .pitch h1 { display: none; }
+          .pitch .brand { font-size: 82px; }
+          .rooftop { width: 680px; margin: 30px 0 0; }
+          .rooftop .sun { right: -3%; top: -9%; }
+        ` });
+        await page.evaluate(() => document.fonts.ready);
+        preview = await hero.screenshot();
+        await style.evaluate(el => el.parentNode?.removeChild(el));
+      }
       await page.evaluate(() => {
         document.querySelector(".pitch h1")!.replaceWith(document.querySelector("#community-title")!);
         document.querySelector(".rooftop")!.replaceWith(document.querySelector(".tour-stage")!);
@@ -34,4 +51,6 @@ export async function writeSiteBanners(browser: Browser, origin: string) {
       await context.close();
     }
   }
+  // Write last to avoid interrupting rendering with a Vite public directory reload.
+  if (preview) await writeFile("src/web/public/polifonia-mirante.png", preview);
 }
