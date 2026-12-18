@@ -4,6 +4,8 @@ All notable changes to Polifonia. Versions follow [SemVer](https://semver.org).
 
 ## Unreleased
 
+- Collect the five original studies in the [project archive](docs/arquivo/README.md) and link to the prototypes at their original commits.
+
 - Install the public image with Docker Compose from the website or either README.
   New Compose downloads bind to `127.0.0.1:3000` by default and store Sessions in `./data`.
   Existing local builds can keep using their named volume with the [self-hosting guide](docs/self-hosting.md#local-docker-build).

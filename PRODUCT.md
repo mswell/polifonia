@@ -67,9 +67,7 @@ O sucesso é a pessoa sair da Sessão com uma decisão mais bem pensada do que t
 - `docs/examples/session.png`: captura de uma Sessão real.
 - `docs/examples/synthesis.md`: uma Síntese exportada de verdade.
 - `docs/conceito/mesa-de-agentes.html`: o protótipo de conceito.
-- Protótipos de referência:
-  - `prototype/telas-fluxo`;
-  - `prototype/direcao-visual`.
+- Consulte os protótipos de [fluxo das telas](https://github.com/mswell/polifonia/blob/dc571066d0f4aabbc88b4323bd9b8d513f7abe9b/prototypes/telas-fluxo/index.html) e [direção visual](https://github.com/mswell/polifonia/blob/0b05c7c730bd651a1d03153a11d66d2969fe24f9/prototypes/direcao-visual/index.html).
 - Não existem depoimentos, clientes, números de uso nem benchmarks públicos. Não inventar.
 
 ## Product Principles

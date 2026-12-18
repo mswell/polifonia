@@ -1,5 +1,5 @@
 // Built-in Tables (docs/v1.md §8): read-only, in code, in pt-BR and en, with no models.
-// Roles and Stakes come from the validated prototype (prototypes/sessao-qualidade/mesas_prontas.py, branch prototype/mesas-prontas).
+// Original roles and Stakes: https://github.com/mswell/polifonia/blob/0cd245754a6022a50876167a6ca080ece7e19aaa/prototypes/sessao-qualidade/mesas_prontas.py
 // Plain data, no imports at runtime: the page imports it too.
 import type { Locale } from "../web/translations.ts";
 

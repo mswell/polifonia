@@ -1,5 +1,5 @@
 // Every fixed prompt, in English (docs/v1.md §5). Changing this file requires `npm run eval` (docs/v1.md §13).
-// Adapted from the validated prototype (prototypes/sessao-qualidade, branch prototype/mesas-prontas).
+// Original Session prompts: https://github.com/mswell/polifonia/blob/0cd245754a6022a50876167a6ca080ece7e19aaa/prototypes/sessao-qualidade/sessao_v2.py
 
 export type PromptPersona = {
   name: string;

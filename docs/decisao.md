@@ -4,6 +4,8 @@ Fechado em 29/10/2026, ao fim do mapa [Polifonia: stack, viabilidade e posiciona
 
 **Resumo:** construir a Polifonia é viável. Debater com Personas em modelos diferentes rende mais do que uma chamada única, a Sessão custa uns US$ 0,30–0,45 e a stack escolhida pede ~1,2–1,6 h/semana de manutenção, abaixo do teto de 4 h. O próximo passo é o segundo mapa: a especificação do MVP.
 
+O [arquivo histórico](arquivo/README.md) reúne os experimentos e as pesquisas que embasaram estas decisões.
+
 ## 1. O que é
 
 Uma Mesa de Personas debate o Tema de quem usa e entrega uma Síntese. Roda onde a pessoa hospedar, com os modelos que ela já usa, sem programar.

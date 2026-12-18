@@ -41,7 +41,7 @@ Em ordem de prioridade:
 - `docs/examples/session.png`: captura de uma Sessão real.
 - `docs/examples/synthesis.md`: Síntese real exportada.
 - `docs/conceito/mesa-de-agentes.html`: protótipo de conceito original.
-- `prototypes/`: protótipos de referência (`telas-fluxo`, `direcao-visual`).
+- Consulte os protótipos de [fluxo das telas](https://github.com/mswell/polifonia/blob/dc571066d0f4aabbc88b4323bd9b8d513f7abe9b/prototypes/telas-fluxo/index.html) e [direção visual](https://github.com/mswell/polifonia/blob/0b05c7c730bd651a1d03153a11d66d2969fe24f9/prototypes/direcao-visual/index.html).
 - `PRODUCT.md`, `DESIGN.md`, `GLOSSARY.md`: especificações canônicas.
 
 ### Absences (do not fabricate)
