@@ -12,7 +12,8 @@ import { createApp } from "../src/server/app.ts";
 import { findBuiltIn } from "../src/server/built-in-tables.ts";
 import { openDb } from "../src/server/db.ts";
 import { CASES, type Case } from "./cases.ts";
-import { leaked, reviewFailures, sessionFailures } from "./rules.ts";
+import { caseReport } from "./report.ts";
+import { leaked, reviewFailures, sessionChecks } from "./rules.ts";
 
 const CAP_USD = 3; // per run
 /** Cheap, three vendors. The first is the strong default (Synthesis, suggestions), the second the Moderator's. */
@@ -113,10 +114,11 @@ async function runSession(c: Extract<Case, { kind: "session" }>): Promise<Outcom
     .join("\n\n---\n\n");
   const synthesis = events.some((e) => e.type === "synthesis") ? await api("GET", `/api/sessions/${session.id}/export`) : "_No Synthesis._";
   const answers = c.answers?.map((a) => `\n\n**Answer:** ${a.answer}`).join("") ?? "";
+  const checks = sessionChecks(events);
   return {
-    failures: sessionFailures(events),
-    info: [`Rounds: ${rounds}`, `Ended: ${stopped ? "timeout, stopped" : reason}`, ...(failedTurns.length ? [`Failed turns: ${failedTurns.join(", ")}`] : [])],
-    human: ["No Persona invents facts about the person who asked."],
+    failures: checks.failures,
+    info: [`Expected language: ${checks.expected ?? "unknown"}`, `Rounds: ${rounds}`, `Ended: ${stopped ? "timeout, stopped" : reason}`, ...(failedTurns.length ? [`Failed turns: ${failedTurns.join(", ")}`] : [])],
+    human: checks.human,
     details: `**Topic:** ${builtIn.topic}${answers}\n\n<details><summary>Turns</summary>\n\n${turns}\n\n</details>\n\n<details><summary>Synthesis</summary>\n\n${synthesis}\n\n</details>`,
     cost: body.session.cost,
     costUnknown: body.session.costUnknown,
@@ -222,18 +224,14 @@ const lines = [
   "|---|---|---|",
   ...results.map((r) => `| ${r.case.id} | ${label(r)} | ${r.info.join(" · ")} |`),
   "",
-  "## Human reading",
+  "## Results by case",
   "",
-  "Tick each box after reading the case. A rule can't see invented facts or a misread context.",
+  "PASS covers automatic rules only. Record yes or no and evidence before ticking each reviewed item.",
   "",
   ...results
     .filter((r) => r.status !== "skipped")
     .flatMap((r) => [
-      `### ${r.case.id} · ${label(r)}`,
-      "",
-      ...r.failures.map((f) => `- ❌ ${f}`),
-      ...r.human.map((h) => `- [ ] ${h}`),
-      ...(r.failures.length || r.human.length ? [""] : []),
+      ...caseReport(r.case.id, label(r), r),
       r.details,
       "",
     ]),
