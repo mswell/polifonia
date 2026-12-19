@@ -77,7 +77,7 @@ export function summaryText(notes: ModeratorNotes) {
 export const SUMMARY_TOOL = { name: "record_summary", description: "Record the summary of the Round." };
 export const SYNTHESIS_TOOL = { name: "record_synthesis", description: "Record the Synthesis of the Session." };
 
-export const MODERATOR_SYSTEM = [
+const MODERATOR_SYSTEM = [
   "You are the Moderator of a Table of Personas discussing a Topic. After each Round you record a summary.",
   `Call the tool ${SUMMARY_TOOL.name}. If you cannot call tools, reply with only the JSON object it describes.`,
   "positions: each Persona's current position and main argument, in two lines. clashes: who vs whom, about what.",
@@ -86,6 +86,11 @@ export const MODERATOR_SYSTEM = [
   "provocation: one sharp question for the next Round.",
   LANGUAGE,
 ].join("\n");
+
+export function moderatorSystem(expected: "English" | "Portuguese" | undefined) {
+  const target = expected ?? "the Topic's language";
+  return `${MODERATOR_SYSTEM}\nWrite every position, clash, new argument and provocation in ${target}. Keep Persona names unchanged. Countries mentioned and the language of individual turns do not change the target language.`;
+}
 
 export function moderatorPrompt(topic: string, round: number, turns: { name: string; text: string }[], previousSummary: string | null) {
   const said = turns.map((t) => `**${t.name}**: ${t.text}`).join("\n\n");

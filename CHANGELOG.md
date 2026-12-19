@@ -4,6 +4,9 @@ All notable changes to Polifonia. Versions follow [SemVer](https://semver.org).
 
 ## Unreleased
 
+- Retry Moderator notes once when a field clearly switches away from the Topic’s English or Portuguese, including switches to Spanish.
+  If both attempts fail, keep the turns and proceed to Synthesis.
+
 - Explain Session costs, the Spending limit and how to check a Synthesis in both READMEs.
 
 - Check Moderator and Synthesis language alongside turns in eval reports and track human review of each Synthesis.

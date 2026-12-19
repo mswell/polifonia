@@ -207,3 +207,47 @@ it("keeps negation when checking uppercase Portuguese with a name connector", ()
   const events = [{ type: "session.started", data: { topic: english } }, ...session({}, ["NÃO ABRA MÃO DA RESERVA.", "NÃO DEPENDA DA EXPANSÃO."])];
   expect(sessionFailures(events)).toHaveLength(2);
 });
+
+it.each([
+  [english, "WE SHOULD NOT ASK JOÃO OR THE CFO TO INVEST.", "NÃO DEVEMOS INVESTIR COM JOÃO E O CFO."],
+  [portuguese, "NÃO DEVEMOS INVESTIR COM JOÃO E O CFO.", "WE SHOULD NOT ASK JOÃO OR THE CFO TO INVEST."],
+])("checks Moderator language by field for %s", (topic, right, wrong) => {
+  const notes = {
+    round: 4,
+    positions: { CFO: right, CEO: "São João da Boa Vista", CTO: "CFO CEO" },
+    clashes: ["BRL 40 milhões", "Chile first."],
+    new_arguments: ["NO DEBEMOS ABRIR EN CHILE SIN UN PLAN", wrong],
+    provocation: "¿Qué hacemos si no se aprueba el proyecto de Chile?",
+  };
+  const checks = sessionChecks([
+    { type: "session.started", data: { topic } },
+    { type: "moderator.summary", data: notes },
+    ...session(),
+  ]);
+  expect(checks.failures).toEqual(["provocation", "new_arguments[1]", "new_arguments[2]"].map(key =>
+    expect.stringContaining(`Moderator (Round 4) ${key}`)));
+  expect(checks.human.filter(s => s.includes("Moderator (Round 4)"))).toEqual([expect.stringContaining("clashes[2]")]);
+});
+
+it("distinguishes place names from short Spanish Moderator notes", () => {
+  const notes = {
+    round: 3,
+    positions: {
+      COO: "Viña del Mar, La Serena, Los Andes",
+      CEO: "João e Conceição",
+      CTO: "São João Batista, Maranhão",
+      CFO: "Should we expand in El Salvador, Los Angeles and Las Vegas?",
+      CMO: "SHOULD WE EXPAND IN EL SALVADOR, LOS ANGELES AND LAS VEGAS?",
+    },
+    clashes: ["La expansión a Chile requiere capital."],
+    new_arguments: ["No podemos entrar en Chile sin financiación."],
+    provocation: "¿Por qué no invertir en Chile?",
+  };
+  const checks = sessionChecks([
+    { type: "session.started", data: { topic: english } },
+    { type: "moderator.summary", data: notes },
+    ...session(),
+  ]);
+  expect(checks.failures).toEqual(["provocation", "clashes[1]", "new_arguments[1]"].map(key =>
+    expect.stringContaining(`Moderator (Round 3) ${key}`)));
+});

@@ -21,3 +21,35 @@ export function wrongLanguage(expected: ReturnType<typeof language>, text: strin
   const actual = expected && language(text);
   return actual !== undefined && actual !== expected;
 }
+
+// Require several distinct cues before identifying Spanish in generated notes.
+// Topic detection stays limited to English and Portuguese.
+const spanish = new Set("el la las los un una en del al es son hay están más sin pero con qué cómo cuándo dónde quién cuál si su sus y muy ya sean debe deben tiene tienen hacer debemos riesgo abriría mejor proyecto requiere".split(" "));
+
+/** null for metadata, undefined for prose that needs human review. */
+export function proseLanguage(text: string, moderator = false) {
+  // Only generated prose counts. Ignore isolated amounts, acronyms and title-cased names.
+  const prose = text.normalize("NFC")
+    .replace(/(?:R\$|US\$|BRL|USD|\$)\s*[\d.,]+(?:\s+(?:milhões|milhão|mil|million|thousand))?/giu, " ");
+  const tokens = prose.match(/\p{L}+/gu) ?? [];
+  if (!tokens.length) return null;
+  const connector = moderator ? /^(da|de|do|dos|das|e)$/iu : /^(da|de|do|dos|das)$/iu;
+  const name = tokens.every(word => /^\p{Lu}/u.test(word) || connector.test(word));
+  const actual = language(prose);
+  if (moderator) {
+    // Articles in place names (Viña del Mar, Los Andes) are not sentence evidence.
+    const words = new Set(tokens.map(w => w.toLowerCase()));
+    const cues = [...words].filter(w => spanish.has(w) || /[cs]i(ones|ón)$/u.test(w));
+    const threshold = /[¿¡]/u.test(prose) ? 1 : 3;
+    if (cues.length >= threshold && cues.some(w => !/^(el|la|las|los|del)$/.test(w))) return "Spanish";
+  }
+  // Names such as João da Conceição can reach the threshold on nasal vowels alone.
+  // Check for independent sentence cues before ignoring a possible name in capitals.
+  if (name && !/[?!]/.test(prose)) {
+    const hasConnector = tokens.some(word => connector.test(word));
+    const negated = tokens.some(word => /^não$/iu.test(word));
+    if ((moderator || hasConnector) && !negated && actual === "Portuguese" && !language(prose.replace(/[ãõ]/giu, "a"))) return null;
+    if (!actual && !prose.includes(".")) return null;
+  }
+  return actual;
+}

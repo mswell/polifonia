@@ -1,5 +1,5 @@
 import type { ModeratorNotes, Synthesis } from "../src/server/session.ts";
-import { language } from "../src/server/language.ts";
+import { language, proseLanguage } from "../src/server/language.ts";
 // The rules that fail an eval case (docs/v1.md §13). Pure functions over what the app stored.
 
 type Event = { type: string; data: Record<string, any> };
@@ -51,22 +51,9 @@ export function sessionChecks(events: Event[]) {
   ];
   const expected = language(events.find(e => e.type === "session.started")?.data.topic ?? "");
   const result = { failures, human, expected };
-  function check(origin: string, text: string) {
-    // Only generated prose counts. Ignore isolated amounts, acronyms and title-cased names.
-    const prose = text.normalize("NFC")
-      .replace(/(?:R\$|US\$|BRL|USD|\$)\s*[\d.,]+(?:\s+(?:milhões|milhão|mil|million|thousand))?/giu, " ");
-    const tokens = prose.match(/\p{L}+/gu) ?? [];
-    if (!tokens.length) return;
-    const name = tokens.every(word => /^\p{Lu}/u.test(word) || /^(da|de|do|dos|das)$/.test(word));
-    // Names such as João da Conceição can reach the threshold on nasal vowels alone.
-    // Check for independent sentence cues before ignoring a possible name in capitals.
-    const actual = language(prose);
-    if (name && !/[?!]/.test(prose)) {
-      const hasConnector = tokens.some(word => /^(da|de|do|dos|das)$/i.test(word));
-      const negated = tokens.some(word => /^não$/iu.test(word));
-      if (hasConnector && !negated && actual === "Portuguese" && !language(prose.replace(/[ãõ]/giu, "a"))) return;
-      if (!actual && !prose.includes(".")) return;
-    }
+  function check(origin: string, text: string, moderator = false) {
+    const actual = proseLanguage(text, moderator);
+    if (actual === null) return;
     const detail = `${origin}, expected ${expected ?? "Topic language"}: ${text.replace(/\s+/g, " ")}`;
     if (!actual || !expected) human.push(`Check language in ${detail}`);
     else if (actual !== expected) failures.push(`Wrong language in ${detail}`);
@@ -81,7 +68,7 @@ export function sessionChecks(events: Event[]) {
       for (const key of ["clashes", "new_arguments"] as const) {
         notes[key].forEach((text, i) => fields.set(`${key}[${i + 1}]`, text));
       }
-      for (const [key, text] of fields) check(`Moderator (Round ${e.data.round}) ${key}`, text);
+      for (const [key, text] of fields) check(`Moderator (Round ${e.data.round}) ${key}`, text, true);
       if ([...fields.values()].some(leaked)) failures.push(`Leaked reasoning in the Moderator's summary (Round ${e.data.round}).`);
     }
   }
