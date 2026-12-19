@@ -53,7 +53,7 @@ export function proseLanguage(text: string, moderator = false) {
   // Check for independent sentence cues before ignoring a possible name in capitals.
   if (name && !/[?!]/.test(prose)) {
     const hasConnector = tokens.some(word => connector.test(word));
-    const statement = moderator && tokens.filter(w => /ç(ões|ão)$/iu.test(w)).length >= 2;
+    const statement = moderator && prose === prose.toUpperCase() && /^(A|O|AS|OS|UMA|UM)$/.test(tokens[0]!);
     const sentence = statement || tokens.some((word, i) => /^não$/iu.test(word) || (moderator && (
       /^é$/iu.test(word) || (/^são$/iu.test(word) && /ç(ões|ão)$/iu.test(tokens[i - 1] ?? "")) ||
       (portuguese.has(word.toLowerCase()) && !/^(da|das|dos|são)$/iu.test(word))

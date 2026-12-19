@@ -255,6 +255,7 @@ it("distinguishes place names from short Spanish Moderator notes", () => {
 });
 
 it.each([
+  [english, "A EXPANSÃO DEPENDE DA DEMANDA E DO CAPITAL"],
   [english, "A EXPANSÃO EXIGE APROVAÇÃO E CONTRATAÇÃO"],
   [portuguese, "No debemos invertir en São Paulo sin un plan de pagos."],
   [english, "A DECISÃO É ADIAR A EXPANSÃO."],
@@ -265,7 +266,7 @@ it.each([
   const checks = sessionChecks([
     { type: "session.started", data: { topic } },
     { type: "moderator.summary", data: {
-      round: 2, positions: { CFO: "The University of Texas at Austin", CEO: "SÃO JOÃO DA BOA VISTA", COO: "Federação das Indústrias do Estado de São Paulo" },
+      round: 2, positions: { CFO: "The University of Texas at Austin", CEO: "SÃO JOÃO DA BOA VISTA", COO: "Federação das Indústrias do Estado de São Paulo", CTO: "Associação Brasileira de Educação" },
       provocation, clashes: topic === portuguese ? ["Não devemos abrir uma oficina em Los Angeles e Las Vegas."] : [], new_arguments: [],
     } },
     ...session(),
