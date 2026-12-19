@@ -567,12 +567,16 @@ describe("failures", () => {
     // The reason is how the Rounds ended; the missing Synthesis shows it failed.
     expect(ended(events)).toBe("moderator");
 
+    const replay = await call(app, "GET", `/api/sessions/${session.id}/events`, undefined, cookie);
     const again = await call(app, "POST", `/api/sessions/${session.id}/synthesis`, undefined, cookie);
     expect(again.status).toBe(200);
     expect((await json(again)).synthesis).toMatchObject(SYNTHESIS);
     const after = (await json(await call(app, "GET", `/api/sessions/${session.id}`, undefined, cookie))).events;
     expect(after.find((e: Ev) => e.type === "synthesis").data).toMatchObject({ ...SYNTHESIS, header: { reason: "moderator", rounds: 2 } });
     expect(costs(after).at(-1).total).toBeGreaterThan(costs(events).at(-1).total);
+    // A slow reader also receives the recovery that finished during replay.
+    const types = [...(await replay.text()).matchAll(/^event: (.+)$/gm)].map((m) => m[1]);
+    expect(types.slice(-4)).toEqual(["session.ended", "synthesis", "cost", "stream.complete"]);
     // It has a Synthesis now: no second one.
     expect((await call(app, "POST", `/api/sessions/${session.id}/synthesis`, undefined, cookie)).status).toBe(409);
   });
@@ -704,11 +708,11 @@ describe("the events stream", () => {
     const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
     const res = await call(app, "GET", `/api/sessions/${session.id}/events`, undefined, cookie);
     expect(res.headers.get("content-type")).toContain("text/event-stream");
-    const text = await res.text(); // closes after session.ended
+    const text = await res.text();
     const types = [...text.matchAll(/^event: (.+)$/gm)].map((m) => m[1]);
     const stored = (await json(await call(app, "GET", `/api/sessions/${session.id}`, undefined, cookie))).events.map((e: { type: string }) => e.type);
-    expect(types).toEqual(stored);
-    expect(types.at(-1)).toBe("session.ended");
+    expect(types).toEqual([...stored, "stream.complete"]);
+    expect(stored.at(-1)).toBe("session.ended");
     const ids = [...text.matchAll(/^id: (\d+)$/gm)].map((m) => Number(m[1]));
     expect(ids).toEqual(ids.map((_, i) => i + 1));
   });

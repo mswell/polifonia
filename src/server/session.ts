@@ -606,7 +606,7 @@ export function sessionRoutes(db: Db, sessions: Sessions) {
     });
   });
 
-  /** Stored events first, then live ones, until session.ended. Reloading the page replays everything. */
+  /** Replay the full history, then follow live events if the Session is still running. */
   app.get("/sessions/:id/events", (c) => {
     const row = own(c.get("userId"), c.req.param("id"));
     return streamSSE(c, async (stream) => {
@@ -630,12 +630,15 @@ export function sessionRoutes(db: Db, sessions: Sessions) {
       };
       for (const e of sessions.events(row.id)) await send(e);
       if (!sessions.isActive(row.id)) done = true; // ended, or cut off by a restart: nothing more will come
-      while (!done && !stream.aborted) {
+      // Writes above can yield while the Session ends or a recovery is stored.
+      while ((queue.length || !done) && !stream.aborted) {
         if (!queue.length) await new Promise<void>((r) => (wake = r));
         wake = null;
         while (queue.length) await send(queue.shift()!);
       }
       unsubscribe();
+      // Recovery events can follow session.ended. Mark EOF separately from stored events.
+      if (!stream.aborted) await stream.writeSSE({ event: "stream.complete", data: "{}" });
     });
   });
 
