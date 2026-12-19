@@ -29,6 +29,9 @@ Ao alterar a ordem das falas, as novas tentativas ou o cálculo de custos, use u
 Faça as Personas responderem fora da ordem da Mesa e confirme que as falas aparecem ao vivo na ordem de chegada, enquanto a primeira Síntese e a nova tentativa recebem a mesma transcrição em ordem de Rodada e de assento.
 Simule respostas rejeitadas seguidas de sucesso e de esgotamento das tentativas.
 Verifique que cada custo informado conta uma única vez, inclusive o das respostas rejeitadas, e que o total exibido coincide com o persistido.
+Para o OpenRouter, compare o total com a soma dos valores válidos de `usage.cost` das respostas simuladas, mesmo quando o preço de catálogo divergir.
+Inclua uma resposta com custo zero e outra com o mesmo custo informado em vários eventos da transmissão.
+Confirme que o zero prevalece sobre a estimativa e que os eventos repetidos contam como uma única cobrança por resposta.
 Ao vincular gastos de preparação à Sessão, confira que entram uma única vez no total e ficam fora do Limite de gasto.
 
 ### Avaliação de idioma
@@ -36,7 +39,8 @@ Ao vincular gastos de preparação à Sessão, confira que entram uma única vez
 Ao alterar a avaliação de idioma das falas, dos textos do Moderador ou da Síntese, use testes determinísticos com Temas em português e em inglês.
 Para cada idioma, confirme que a avaliação aceita um trecho no idioma do Tema e reprova um trecho no outro idioma.
 Inclua nomes próprios, siglas, frases em maiúsculas e negações nos dois controles.
-Confira também que nomes e siglas isolados não geram falhas e que trechos inconclusivos ficam pendentes de revisão humana.
+Repita os casos com e sem pontuação final, incluindo nomes de instituições isolados e frases curtas do Moderador em um terceiro idioma, como o espanhol.
+Confirme que nomes e siglas isolados não geram falhas, que frases claramente em outro idioma são reprovadas e que trechos inconclusivos ficam pendentes de revisão humana.
 
 ## Documentação bilíngue
 
