@@ -40,15 +40,15 @@ export function proseLanguage(text: string, moderator = false) {
     // Articles in place names (Viña del Mar, Los Andes) are not sentence evidence.
     const words = new Set(tokens.map(w => w.toLowerCase()));
     const cues = [...words].filter(w => spanish.has(w) || /[cs]i(ones|ón)$/u.test(w));
-    const threshold = /[¿¡]/u.test(prose) ? 1 : 3;
-    if (cues.length >= threshold && cues.some(w => !/^(el|la|las|los|del)$/.test(w))) return "Spanish";
+    if (words.size >= 3 && /[¿¡]/u.test(prose)) return "Spanish";
+    if (cues.length >= 3 && cues.some(w => !/^(el|la|las|los|del)$/.test(w))) return "Spanish";
   }
   // Names such as João da Conceição can reach the threshold on nasal vowels alone.
   // Check for independent sentence cues before ignoring a possible name in capitals.
   if (name && !/[?!]/.test(prose)) {
     const hasConnector = tokens.some(word => connector.test(word));
-    const negated = tokens.some(word => /^não$/iu.test(word));
-    if ((moderator || hasConnector) && !negated && actual === "Portuguese" && !language(prose.replace(/[ãõ]/giu, "a"))) return null;
+    const sentence = tokens.some(word => /^não$/iu.test(word) || (moderator && portuguese.has(word.toLowerCase()) && !/^(da|das|dos|são)$/iu.test(word)));
+    if ((moderator || hasConnector) && !sentence && actual === "Portuguese" && !language(prose.replace(/[ãõ]/giu, "a"))) return null;
     if (!actual && !prose.includes(".")) return null;
   }
   return actual;
