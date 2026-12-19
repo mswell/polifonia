@@ -88,7 +88,14 @@ export function sessionChecks(events: Event[]) {
     s[key].forEach(({ text }, i) => section(`${key}[${i + 1}]`, text));
   }
   for (const key of ["actions", "conditions"] as const) {
-    s.recommendation[key].forEach(({ text }, i) => section(`recommendation.${key}[${i + 1}]`, text));
+    s.recommendation[key].forEach(({ text, sources }, i) => {
+      const path = `recommendation.${key}[${i + 1}]`;
+      section(path, text);
+      const cited = Array.isArray(sources) && sources.some(source => events.some(
+        e => e.type === "turn" && e.data.name === source?.persona && e.data.round === source?.round,
+      ));
+      if (!cited) failures.push(`Synthesis ${path} has no source pointing to a recorded turn.`);
+    });
   }
   s.disagreements.forEach((d, i) => {
     const key = `disagreements[${i + 1}]`;
