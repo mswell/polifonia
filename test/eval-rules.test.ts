@@ -288,3 +288,19 @@ it.each(["", ".", "!"])("recognizes uppercase Moderator statements and flags unc
   expect(checks.human).toContainEqual(expect.stringContaining("Moderator (Round 2) clashes[2]"));
   expect(checks.human).toContainEqual(expect.stringContaining("Moderator (Round 2) clashes[1]"));
 });
+
+it("keeps embedded names from deciding the Moderator's language", () => {
+  for (const topic of [english, portuguese]) {
+    const checks = sessionChecks([
+      { type: "session.started", data: { topic } },
+      { type: "moderator.summary", data: {
+        round: 2, positions: { CFO: "João da Conceição recommends waiting." },
+        provocation: "No podemos invertir en São Paulo por falta de capital.",
+        clashes: ["Investir?", "Wait!"], new_arguments: [],
+      } },
+      ...session(),
+    ]);
+    expect(checks.failures).toEqual([expect.stringContaining("Moderator (Round 2) provocation")]);
+    for (const i of [1, 2]) expect(checks.human).toContainEqual(expect.stringContaining(`Moderator (Round 2) clashes[${i}]`));
+  }
+});

@@ -39,7 +39,11 @@ export function proseLanguage(text: string, moderator = false) {
   if (!tokens.length) return null;
   const connector = moderator ? /^(da|de|do|dos|das|e|del|el|la|las|los|y|of|and|the|at|for|in)$/iu : /^(da|de|do|dos|das)$/iu;
   const name = tokens.every(word => /^\p{Lu}/u.test(word) || connector.test(word));
-  const actual = language(prose);
+  // In mixed prose a multiword name can supply all the Portuguese cues by itself.
+  const evidence = moderator && !name
+    ? prose.replace(/(?<!\p{L})\p{Lu}\p{Ll}+(?:\s+(?:(?:da|das|do|dos|de|of|at|and)\s+)?\p{Lu}\p{Ll}+)+/gu, match => /[ãõ]/u.test(match) ? " " : match)
+    : prose;
+  const actual = language(evidence);
   // Long uppercase words can be a fragment rather than a list of initials.
   const fragment = moderator && prose === prose.toUpperCase() && tokens.length > 1 && tokens.some(w => w.length > 3);
   if (moderator) {
@@ -51,6 +55,7 @@ export function proseLanguage(text: string, moderator = false) {
     const independent = cues.filter(w => !connector.test(w) && !/[cs]i(ones|ón)$/u.test(w));
     if (name && !independent.length && actual === "English" &&
         [...words].every(w => !english.has(w) || connector.test(w))) return fragment ? undefined : null;
+    if (!actual && independent.length >= 2 && [...words].some(w => shared.has(w))) return "Spanish";
     if (independent.length >= 3) return "Spanish";
     if (!actual && cues.length >= 3 && (!name || independent.length) &&
         cues.some(w => !/^(el|la|las|los|del)$/.test(w))) return "Spanish";
@@ -68,7 +73,7 @@ export function proseLanguage(text: string, moderator = false) {
     )));
     if (fragment && !sentence && actual !== "English") return undefined;
     if ((moderator || hasConnector) && !sentence && actual === "Portuguese" && (moderator || !language(prose.replace(/[ãõ]/giu, "a")))) return null;
-    if (!actual && !prose.includes(".")) {
+    if (!actual && !/[.?!]/.test(prose)) {
       if (moderator && (sentence || tokens.some(word => english.has(word.toLowerCase()) && !connector.test(word)))) return undefined;
       return null;
     }
