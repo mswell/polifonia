@@ -24,7 +24,7 @@ export function wrongLanguage(expected: ReturnType<typeof language>, text: strin
 
 // Require several distinct cues before identifying Spanish in generated notes.
 // Topic detection stays limited to English and Portuguese.
-const spanish = new Set("el la las los un una en del al es son hay están más sin pero con qué cómo cuándo dónde quién cuál si su sus y muy ya sean debe deben tiene tienen hacer debemos riesgo abriría mejor proyecto requiere ahora todavía hoy mañana después mientras aunque invertir dinero costos plazo".split(" "));
+const spanish = new Set("el la las los un una en del al es son hay están más sin pero con qué cómo cuándo dónde quién cuál si su sus y muy ya sean debe deben tiene tienen hacer debemos riesgo abriría mejor proyecto requiere ahora todavía hoy mañana después mientras aunque invertir dinero costos plazo presupuesto oficina pagos fondos ahorros pérdidas ganancias deuda ingresos".split(" "));
 
 /** null for metadata, undefined for prose that needs human review. */
 export function proseLanguage(text: string, moderator = false) {
@@ -33,7 +33,7 @@ export function proseLanguage(text: string, moderator = false) {
     .replace(/(?:R\$|US\$|BRL|USD|\$)\s*[\d.,]+(?:\s+(?:milhões|milhão|mil|million|thousand))?/giu, " ");
   const tokens = prose.match(/\p{L}+/gu) ?? [];
   if (!tokens.length) return null;
-  const connector = moderator ? /^(da|de|do|dos|das|e|del|el|la|las|los|y|of|and|the)$/iu : /^(da|de|do|dos|das)$/iu;
+  const connector = moderator ? /^(da|de|do|dos|das|e|del|el|la|las|los|y|of|and|the|at|for|in)$/iu : /^(da|de|do|dos|das)$/iu;
   const name = tokens.every(word => /^\p{Lu}/u.test(word) || connector.test(word));
   const actual = language(prose);
   if (moderator) {
@@ -52,7 +52,10 @@ export function proseLanguage(text: string, moderator = false) {
   // Check for independent sentence cues before ignoring a possible name in capitals.
   if (name && !/[?!]/.test(prose)) {
     const hasConnector = tokens.some(word => connector.test(word));
-    const sentence = tokens.some(word => /^não$/iu.test(word) || (moderator && portuguese.has(word.toLowerCase()) && !/^(da|das|dos|são)$/iu.test(word)));
+    const sentence = tokens.some((word, i) => /^não$/iu.test(word) || (moderator && (
+      /^é$/iu.test(word) || (/^são$/iu.test(word) && /ç(ões|ão)$/iu.test(tokens[i - 1] ?? "")) ||
+      (portuguese.has(word.toLowerCase()) && !/^(da|das|dos|são)$/iu.test(word))
+    )));
     if ((moderator || hasConnector) && !sentence && actual === "Portuguese" && !language(prose.replace(/[ãõ]/giu, "a"))) return null;
     if (!actual && !prose.includes(".")) return null;
   }

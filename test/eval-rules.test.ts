@@ -253,3 +253,20 @@ it("distinguishes place names from short Spanish Moderator notes", () => {
   expect(checks.failures).toEqual(["provocation", "clashes[1]", "clashes[2]", "clashes[3]", "clashes[4]", "clashes[5]", "new_arguments[1]"].map(key =>
     expect.stringContaining(`Moderator (Round 3) ${key}`)));
 });
+
+it.each([
+  [english, "A DECISÃO É ADIAR A EXPANSÃO."],
+  [english, "A EXPANSÃO E A CONTRATAÇÃO SÃO PRIORIDADES."],
+  [english, "No podemos abrir la oficina porque falta presupuesto."],
+  [portuguese, "Los pagos se retrasan por falta de fondos."],
+])("distinguishes statements from institutions for %s: %s", (topic, provocation) => {
+  const checks = sessionChecks([
+    { type: "session.started", data: { topic } },
+    { type: "moderator.summary", data: {
+      round: 2, positions: { CFO: "The University of Texas at Austin", CEO: "SÃO JOÃO DA BOA VISTA" },
+      provocation, clashes: [], new_arguments: [],
+    } },
+    ...session(),
+  ]);
+  expect(checks.failures).toEqual([expect.stringContaining("Moderator (Round 2) provocation")]);
+});
