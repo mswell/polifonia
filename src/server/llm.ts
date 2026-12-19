@@ -181,7 +181,7 @@ export type CompleteResult = {
   toolArgs?: unknown;
   inputTokens: number;
   outputTokens: number;
-  /** Table price × tokens (an estimate, not the bill). */
+  /** OpenRouter response cost in USD when available, otherwise the catalog estimate. */
   cost: number;
   costUnknown: boolean;
   /** The model hit maxTokens. */
