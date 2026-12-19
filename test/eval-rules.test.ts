@@ -273,3 +273,18 @@ it.each([
   ]);
   expect(checks.failures).toEqual([expect.stringContaining("Moderator (Round 2) provocation")]);
 });
+
+it.each(["", ".", "!"])("recognizes uppercase Moderator statements and flags uncertain fragments ending in %j for review", punctuation => {
+  const checks = sessionChecks([
+    { type: "session.started", data: { topic: english } },
+    { type: "moderator.summary", data: {
+      round: 2, positions: { CFO: "BRL", CEO: "SÃO JOÃO DA BOA VISTA" + punctuation },
+      provocation: "EXPANSÃO EXIGE APROVAÇÃO E CONTRATAÇÃO" + punctuation,
+      clashes: ["NÃO INVESTIR" + punctuation, "CUT COSTS" + punctuation], new_arguments: ["CONTRATAÇÕES DEPENDEM DA APROVAÇÃO" + punctuation],
+    } },
+    ...session(),
+  ]);
+  expect(checks.failures).toEqual([expect.stringContaining("Moderator (Round 2) provocation"), expect.stringContaining("Moderator (Round 2) new_arguments[1]")]);
+  expect(checks.human).toContainEqual(expect.stringContaining("Moderator (Round 2) clashes[2]"));
+  expect(checks.human).toContainEqual(expect.stringContaining("Moderator (Round 2) clashes[1]"));
+});

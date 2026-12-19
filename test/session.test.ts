@@ -1179,6 +1179,19 @@ describe("Topic language", () => {
   const pt = "Minha posição inicial: **dobrar a aposta no Brasil e adiar o Chile até provarmos que a expansão se paga**.";
   const en = "My position is to stay in Brazil and delay Chile until the expansion pays for itself.";
   const es = "¿Qué hacemos si no se aprueba el proyecto de Chile?";
+  it.each(["", ".", "!"])("keeps the second Round after an institution ending in %j", async punctuation => {
+    const { app, cookie, faux } = await appWithFaux();
+    const tableId = "builtin:board:pt-BR";
+    const topic = findBuiltIn(tableId)!.topic;
+    const name = "The University of Texas at Austin" + punctuation;
+    const seen = script(faux, [summary({ positions: { CFO: name }, continue: false, provocation: "O que fazer?" })]);
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId, topic }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    expect(rounds(events)).toEqual([1, 2]);
+    expect(seen.filter(s => s.role === "moderator")).toHaveLength(2);
+    expect(events.find((e: Ev) => e.type === "moderator.summary").data.positions.CFO).toBe(name);
+  });
+
   it.each(["Organización de las Naciones Unidas", "Banco de Chile, La Paz y Los Ángeles"])(
     "accepts isolated names in Moderator notes: %s", async name => {
       const { app, cookie, faux } = await appWithFaux();
