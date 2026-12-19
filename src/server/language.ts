@@ -42,22 +42,23 @@ export function proseLanguage(text: string, moderator = false) {
     const cues = [...words].filter(w => spanish.has(w) || /[cs]i(ones|ón)$/u.test(w));
     if ((words.size >= 3 || cues.length > 0) && /[¿¡]/u.test(prose)) return "Spanish";
     // Connectors and noun suffixes alone can describe an institution or a list of places.
-    const onlyNameCues = cues.every(w => connector.test(w) || /[cs]i(ones|ón)$/u.test(w));
-    if (name && onlyNameCues && !/[.?!]/.test(prose) && actual === "English" &&
+    const independent = cues.filter(w => !connector.test(w) && !/[cs]i(ones|ón)$/u.test(w));
+    if (name && !independent.length && !/[.?!]/.test(prose) && actual === "English" &&
         [...words].every(w => !english.has(w) || connector.test(w))) return null;
-    if (!actual && cues.length >= 3 && !(onlyNameCues && name) &&
+    if (independent.length >= 3) return "Spanish";
+    if (!actual && cues.length >= 3 && (!name || independent.length) &&
         cues.some(w => !/^(el|la|las|los|del)$/.test(w))) return "Spanish";
   }
   // Names such as João da Conceição can reach the threshold on nasal vowels alone.
   // Check for independent sentence cues before ignoring a possible name in capitals.
   if (name && !/[?!]/.test(prose)) {
     const hasConnector = tokens.some(word => connector.test(word));
-    const statement = moderator && /\.\s*$/u.test(prose) && tokens.filter(w => /ç(ões|ão)$/iu.test(w)).length >= 2;
+    const statement = moderator && tokens.filter(w => /ç(ões|ão)$/iu.test(w)).length >= 2;
     const sentence = statement || tokens.some((word, i) => /^não$/iu.test(word) || (moderator && (
       /^é$/iu.test(word) || (/^são$/iu.test(word) && /ç(ões|ão)$/iu.test(tokens[i - 1] ?? "")) ||
       (portuguese.has(word.toLowerCase()) && !/^(da|das|dos|são)$/iu.test(word))
     )));
-    if ((moderator || hasConnector) && !sentence && actual === "Portuguese" && !language(prose.replace(/[ãõ]/giu, "a"))) return null;
+    if ((moderator || hasConnector) && !sentence && actual === "Portuguese" && (moderator || !language(prose.replace(/[ãõ]/giu, "a")))) return null;
     if (!actual && !prose.includes(".")) return null;
   }
   return actual;
