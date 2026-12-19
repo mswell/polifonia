@@ -296,6 +296,7 @@ it("keeps embedded names from deciding the Moderator's language", () => {
       { type: "moderator.summary", data: {
         round: 2, positions: {
           CFO: "João da Conceição recommends waiting.",
+          COO: "João e Conceição recommends waiting.",
           CEO: "The University of Texas at Austin recomenda adiar o investimento.",
           CTO: "A oficina em Los Angeles e Las Vegas custa caro.",
         },

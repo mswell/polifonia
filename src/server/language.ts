@@ -41,7 +41,7 @@ export function proseLanguage(text: string, moderator = false) {
   const name = tokens.every(word => /^\p{Lu}/u.test(word) || connector.test(word));
   // In mixed prose a multiword name can supply all the language cues by itself.
   const evidence = moderator && !name
-    ? prose.replace(/(?<!\p{L})\p{Lu}\p{Ll}+(?:\s+(?:(?:da|das|do|dos|de|of|at|and)\s+)?\p{Lu}\p{Ll}+)+/gu, " ")
+    ? prose.replace(/(?<!\p{L})\p{Lu}\p{Ll}+(?:\s+(?:(?:da|de|do|dos|das|e|del|el|la|las|los|y|of|and|the|at|for|in)\s+)?\p{Lu}\p{Ll}+)+/gu, " ")
     : prose;
   const actual = language(evidence);
   // Long uppercase words can be a fragment rather than a list of initials.
