@@ -24,7 +24,7 @@ export function wrongLanguage(expected: ReturnType<typeof language>, text: strin
 
 // Require several distinct cues before identifying Spanish in generated notes.
 // Topic detection stays limited to English and Portuguese.
-const spanish = new Set("el la las los un una en del al es son hay están más sin pero con qué cómo cuándo dónde quién cuál si su sus y muy ya sean debe deben tiene tienen hacer debemos riesgo abriría mejor proyecto requiere".split(" "));
+const spanish = new Set("el la las los un una en del al es son hay están más sin pero con qué cómo cuándo dónde quién cuál si su sus y muy ya sean debe deben tiene tienen hacer debemos riesgo abriría mejor proyecto requiere ahora todavía hoy mañana después mientras aunque invertir dinero costos plazo".split(" "));
 
 /** null for metadata, undefined for prose that needs human review. */
 export function proseLanguage(text: string, moderator = false) {
@@ -33,7 +33,7 @@ export function proseLanguage(text: string, moderator = false) {
     .replace(/(?:R\$|US\$|BRL|USD|\$)\s*[\d.,]+(?:\s+(?:milhões|milhão|mil|million|thousand))?/giu, " ");
   const tokens = prose.match(/\p{L}+/gu) ?? [];
   if (!tokens.length) return null;
-  const connector = moderator ? /^(da|de|do|dos|das|e)$/iu : /^(da|de|do|dos|das)$/iu;
+  const connector = moderator ? /^(da|de|do|dos|das|e|del|el|la|las|los|y|of|and|the)$/iu : /^(da|de|do|dos|das)$/iu;
   const name = tokens.every(word => /^\p{Lu}/u.test(word) || connector.test(word));
   const actual = language(prose);
   if (moderator) {
@@ -41,7 +41,12 @@ export function proseLanguage(text: string, moderator = false) {
     const words = new Set(tokens.map(w => w.toLowerCase()));
     const cues = [...words].filter(w => spanish.has(w) || /[cs]i(ones|ón)$/u.test(w));
     if ((words.size >= 3 || cues.length > 0) && /[¿¡]/u.test(prose)) return "Spanish";
-    if (cues.length >= 3 && cues.some(w => !/^(el|la|las|los|del)$/.test(w))) return "Spanish";
+    // Connectors and noun suffixes alone can describe an institution or a list of places.
+    const onlyNameCues = cues.every(w => connector.test(w) || /[cs]i(ones|ón)$/u.test(w));
+    if (name && onlyNameCues && !/[.?!]/.test(prose) && actual === "English" &&
+        [...words].every(w => !english.has(w) || connector.test(w))) return null;
+    if (cues.length >= 3 && !(onlyNameCues && (name || actual)) &&
+        cues.some(w => !/^(el|la|las|los|del)$/.test(w))) return "Spanish";
   }
   // Names such as João da Conceição can reach the threshold on nasal vowels alone.
   // Check for independent sentence cues before ignoring a possible name in capitals.

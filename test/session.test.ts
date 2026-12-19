@@ -1179,6 +1179,19 @@ describe("Topic language", () => {
   const pt = "Minha posição inicial: **dobrar a aposta no Brasil e adiar o Chile até provarmos que a expansão se paga**.";
   const en = "My position is to stay in Brazil and delay Chile until the expansion pays for itself.";
   const es = "¿Qué hacemos si no se aprueba el proyecto de Chile?";
+  it.each(["Organización de las Naciones Unidas", "Banco de Chile, La Paz y Los Ángeles"])(
+    "accepts isolated names in Moderator notes: %s", async name => {
+      const { app, cookie, faux } = await appWithFaux();
+      const table = await leadership(app, cookie);
+      const topic = "Should we stay in Brazil or open a branch in Chile?";
+      const seen = script(faux, [summary({ positions: { CFO: name }, continue: false })]);
+      const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic }, cookie));
+      const { events } = await finished(app, cookie, session.id);
+      expect(rounds(events)).toEqual([1, 2]);
+      expect(seen.filter(s => s.role === "moderator")).toHaveLength(2);
+      expect(events.find((e: Ev) => e.type === "moderator.summary").data.positions.CFO).toBe(name);
+    });
+
   it("charges both invalid Moderator replies and synthesizes the preserved opening", async () => {
     const { app, cookie, faux } = await appWithFaux();
     const tableId = "builtin:board:en";
@@ -1208,6 +1221,7 @@ describe("Topic language", () => {
   });
 
   it.each([
+    ["en", "English", { provocation: "No podemos invertir ahora porque falta dinero." }, en],
     ["en", "English", { positions: { CFO: es } }, en],
     ["en", "English", { clashes: [pt] }, en],
     ["pt-BR", "Portuguese", { new_arguments: [en] }, pt],
@@ -1226,7 +1240,8 @@ describe("Topic language", () => {
       { ...valid, round: 1 }, { ...valid, round: 2, continue: false },
     ]);
     for (const call of calls) expect(call.system).toContain(expected);
-    expect(seen.some(s => s.prompt.includes(es))).toBe(false);
+    const rejected = "provocation" in wrong ? wrong.provocation : es;
+    expect(seen.some(s => s.prompt.includes(rejected))).toBe(false);
   });
 
   it.each([

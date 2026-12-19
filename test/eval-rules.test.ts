@@ -214,8 +214,8 @@ it.each([
 ])("checks Moderator language by field for %s", (topic, right, wrong) => {
   const notes = {
     round: 4,
-    positions: { CFO: right, CEO: "São João da Boa Vista", CTO: "CFO CEO" },
-    clashes: ["BRL 40 milhões", "Chile first."],
+    positions: { CFO: right, CEO: "São João da Boa Vista", CTO: "CFO CEO", COO: "The Department of Health and Human Services" },
+    clashes: ["BRL 40 milhões", "Chile first.", "WAIT FOR APPROVAL.", "NÃO INVESTIR."],
     new_arguments: ["NO DEBEMOS ABRIR EN CHILE SIN UN PLAN", wrong],
     provocation: "¿Qué hacemos si no se aprueba el proyecto de Chile?",
   };
@@ -226,7 +226,8 @@ it.each([
   ]);
   expect(checks.failures).toEqual(["provocation", "new_arguments[1]", "new_arguments[2]"].map(key =>
     expect.stringContaining(`Moderator (Round 4) ${key}`)));
-  expect(checks.human.filter(s => s.includes("Moderator (Round 4)"))).toEqual([expect.stringContaining("clashes[2]")]);
+  expect(checks.human.filter(s => s.includes("Moderator (Round 4)"))).toEqual(
+    [2, 3, 4].map(i => expect.stringContaining(`clashes[${i}]`)));
 });
 
 it("distinguishes place names from short Spanish Moderator notes", () => {
@@ -237,6 +238,7 @@ it("distinguishes place names from short Spanish Moderator notes", () => {
       CEO: "João e Conceição",
       CTO: "São João Batista, Maranhão",
       CFO: "Should we expand in El Salvador, Los Angeles and Las Vegas?",
+      CIO: "The CEO says we should expand in El Salvador, La Paz and Concepción.",
       CMO: "SHOULD WE EXPAND IN EL SALVADOR, LOS ANGELES AND LAS VEGAS?",
     },
     clashes: ["La expansión a Chile requiere capital.", "¿Qué hacemos?", "¿Podemos invertir ahora?", "¿Vale la pena invertir ahora?", "DEVEMOS ADIAR A EXPANSÃO ATÉ A APROVAÇÃO."],
