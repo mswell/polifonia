@@ -255,6 +255,7 @@ it("distinguishes place names from short Spanish Moderator notes", () => {
 });
 
 it.each([
+  [english, "A EXPANSÃO EXIGE APROVAÇÃO E CONTRATAÇÃO."],
   [english, "A DECISÃO É ADIAR A EXPANSÃO."],
   [english, "A EXPANSÃO E A CONTRATAÇÃO SÃO PRIORIDADES."],
   [english, "No podemos abrir la oficina porque falta presupuesto."],
@@ -264,7 +265,7 @@ it.each([
     { type: "session.started", data: { topic } },
     { type: "moderator.summary", data: {
       round: 2, positions: { CFO: "The University of Texas at Austin", CEO: "SÃO JOÃO DA BOA VISTA" },
-      provocation, clashes: [], new_arguments: [],
+      provocation, clashes: topic === portuguese ? ["Não devemos abrir uma oficina em Los Angeles e Las Vegas."] : [], new_arguments: [],
     } },
     ...session(),
   ]);

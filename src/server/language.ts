@@ -45,14 +45,15 @@ export function proseLanguage(text: string, moderator = false) {
     const onlyNameCues = cues.every(w => connector.test(w) || /[cs]i(ones|ón)$/u.test(w));
     if (name && onlyNameCues && !/[.?!]/.test(prose) && actual === "English" &&
         [...words].every(w => !english.has(w) || connector.test(w))) return null;
-    if (cues.length >= 3 && !(onlyNameCues && (name || actual)) &&
+    if (!actual && cues.length >= 3 && !(onlyNameCues && name) &&
         cues.some(w => !/^(el|la|las|los|del)$/.test(w))) return "Spanish";
   }
   // Names such as João da Conceição can reach the threshold on nasal vowels alone.
   // Check for independent sentence cues before ignoring a possible name in capitals.
   if (name && !/[?!]/.test(prose)) {
     const hasConnector = tokens.some(word => connector.test(word));
-    const sentence = tokens.some((word, i) => /^não$/iu.test(word) || (moderator && (
+    const statement = moderator && /\.\s*$/u.test(prose) && tokens.filter(w => /ç(ões|ão)$/iu.test(w)).length >= 2;
+    const sentence = statement || tokens.some((word, i) => /^não$/iu.test(word) || (moderator && (
       /^é$/iu.test(word) || (/^são$/iu.test(word) && /ç(ões|ão)$/iu.test(tokens[i - 1] ?? "")) ||
       (portuguese.has(word.toLowerCase()) && !/^(da|das|dos|são)$/iu.test(word))
     )));
