@@ -4,6 +4,8 @@ All notable changes to Polifonia. Versions follow [SemVer](https://semver.org).
 
 ## Unreleased
 
+- Use the cost reported by OpenRouter for each completed response, including zero, and keep catalog estimates as a fallback.
+
 - Require a recorded turn for every action and condition in a new Synthesis.
   Retry once if a citation is missing and flag unsourced recommendations in eval reports.
 
