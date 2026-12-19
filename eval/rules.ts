@@ -1,8 +1,9 @@
-import { language, wrongLanguage } from "../src/server/language.ts";
+import type { ModeratorNotes, Synthesis } from "../src/server/session.ts";
+import { language } from "../src/server/language.ts";
 // The rules that fail an eval case (docs/v1.md §13). Pure functions over what the app stored.
 
 type Event = { type: string; data: Record<string, any> };
-type Item = { text: string; sources: { persona: string }[] };
+
 
 /**
  * Mirrors SYNTHESIS_SYSTEM in prompts.ts: each text about 300 characters, the whole around 600-700 words (±30%).
@@ -37,23 +38,78 @@ export function leaked(text: string) {
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
 export function sessionFailures(events: Event[]) {
+  return sessionChecks(events).failures;
+}
+
+export function sessionChecks(events: Event[]) {
   const failures: string[] = [];
+  const human = [
+    "No Persona invents facts about the person who asked.",
+    "The cited turns support the recommendation.",
+    "The Synthesis preserves relevant disagreements.",
+    "The Synthesis distinguishes facts from assumptions.",
+  ];
   const expected = language(events.find(e => e.type === "session.started")?.data.topic ?? "");
+  const result = { failures, human, expected };
+  function check(origin: string, text: string) {
+    // Only generated prose counts. Ignore isolated amounts, acronyms and title-cased names.
+    const prose = text.normalize("NFC")
+      .replace(/(?:R\$|US\$|BRL|USD|\$)\s*[\d.,]+(?:\s+(?:milhões|milhão|mil|million|thousand))?/giu, " ");
+    const tokens = prose.match(/\p{L}+/gu) ?? [];
+    if (!tokens.length) return;
+    const name = tokens.every(word => /^\p{Lu}/u.test(word) || /^(da|de|do|dos|das)$/.test(word));
+    // Names such as João da Conceição can reach the threshold on nasal vowels alone.
+    // Check for independent sentence cues before ignoring a possible name in capitals.
+    const actual = language(prose);
+    if (name && !/[?!]/.test(prose)) {
+      const hasConnector = tokens.some(word => /^(da|de|do|dos|das)$/i.test(word));
+      if (hasConnector && actual === "Portuguese" && !language(prose.replace(/[ãõ]/giu, "a"))) return;
+      if (!actual && !prose.includes(".")) return;
+    }
+    const detail = `${origin}, expected ${expected ?? "Topic language"}: ${text.replace(/\s+/g, " ")}`;
+    if (!actual || !expected) human.push(`Check language in ${detail}`);
+    else if (actual !== expected) failures.push(`Wrong language in ${detail}`);
+  }
   for (const e of events) {
-    if (e.type === "turn" && wrongLanguage(expected, e.data.text)) failures.push(`Wrong language in ${e.data.name}'s turn (Round ${e.data.round}), expected ${expected}.`);
+    if (e.type === "turn") check(`${e.data.name}'s turn (Round ${e.data.round})`, e.data.text);
     if (e.type === "turn" && leaked(e.data.text)) failures.push(`Leaked reasoning in ${e.data.name}'s turn (Round ${e.data.round}).`);
     if (e.type === "moderator.summary") {
-      const texts = [e.data.provocation, ...Object.values(e.data.positions ?? {}), ...(e.data.clashes ?? [])];
-      if (texts.some((t) => typeof t === "string" && leaked(t))) failures.push(`Leaked reasoning in the Moderator's summary (Round ${e.data.round}).`);
+      const notes = e.data as ModeratorNotes;
+      const fields = new Map<string, string>([["provocation", notes.provocation]]);
+      for (const [name, value] of Object.entries(notes.positions)) fields.set(`positions.${name}`, value);
+      for (const key of ["clashes", "new_arguments"] as const) {
+        notes[key].forEach((text, i) => fields.set(`${key}[${i + 1}]`, text));
+      }
+      for (const [key, text] of fields) check(`Moderator (Round ${e.data.round}) ${key}`, text);
+      if ([...fields.values()].some(leaked)) failures.push(`Leaked reasoning in the Moderator's summary (Round ${e.data.round}).`);
     }
   }
 
-  const s = events.findLast((e) => e.type === "synthesis")?.data;
-  if (!s) return [...failures, "No Synthesis: it failed or came back outside the schema."];
+  const s = events.findLast((e) => e.type === "synthesis")?.data as Synthesis | undefined;
+  if (!s) {
+    failures.push("No Synthesis: it failed or came back outside the schema.");
+    return result;
+  }
 
-  const items: Item[] = [...s.consensus, ...s.risks, ...s.open_questions, ...s.unverified, ...s.recommendation.actions, ...s.recommendation.conditions];
-  const sides: (Item & { position: string; argument: string })[] = s.disagreements.flatMap((d: { sides: unknown[] }) => d.sides);
-  const texts = [...items.map((i) => i.text), ...s.disagreements.map((d: { topic: string }) => d.topic), ...sides.flatMap((x) => [x.position, x.argument])];
+  const texts: string[] = [];
+  function section(key: string, text: string) {
+    texts.push(text);
+    check(`Synthesis ${key}`, text);
+  }
+  for (const key of ["consensus", "risks", "open_questions", "unverified"] as const) {
+    s[key].forEach(({ text }, i) => section(`${key}[${i + 1}]`, text));
+  }
+  for (const key of ["actions", "conditions"] as const) {
+    s.recommendation[key].forEach(({ text }, i) => section(`recommendation.${key}[${i + 1}]`, text));
+  }
+  s.disagreements.forEach((d, i) => {
+    const key = `disagreements[${i + 1}]`;
+    section(`${key}.topic`, d.topic);
+    d.sides.forEach((side, j) => {
+      section(`${key}.sides[${j + 1}].position`, side.position);
+      section(`${key}.sides[${j + 1}].argument`, side.argument);
+    });
+  });
 
   const long = texts.filter((t) => t.length > MAX_TEXT_CHARS).length;
   if (long) failures.push(`Synthesis has ${long} text(s) over ${MAX_TEXT_CHARS} characters.`);
@@ -61,9 +117,9 @@ export function sessionFailures(events: Event[]) {
   if (total < WORDS.min || total > WORDS.max) failures.push(`Synthesis has ${total} words, outside ${WORDS.min}-${WORDS.max} (600-700 ±30%).`);
   if (texts.some(leaked)) failures.push("Leaked reasoning in the Synthesis.");
 
-  const twoSided = s.disagreements.some((d: { sides: Item[] }) => new Set(d.sides.flatMap((x) => x.sources.map((src) => src.persona))).size >= 2);
+  const twoSided = s.disagreements.some((d) => new Set(d.sides.flatMap((x) => x.sources.map((src) => src.persona))).size >= 2);
   if (!twoSided) failures.push("No Disagreement has sources from 2 or more Personas.");
-  return failures;
+  return result;
 }
 
 export type ReviewKind = "balanced" | "cost" | "two";

@@ -14,7 +14,13 @@ The first public release is `v1.0.0`: `compose.yaml` pulls `:1`, which a 0.x rel
    (`.npmrc` has `save-exact`, `renovate.json` pins ranges and action digests); CI must be green on each.
 3. **End-to-end test with the `fauxProvider`.** `npm test`. The API tests drive whole Sessions,
    suggestions, accounts and the Admin against pi-ai's scripted provider. CI runs them on every PR too.
-4. **`npm run eval` passes.** Real models through OpenRouter; read the report it writes.
+4. **`npm run eval` passes.** Run locally through OpenRouter with a US$ 3 cap per run.
+   Keep CI on simulated responses.
+   Read the local Markdown in `eval/reports/` and rerun skipped or failing cases individually with `npm run eval -- --case=<id>`.
+   Two consecutive rule failures block release, including wrong-language turns, Moderator notes or Synthesis fields.
+   Check inconclusive passages against the Topic, including the English Executive board case.
+   Even after PASS, record human findings separately for each Session on support from cited turns, preserved disagreements and facts versus assumptions.
+   Follow the [reserve example and full protocol](v1.md#13-qualidade-dos-prompts).
 5. **Upgrade test from the previous version, with data.**
    ```sh
    mkdir /tmp/upgrade && cd /tmp/upgrade

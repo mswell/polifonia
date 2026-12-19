@@ -1,6 +1,9 @@
 import { language } from "../src/server/language.ts";
 import { describe, expect, it } from "vitest";
-import { leaked, reviewFailures, sessionFailures } from "../eval/rules.ts";
+import { leaked, reviewFailures, sessionChecks, sessionFailures } from "../eval/rules.ts";
+import { CASES } from "../eval/cases.ts";
+import { findBuiltIn } from "../src/server/built-in-tables.ts";
+import { caseReport } from "../eval/report.ts";
 
 const words = (n: number) => Array.from({ length: n }, () => "word").join(" ");
 const item = (text: string, ...personas: string[]) => ({ text, sources: personas.map((persona) => ({ persona, round: 1 })) });
@@ -111,4 +114,91 @@ it("requires distinctive Portuguese evidence before overriding the Topic languag
   expect(language("¿Es mejor abrir en Chile para aumentar los ingresos de la empresa que ya es rentable?")).toBeUndefined();
   expect(language("Should we do it?")).toBe("English");
   expect(language("Dobremos a aposta no Brasil. Adiemos a expansão para o Chile.")).toBe("Portuguese");
+});
+
+const english = "We should invest in Brazil and keep BRL 40 million for the next year.";
+const portuguese = "Minha posição é investir no Brasil e manter uma reserva para o próximo ano.";
+
+it.each([
+  [english, portuguese, "English"],
+  [portuguese, english, "Portuguese"],
+  [english, english, null],
+  [portuguese, portuguese, null],
+])("checks turn language for %s against %s", (topic, text, expected) => {
+  const failures = sessionFailures([{ type: "session.started", data: { topic } }, ...session({}, [text])]);
+  expect(failures).toEqual(expected ? [expect.stringContaining(`CFO's turn (Round 1), expected ${expected}: ${text}`)] : []);
+});
+
+it("checks Moderator fields and Synthesis sections, leaving metadata alone", () => {
+  const events = [
+    { type: "session.started", data: { topic: english } },
+    { type: "moderator.summary", data: { round: 2, positions: { CFO: portuguese }, clashes: [portuguese], new_arguments: [portuguese], provocation: portuguese } },
+    ...session({
+      header: { title: portuguese },
+      risks: [item(portuguese, portuguese)],
+      disagreements: [{ topic: portuguese, sides: [{ ...side(portuguese, "CEO"), argument: portuguese }, side("Grow", "CFO")] }],
+      recommendation: { actions: [item(portuguese)], conditions: [item(portuguese)] },
+    }),
+  ];
+  const failures = sessionFailures(events).filter(f => f.includes("language"));
+  expect(failures).toHaveLength(10);
+  expect(failures).toContainEqual(expect.stringContaining(`Moderator (Round 2) positions.CFO, expected English: ${portuguese}`));
+  expect(failures).toContainEqual(expect.stringContaining(`Synthesis recommendation.conditions[1], expected English: ${portuguese}`));
+});
+
+it("ignores standalone names, acronyms and money but flags inconclusive prose", () => {
+  const events = [
+    { type: "session.started", data: { topic: english } },
+    ...session({}, ["São João da Boa Vista", "CFO BRL 40 milhões", "US$ 12,000", "CFO CEO CTO", "Cut costs."]),
+  ];
+  const checks = sessionChecks(events);
+  expect(checks.failures).toEqual([]);
+  expect(checks.human.filter(line => line.includes("turn (Round"))).toEqual([expect.stringContaining("Cut costs.")]);
+});
+
+
+it("keeps the full suite and a pending fidelity review on a passing Executive board", () => {
+  expect(new Set(CASES.map(c => c.id)).size).toBe(18);
+  const board = CASES.find(c => c.kind === "session" && c.id === "session-board-en");
+  if (board?.kind !== "session") throw Error("Missing English Board");
+  const table = findBuiltIn(board.tableId)!;
+  expect(table.name).toBe("Executive board");
+  expect(table.topic).toContain("Open operations in Chile next year, or double down on Brazil?");
+  for (const text of [english, portuguese]) {
+    const checks = sessionChecks([{ type: "session.started", data: { topic: table.topic } }, ...session({}, [text])]);
+    const result = checks.failures.length ? "FAIL" : "PASS";
+    const report = caseReport(board.id, result, checks).join("\n");
+    expect(report).toContain(`session-board-en · ${text === english ? "PASS" : "FAIL"}`);
+    expect(report).toContain("Pending human review");
+    expect(report).toContain("cited turns");
+    expect(report).toContain("relevant disagreements");
+    expect(report).toContain("facts from assumptions");
+    if (text === portuguese) expect(report).toContain(`CFO's turn (Round 1), expected English: ${text}`);
+  }
+});
+
+it("keeps language cues in an uppercase sentence", () => {
+  const events = [{ type: "session.started", data: { topic: portuguese } }, ...session({}, ["WE SHOULD KEEP THE CASH IN BRAZIL."])];
+  expect(sessionFailures(events)).toContainEqual(expect.stringContaining("expected Portuguese"));
+});
+
+it.each(["We Should Invest In Brazil", "WE SHOULD KEEP THE CASH IN BRAZIL"])("preserves sentence cues in %s", text => {
+  expect(sessionFailures([{ type: "session.started", data: { topic: portuguese } }, ...session({}, [text])]))
+    .toContainEqual(expect.stringContaining("expected Portuguese"));
+});
+
+it("ignores standalone place names in capitals even with punctuation", () => {
+  const events = [{ type: "session.started", data: { topic: english } }, ...session({}, ["SÃO JOÃO DA BOA VISTA."])];
+  expect(sessionFailures(events)).toEqual([]);
+});
+
+it("keeps uppercase prose while ignoring standalone names with Portuguese cues", () => {
+  const events = [{ type: "session.started", data: { topic: english } }, ...session({}, [
+    "SÃO MUITAS AS RAZÕES PARA NÃO INVESTIR.", "João da Conceição", "CUT COSTS.",
+  ])];
+  const checks = sessionChecks(events);
+  expect(checks.failures).toEqual([expect.stringContaining("SÃO MUITAS")]);
+  expect(checks.human.filter(line => line.includes("turn (Round"))).toEqual([expect.stringContaining("CUT COSTS.")]);
+  expect(sessionFailures([{ type: "session.started", data: { topic: portuguese } }, ...session({}, ["WE SHOULD INVEST IN Brazil."])]))
+    .toContainEqual(expect.stringContaining("expected Portuguese"));
 });
