@@ -4,6 +4,8 @@ All notable changes to Polifonia. Versions follow [SemVer](https://semver.org).
 
 ## Unreleased
 
+- Explain Session costs, the Spending limit and how to check a Synthesis in both READMEs.
+
 - Check Moderator and Synthesis language alongside turns in eval reports and track human review of each Synthesis.
 
 - Keep the original Table order within each Round when retrying a failed Synthesis.
