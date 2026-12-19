@@ -239,7 +239,7 @@ it("distinguishes place names from short Spanish Moderator notes", () => {
       CFO: "Should we expand in El Salvador, Los Angeles and Las Vegas?",
       CMO: "SHOULD WE EXPAND IN EL SALVADOR, LOS ANGELES AND LAS VEGAS?",
     },
-    clashes: ["La expansión a Chile requiere capital.", "¿Podemos invertir ahora?", "¿Vale la pena invertir ahora?", "DEVEMOS ADIAR A EXPANSÃO ATÉ A APROVAÇÃO."],
+    clashes: ["La expansión a Chile requiere capital.", "¿Qué hacemos?", "¿Podemos invertir ahora?", "¿Vale la pena invertir ahora?", "DEVEMOS ADIAR A EXPANSÃO ATÉ A APROVAÇÃO."],
     new_arguments: ["No podemos entrar en Chile sin financiación."],
     provocation: "¿Por qué no invertir en Chile?",
   };
@@ -248,6 +248,6 @@ it("distinguishes place names from short Spanish Moderator notes", () => {
     { type: "moderator.summary", data: notes },
     ...session(),
   ]);
-  expect(checks.failures).toEqual(["provocation", "clashes[1]", "clashes[2]", "clashes[3]", "clashes[4]", "new_arguments[1]"].map(key =>
+  expect(checks.failures).toEqual(["provocation", "clashes[1]", "clashes[2]", "clashes[3]", "clashes[4]", "clashes[5]", "new_arguments[1]"].map(key =>
     expect.stringContaining(`Moderator (Round 3) ${key}`)));
 });

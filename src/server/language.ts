@@ -40,7 +40,7 @@ export function proseLanguage(text: string, moderator = false) {
     // Articles in place names (Viña del Mar, Los Andes) are not sentence evidence.
     const words = new Set(tokens.map(w => w.toLowerCase()));
     const cues = [...words].filter(w => spanish.has(w) || /[cs]i(ones|ón)$/u.test(w));
-    if (words.size >= 3 && /[¿¡]/u.test(prose)) return "Spanish";
+    if ((words.size >= 3 || cues.length > 0) && /[¿¡]/u.test(prose)) return "Spanish";
     if (cues.length >= 3 && cues.some(w => !/^(el|la|las|los|del)$/.test(w))) return "Spanish";
   }
   // Names such as João da Conceição can reach the threshold on nasal vowels alone.
