@@ -4,6 +4,8 @@ All notable changes to Polifonia. Versions follow [SemVer](https://semver.org).
 
 ## Unreleased
 
+- Show the recovered Synthesis and final cost when reopening a Session after a successful retry.
+
 - Judge Table balance by what Personas stand to gain or lose.
   Missing roles alone no longer count as evidence of bias in the review instructions.
 
