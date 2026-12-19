@@ -556,6 +556,34 @@ describe("failures", () => {
     expect(ended(events)).toBe("moderator");
   });
 
+  it("uses the same Synthesis transcript in Table order when retrying after out-of-order turns", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    const seen = script(faux, [summary(), summary({ continue: false })], {
+      reply(who, n) {
+        if (who === "CFO" && n === 1) return fauxAssistantMessage("<think>rejected</think>"); // CEO finishes first
+        if (who === "CFO") return fauxAssistantMessage(n === 2 ? "Cut costs." : "Delay hiring.");
+        if (who === "CEO") return n === 1 ? fauxAssistantMessage("Grow.") : failed();
+        if (who === "synthesis" && n <= 3) return failed();
+      },
+    });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    expect(events.filter((e: Ev) => e.type === "turn").map((e: Ev) => e.data.text)).toEqual(["Grow.", "Cut costs.", "Delay hiring."]);
+    expect(events).toContainEqual(expect.objectContaining({ type: "turn.failed", data: expect.objectContaining({ name: "CEO", round: 2 }) }));
+
+    const again = await call(app, "POST", `/api/sessions/${session.id}/synthesis`, undefined, cookie);
+    expect(again.status).toBe(200);
+    const prompts = seen.filter((s) => s.role === "synthesis").map((s) => s.prompt);
+    expect(prompts[0].split("Full transcript:\n")[1]).toBe(
+      "[Round 1] **CFO**: Cut costs.\n\n[Round 1] **CEO**: Grow.\n\n[Round 2] **CFO**: Delay hiring.",
+    );
+    expect(prompts).toEqual(Array(4).fill(prompts[0]));
+    const { synthesis } = await json(again);
+    expect(synthesis.consensus[0].sources).toEqual([src("CFO", 1), src("CEO", 1)]);
+    expect(synthesis.disagreements[0].sides.map((side: { sources: unknown[] }) => side.sources)).toEqual([[src("CFO", 2)], []]);
+  });
+
   it("keeps the transcript when the Synthesis fails, and can generate it again (only then)", async () => {
     const { app, cookie, faux } = await appWithFaux();
     const table = await leadership(app, cookie);
