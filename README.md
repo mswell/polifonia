@@ -67,6 +67,7 @@ Run `docker compose logs polifonia` to see the code again before creating the ac
 
 The [homepage](http://localhost:3000/) shows prepared examples without signing in or calling a model.
 The installed app uses local email and password accounts and supports invitations.
+Single sign-on (SSO) is unavailable.
 
 ### 4. Get your first Synthesis
 
@@ -93,10 +94,36 @@ At the limit, Polifonia pauses calls without falling back to a paid API.
 Select **Use installation providers** to switch back.
 [Read the personal setup guide](docs/self-hosting.md#personal-chatgpt-plan).
 
+## What does a Session cost?
+
 Polifonia is free.
-External providers receive the content needed to respond and may charge for usage.
-The Table’s Spending limit covers known dollar costs.
-To keep content on your computer, configure local models for every stage, including preparation and Synthesis.
+External providers receive the content they need to respond.
+
+- **API**. The provider bills the account behind the API key for usage.
+- **Personal ChatGPT plan**. Calls use your plan allowance or authorized credits.
+- **Local models**. Running every stage locally, including preparation and Synthesis, uses your hardware and electricity without an external API bill.
+
+Before starting another Round, Polifonia adds the known dollar costs of the debate so far to the estimated cost of one more Round and the Synthesis.
+If that exceeds the Table’s **Spending limit**, it skips further Rounds and proceeds to the Synthesis.
+Actual costs can exceed the estimate.
+An unknown price leaves the total incomplete, so check usage with the provider.
+Preparation calls such as suggesting a Table can cost money even if you never start the debate.
+When linked to a Session, they count once toward its total and stay outside the limit.
+
+### Example API calculation
+
+On December 18, 2026, the project's `@earendil-works/pi-ai` 1.4.0 catalog listed OpenAI’s `gpt-4.1-mini` at $0.40 per million input tokens and $1.60 per million output tokens.
+Using that model throughout the [sample calculation](src/server/llm.ts#L373-L385), four Personas over three Rounds give 12 turns, three Moderator calls and one Synthesis.
+That adds up to 39,000 input and 8,700 output tokens, excluding preparation and retries.
+
+**Illustrative total of $0.02952** = (39,000 × $0.40 + 8,700 × $1.60) / 1,000,000.
+Your bill depends on the provider, models, conversation length and number of calls.
+
+## How to check a Synthesis
+
+The Synthesis can contain errors.
+Open a reference to compare the claim with the Persona’s words in that Round.
+For items under **Not verified**, choose **View turns** to read the discussion and check the facts against independent sources before deciding.
 
 ## Operations and community
 

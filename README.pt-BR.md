@@ -67,6 +67,7 @@ Para rever o código antes de criar a conta, execute `docker compose logs polifo
 
 A [página inicial](http://localhost:3000/) apresenta a Polifonia com exemplos prontos, sem login ou chamadas a modelos.
 O app instalado usa contas locais com e-mail e senha e permite convidar outras pessoas.
+Não há login único (SSO).
 
 ### 4. Gere sua primeira Síntese
 
@@ -93,10 +94,36 @@ Quando o limite é atingido, a Polifonia interrompe as chamadas sem trocar para 
 Para voltar, escolha **Usar provedores da instalação**.
 [Veja o guia do plano pessoal](docs/self-hosting.md#personal-chatgpt-plan).
 
+## Quanto custa uma Sessão?
+
 A Polifonia é gratuita.
-Provedores externos recebem o conteúdo necessário para responder e podem cobrar pelo uso.
-O Limite de gasto da Mesa considera os custos conhecidos em dólares.
-Para manter o conteúdo no computador, configure modelos locais para todas as etapas, incluindo preparação e Síntese.
+Provedores externos recebem o conteúdo necessário para responder.
+
+- **API**. O provedor cobra pelo uso na conta associada à chave de API.
+- **Plano pessoal do ChatGPT**. As chamadas consomem a franquia do plano ou créditos autorizados.
+- **Modelos locais**. Rodar todas as etapas localmente, inclusive preparação e Síntese, usa seu equipamento e energia elétrica sem cobrança de API externa.
+
+Antes de iniciar outra Rodada, a Polifonia soma os custos conhecidos do debate em dólares à estimativa de mais uma Rodada e da Síntese.
+Se a soma ultrapassar o **Limite de gasto** da Mesa, a Polifonia encerra as Rodadas e segue para a Síntese.
+O custo real pode superar a estimativa.
+Se algum preço for desconhecido, o total fica incompleto, então confira o consumo no provedor.
+Chamadas de preparação, como sugerir uma Mesa, podem gerar cobrança mesmo que você desista do debate.
+Quando vinculadas à Sessão, entram uma vez no total e ficam fora do limite.
+
+### Exemplo de cálculo via API
+
+Em 18 de dezembro de 2026, o catálogo `@earendil-works/pi-ai` 1.4.0 do projeto indicava US$ 0,40 por milhão de tokens de entrada e US$ 1,60 por milhão de tokens de saída para o `gpt-4.1-mini` da OpenAI.
+Usando esse modelo em todo o [cálculo de exemplo](src/server/llm.ts#L373-L385), quatro Personas em três Rodadas geram 12 falas, três chamadas ao Moderador e uma Síntese.
+São 39.000 tokens de entrada e 8.700 de saída, sem preparação nem novas tentativas.
+
+**Total ilustrativo de US$ 0,02952** = (39.000 × US$ 0,40 + 8.700 × US$ 1,60) / 1.000.000.
+A cobrança varia conforme o provedor, os modelos, o tamanho da conversa e o número de chamadas.
+
+## Como conferir uma Síntese
+
+A Síntese pode conter erros.
+Abra uma referência para comparar a afirmação com a fala da Persona naquela Rodada.
+Para os itens em **Não verificado**, escolha **Ver falas** para ler o debate e confira os fatos em fontes independentes antes de decidir.
 
 ## Operação e comunidade
 
