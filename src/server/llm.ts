@@ -181,7 +181,7 @@ export type CompleteResult = {
   toolArgs?: unknown;
   inputTokens: number;
   outputTokens: number;
-  /** Table price × tokens (an estimate, not the bill). */
+  /** OpenRouter response cost in USD when available, otherwise the catalog estimate. */
   cost: number;
   costUnknown: boolean;
   /** The model hit maxTokens. */
@@ -520,6 +520,8 @@ export function createLlm(db: Db, secret: string, opts: LlmOptions = {}) {
           constrainedSampling: { type: "json_schema" as const, strict: "prefer" as const },
         },
       ];
+      // pi-ai replaces raw usage.cost with catalog math. Each usage event reports a total, not a delta.
+      let responseCost: number | undefined;
       const res = await models.completeSimple(
         found.model,
         { systemPrompt: req.system, messages: [{ role: "user", content: req.prompt, timestamp: Date.now() }], tools },
@@ -528,6 +530,10 @@ export function createLlm(db: Db, secret: string, opts: LlmOptions = {}) {
           reasoning: req.reasoning === "off" ? undefined : req.reasoning,
           maxTokens: req.maxTokens,
           signal: req.signal,
+          onProviderStreamEvent: ref.provider === "openrouter" ? (event) => {
+            const cost = (event as { usage?: { cost?: unknown } } | null)?.usage?.cost;
+            if (typeof cost === "number" && Number.isFinite(cost) && cost >= 0) responseCost = cost;
+          } : undefined,
         },
       );
       if (res.stopReason === "error" || res.stopReason === "aborted")
@@ -537,8 +543,8 @@ export function createLlm(db: Db, secret: string, opts: LlmOptions = {}) {
         toolArgs: res.content.flatMap((b) => (b.type === "toolCall" && b.name === req.tool?.name ? [b.arguments] : []))[0],
         inputTokens: res.usage.input + res.usage.cacheRead + res.usage.cacheWrite,
         outputTokens: res.usage.output,
-        cost: calculateCost(found.model, res.usage).total, // same table math for every provider, faux included
-        costUnknown: isCostUnknown(found.model, found.local),
+        cost: responseCost ?? calculateCost(found.model, res.usage).total,
+        costUnknown: responseCost === undefined && isCostUnknown(found.model, found.local),
         truncated: res.stopReason === "length",
       };
     },
