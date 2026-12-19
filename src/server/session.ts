@@ -10,7 +10,7 @@ import { PlanError } from "./chatgpt-api.ts";
 import type { Db } from "./db.ts";
 import { exportFileName, synthesisMarkdown } from "./export.ts";
 import { builtInTableView, draftTableView, findTable, InputError, libraryErrors, NotFound, readBody, type AuthedEnv } from "./library.ts";
-import type { Llm, ModelRef, Reasoning } from "./llm.ts";
+import type { CompletionRequest, Llm, ModelRef, Reasoning } from "./llm.ts";
 import {
   critiquePrompt,
   MODERATOR_SYSTEM,
@@ -153,6 +153,15 @@ function toolSchema(schema: z.ZodType) {
 
 /** Model calls with the Session's failure rules (docs/v1.md §5, Falhas): retryDelayMs, then twice that, between 3 tries. */
 export function modelCalls(llm: Llm, retryDelayMs: number) {
+  type Spend = (cost: number, unknown: boolean) => void;
+
+  // A returned reply counts even if its content is rejected and retried.
+  async function complete(ref: ModelRef, req: CompletionRequest, spend: Spend) {
+    const res = await llm.complete(ref, req);
+    spend(res.cost, res.costUnknown);
+    return res;
+  }
+
   async function retrying<T>(call: () => Promise<T>): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       try {
@@ -172,24 +181,23 @@ export function modelCalls(llm: Llm, retryDelayMs: number) {
     ref: ModelRef,
     req: { system: string; prompt: string; reasoning: Reasoning; maxTokens: number },
     tool: { name: string; description: string; schema: z.ZodType<T> },
-    spend: (cost: number, unknown: boolean) => void,
+    spend: Spend,
   ): Promise<T | null> {
     for (let attempt = 0; attempt < 2; attempt++) {
       const res = await retrying(() =>
-        llm.complete(ref, { ...req, tool: { name: tool.name, description: tool.description, schema: toolSchema(tool.schema) } }),
+        complete(ref, { ...req, tool: { name: tool.name, description: tool.description, schema: toolSchema(tool.schema) } }, spend),
       ).catch((err) => {
         console.error(`${tool.name} failed`, err);
         return null;
       });
       if (!res) return null;
-      spend(res.cost, res.costUnknown);
       const parsed = tool.schema.safeParse(res.toolArgs ?? jsonFromText(res.text));
       if (parsed.success) return parsed.data;
     }
     return null;
   }
 
-  return { retrying, structured };
+  return { complete, retrying, structured };
 }
 
 export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
@@ -236,7 +244,7 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
     lastSeq.delete(id);
   }
 
-  const { retrying, structured } = modelCalls(llm, retryDelayMs);
+  const { complete, retrying, structured } = modelCalls(llm, retryDelayMs);
 
   /** A Session's running cost (priced models only): recorded on the Session and sent as a cost event. */
   function costMeter(id: string, start: { total: number; costUnknown: boolean }) {
@@ -311,13 +319,12 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
               ? critiquePrompt(topic, summaryText(notes), lastTurn.get(p.id) ?? "", notes.provocation)
               : openingPrompt(topic);
             const res = await retrying(async () => {
-              const r = await llm.complete(p.model, {
+              const r = await complete(p.model, {
                 system: personaSystem(snap.tableName, p, expected),
                 prompt,
                 reasoning: "low",
                 maxTokens: TURN_WORDS * 10, // ~3x the word cap in tokens, plus room for low reasoning
-              });
-              meter.spend(r.cost, r.costUnknown);
+              }, meter.spend);
               if (wrongLanguage(expected, r.text)) throw new Error("wrong turn language");
               if (!r.text) throw new Error("empty turn");
               return r;

@@ -447,9 +447,14 @@ describe("the Spending limit", () => {
     await call(app, "POST", "/api/admin/models", { ...router, enabled: true }, cookie);
     const table = await leadership(app, cookie, { spendingLimit: 0.01, moderatorModel: router, synthesisModel: router });
     for (const p of table.personas) await call(app, "PUT", `/api/personas/${p.id}`, { name: p.name, role: p.role, stake: p.stake, model: router }, cookie);
-    script(faux, [summary()], { turnChars: 4000 });
+    const seen = script(faux, [summary()], {
+      turnChars: 4000,
+      reply: (who, n) => who === "CFO" && n === 1 ? fauxAssistantMessage(" ") : undefined,
+    });
     const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
-    const { events } = await finished(app, cookie, session.id);
+    const { events, session: stored } = await finished(app, cookie, session.id);
+    expect(seen.filter(s => s.name === "CFO")).toHaveLength(5);
+    expect(stored).toMatchObject({ cost: 0, costUnknown: true });
     expect(rounds(events)).toEqual([1, 2, 3, 4]);
     expect(ended(events)).toBe("max_rounds");
     expect(costs(events).at(-1)).toMatchObject({ total: 0, costUnknown: true });
@@ -457,6 +462,27 @@ describe("the Spending limit", () => {
 });
 
 describe("the live cost", () => {
+  it("counts an empty reply and its successful retry once each", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    const opening = async (retry: boolean) => {
+      // Equal-length replies have the same price with the faux provider.
+      const seen = script(faux, [summary(), summary({ continue: false })], {
+        reply: (who, n) => who === "CFO" ? fauxAssistantMessage(retry && n === 1 ? "    " : "Wait") : undefined,
+      });
+      const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+      const result = await finished(app, cookie, session.id);
+      expect(seen.filter(s => s.name === "CFO")).toHaveLength(retry ? 3 : 2);
+      expect(costs(result.events).at(-1).total).toBe(result.session.cost);
+      return result;
+    };
+    const control = await opening(false);
+    const retried = await opening(true);
+    const first = control.events.find((e: Ev) => e.type === "turn" && e.data.name === "CFO");
+    expect(first.data.cost).toBeGreaterThan(0);
+    expect(retried.session.cost).toBeCloseTo(control.session.cost + first.data.cost, 10);
+  });
+
   it("updates after every call, estimates the next Round plus the Synthesis, and is recorded on the Session", async () => {
     const { app, cookie, faux } = await appWithFaux();
     const table = await leadership(app, cookie);
@@ -793,6 +819,26 @@ describe("built-in Tables, several vendors", () => {
 });
 
 describe("suggesting Personas from the Topic", () => {
+  it.each([201, 502])("records both preparation attempts on the account after a retry (%i)", async (status) => {
+    const { app, cookie, faux } = await appWithFaux();
+    const suggest = () => call(app, "POST", "/api/suggestions", { topic: "T" }, cookie);
+    const valid = JSON.stringify({ personas: SUGGESTED });
+    script(faux, [], { reply: () => fauxAssistantMessage(valid) });
+    const control = await json(await suggest());
+    expect(control.cost).toBeGreaterThan(0);
+
+    // Replacing the first brace makes the JSON invalid without changing the faux token count.
+    const seen = script(faux, [], {
+      reply: (_, n) => fauxAssistantMessage(n === 2 && status === 201 ? valid : "!" + valid.slice(1)),
+    });
+    const res = await suggest();
+    expect(res.status).toBe(status);
+    expect(seen).toHaveLength(2);
+    expect((await json(res)).cost).toBeCloseTo(2 * control.cost, 10);
+    const { accounts } = await json(await call(app, "GET", "/api/admin/accounts", undefined, cookie));
+    expect(accounts[0].spend.suggestions.cost).toBeCloseTo(3 * control.cost, 10);
+  });
+
   it("returns 4 new Personas with the enabled models spread over them, and its cost", async () => {
     const { app, cookie, faux } = await appWithFaux();
     const seen = script(faux, [summary()]);
