@@ -4,6 +4,8 @@ All notable changes to Polifonia. Versions follow [SemVer](https://semver.org).
 
 ## Unreleased
 
+- Keep the original Table order within each Round when retrying a failed Synthesis.
+
 - Show the recovered Synthesis and final cost when reopening a Session after a successful retry.
 
 - Judge Table balance by what Personas stand to gain or lose.

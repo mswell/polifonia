@@ -121,7 +121,7 @@ export type EventType =
 // ponytail: event data is the app's own JSON from its own database; no runtime check on the way out.
 export type SessionEvent = { seq: number; type: EventType; data: Record<string, unknown> };
 
-type TranscriptLine = { round: number; name: string; text: string };
+type TranscriptLine = { round: number; personaId: string; name: string; text: string };
 type RunInfo = { id: string; topic: string; snap: Snapshot; createdAt: Date };
 /** Spent before the Rounds (the suggestion from the Topic): in the Session's total, outside its Spending limit. */
 type Prepaid = { cost: number; costUnknown: boolean };
@@ -259,7 +259,11 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
   type CostMeter = ReturnType<typeof costMeter>;
 
   /** False when the Synthesis still fails: the transcript stays and the person can ask again. */
-  async function synthesize(s: RunInfo, transcript: TranscriptLine[], meter: CostMeter, reason: EndReason) {
+  async function synthesize(s: RunInfo, turns: TranscriptLine[], meter: CostMeter, reason: EndReason) {
+    // Stored turns follow arrival order. Every Synthesis follows the original Table.
+    const seats = new Map(s.snap.personas.map((p) => [p.id, p.seat]));
+    const seat = (turn: TranscriptLine) => seats.get(turn.personaId) ?? Infinity;
+    const transcript = turns.toSorted((a, b) => a.round - b.round || seat(a) - seat(b));
     const sections = await structured(
       s.snap.synthesisModel,
       synthesisRequest(topicWithAnswers(s.topic, s.snap.answers), transcript),
@@ -346,7 +350,7 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
         }
         for (const t of spoken) {
           lastTurn.set(t.persona.id, t.text);
-          transcript.push({ round, name: t.persona.name, text: t.text });
+          transcript.push({ round, personaId: t.persona.id, name: t.persona.name, text: t.text });
         }
 
         const previousSummary: string | null = notes && summaryText(notes);
@@ -426,7 +430,9 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
     async resynthesize(row: typeof sessionRun.$inferSelect) {
       const stored = events(row.id);
       const transcript = stored.flatMap((e) =>
-        e.type === "turn" ? [{ round: e.data.round as number, name: e.data.name as string, text: e.data.text as string }] : [],
+        e.type === "turn"
+          ? [{ round: e.data.round as number, personaId: e.data.personaId as string, name: e.data.name as string, text: e.data.text as string }]
+          : [],
       );
       if (row.status !== "ended" || resynthesizing.has(row.id) || !transcript.length || stored.some((e) => e.type === "synthesis"))
         return null;
