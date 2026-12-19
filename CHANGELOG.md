@@ -4,6 +4,9 @@ All notable changes to Polifonia. Versions follow [SemVer](https://semver.org).
 
 ## Unreleased
 
+- Require a recorded turn for every action and condition in a new Synthesis.
+  Retry once if a citation is missing and flag unsourced recommendations in eval reports.
+
 - Retry Moderator notes once when a field clearly switches away from the Topic’s English or Portuguese, including switches to Spanish.
   If both attempts fail, keep the turns and proceed to Synthesis.
 

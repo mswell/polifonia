@@ -40,7 +40,7 @@ const SYNTHESIS = {
   risks: [{ text: "Running out of cash", sources: [src("CFO", 1)] }],
   open_questions: [{ text: "How big is the market?", sources: [] }],
   unverified: [{ text: "Sales grow 40% a year", sources: [src("CEO", 1)] }],
-  recommendation: { actions: [{ text: "Pilot first.", sources: [src("CFO", 2)] }], conditions: [{ text: "Unless cash doubles.", sources: [] }] },
+  recommendation: { actions: [{ text: "Pilot first.", sources: [src("CFO", 1)] }], conditions: [{ text: "Unless cash doubles.", sources: [src("CEO", 1)] }] },
 };
 
 const SUGGESTED = [
@@ -284,18 +284,60 @@ describe("the Synthesis", () => {
     expect(s.recommendation.conditions).toHaveLength(2);
   });
 
+  it("retries the entire Synthesis for an unsourced action and saves the corrected recommendation", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    const invalid = { ...SYNTHESIS, recommendation: { ...SYNTHESIS.recommendation, actions: [{ text: "Pilot first." }] } };
+    const seen = script(faux, [summary(), summary({ continue: false })], {
+      reply: (who, n) => who === "synthesis" && n === 1 ? fauxAssistantMessage(JSON.stringify(invalid)) : undefined,
+    });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    const { events, session: stored } = await finished(app, cookie, session.id);
+    expect(seen.filter(s => s.role === "synthesis")).toHaveLength(2);
+    expect(events.filter((e: Ev) => e.type === "synthesis")).toMatchObject([{ data: { ...SYNTHESIS, header: { cost: stored.cost } } }]);
+    expect(costs(events).at(-1).total).toBe(stored.cost);
+  });
+
+  it("charges both rejected conditions, keeps the turns and allows recovery", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    const invalid = structuredClone(SYNTHESIS);
+    invalid.recommendation.conditions[0].sources[0].round = 9;
+    const seen = script(faux, [summary(), summary({ continue: false })], {
+      reply: (who, n) => who === "synthesis" ? fauxAssistantMessage(JSON.stringify(n <= 2 ? invalid : SYNTHESIS)) : undefined,
+    });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    const { events, session: stored } = await finished(app, cookie, session.id);
+    expect(seen.filter(s => s.role === "synthesis")).toHaveLength(2);
+    expect(events.some((e: Ev) => e.type === "synthesis")).toBe(false);
+    expect(events.filter((e: Ev) => e.type === "turn")).toHaveLength(4);
+    expect(costs(events).at(-1).total).toBe(stored.cost);
+    const again = await call(app, "POST", `/api/sessions/${session.id}/synthesis`, undefined, cookie);
+    expect(again.status).toBe(200);
+    const after = await finished(app, cookie, session.id);
+    expect(after.events.find((e: Ev) => e.type === "synthesis").data).toMatchObject(SYNTHESIS);
+    const charge = after.session.cost - stored.cost;
+    expect(charge).toBeGreaterThan(0);
+    expect(stored.cost - costs(events).at(-2).total).toBeCloseTo(2 * charge, 10);
+  });
+
   it("keeps only sources that point to a recorded turn", async () => {
     const { app, cookie, faux } = await appWithFaux();
     const table = await leadership(app, cookie);
     script(faux, [summary(), summary({ continue: false })], {
       synthesis: {
         ...SYNTHESIS,
+        recommendation: {
+          actions: [{ text: "Pilot first.", sources: [null, {}, src("Bob", 1), src(" cFo ", 1), src("CFO", 1)] }],
+          conditions: [{ text: "Unless cash doubles.", sources: [src("CEO", 3), src("CEO", 1)] }],
+        },
         // Round 3 never ran, nobody is called Bob; "cfo" is the CFO, written loosely, then again.
         consensus: [{ text: "x", sources: [src("CFO", 1), src("CEO", 3), src("Bob", 1), src("cfo", 2), src("CFO", 2)] }],
       },
     });
     const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
     const { events } = await finished(app, cookie, session.id);
+    expect(events.find((e: Ev) => e.type === "synthesis")?.data.recommendation).toEqual(SYNTHESIS.recommendation);
     expect(events.find((e: Ev) => e.type === "synthesis").data.consensus[0].sources).toEqual([src("CFO", 1), src("CFO", 2)]);
   });
 
@@ -342,8 +384,8 @@ describe("the export", () => {
     expect(md).toMatch(/^# Open a store in Chile\?\n/);
     expect(md).toContain("Rodadas: 2 · o Moderador encerrou as Rodadas");
     expect(md).toContain("- **CFO**: CFO · faux-strong");
-    expect(md).toContain("## O que fazer agora\n\n1. Pilot first. (CFO · Rodada 2)");
-    expect(md).toContain("### O que mudaria a decisão\n\n- Unless cash doubles.\n");
+    expect(md).toContain("## O que fazer agora\n\n1. Pilot first. (CFO · Rodada 1)");
+    expect(md).toContain("### O que mudaria a decisão\n\n- Unless cash doubles. (CEO · Rodada 1)\n");
     expect(md).toContain("## Onde concordam\n\n- Wait a quarter (CFO · Rodada 1; CEO · Rodada 1)");
     expect(md).toContain("### Spend\n\n- **Cut**: Cash is short (CFO · Rodada 2)\n- **Grow**: The market will not wait (CEO · Rodada 2)");
     for (const h of ["## Riscos", "## Perguntas em aberto", "## Não verificado"]) expect(md).toContain(h);
@@ -367,7 +409,8 @@ describe("the export", () => {
     const { app, cookie, faux } = await appWithFaux();
     const id = await synthesized(faux, app, cookie);
     const md = await (await call(app, "GET", `/api/sessions/${id}/export?lang=en&transcript=1`, undefined, cookie)).text();
-    expect(md).toContain("1. Pilot first. ([CFO · Round 2](#turn-2-0))");
+    expect(md).toContain("1. Pilot first. ([CFO · Round 1](#turn-1-0))");
+    expect(md).toContain("- Unless cash doubles. ([CEO · Round 1](#turn-1-1))");
     // Turns go in the order they arrived, which varies.
     expect(md).toContain("## Transcript\n\n### Round 1 · Opening\n\n<a id=");
     expect(md).toContain('<a id="turn-1-0"></a>**CFO** · faux-strong\n\nCFO says something about round 1.');

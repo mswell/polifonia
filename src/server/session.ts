@@ -45,24 +45,26 @@ const upTo = <T extends z.ZodType>(n: number, item: T) => z.array(item).transfor
 
 /** The Synthesis sections; a source survives only if it points to a recorded turn (docs/v1.md §6). */
 function synthesisSchema(transcript: TranscriptLine[]) {
-  const sources = z
-    .array(z.object({ persona: z.string(), round: z.number() }))
-    .default([])
-    .transform((list) =>
-      list.flatMap(({ persona, round }) => {
-        // ponytail: matched by name, as the model sees it; assumes names are unique on a Table.
-        const turn = transcript.find((t) => t.round === round && t.name.toLowerCase() === persona.trim().toLowerCase());
-        return turn ? [{ persona: turn.name, round }] : [];
-      }).filter((a, i, all) => all.findIndex((b) => b.persona === a.persona && b.round === a.round) === i),
-    );
+  const source = z.object({ persona: z.string(), round: z.number() });
+  const sourceList = z.array(source.optional().catch(undefined));
+  const recorded = (list: z.infer<typeof sourceList>) =>
+    list.flatMap(entry => {
+      if (!entry) return [];
+      const { persona, round } = entry;
+      // ponytail: matched by name, as the model sees it; assumes names are unique on a Table.
+      const turn = transcript.find((t) => t.round === round && t.name.toLowerCase() === persona.trim().toLowerCase());
+      return turn ? [{ persona: turn.name, round }] : [];
+    }).filter((a, i, all) => all.findIndex((b) => b.persona === a.persona && b.round === a.round) === i);
+  const sources = sourceList.default([]).transform(recorded);
   const item = z.object({ text: z.string(), sources });
+  const cited = item.extend({ sources: sourceList.min(1).transform(recorded).refine(list => list.length > 0) });
   return z.object({
     consensus: upTo(5, item),
     disagreements: upTo(4, z.object({ topic: z.string(), sides: upTo(3, z.object({ position: z.string(), argument: z.string(), sources })) })),
     risks: upTo(5, item),
     open_questions: upTo(4, item),
     unverified: upTo(3, item),
-    recommendation: z.object({ actions: upTo(5, item), conditions: upTo(2, item) }),
+    recommendation: z.object({ actions: upTo(5, cited), conditions: upTo(2, cited) }),
   });
 }
 

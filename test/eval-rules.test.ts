@@ -18,7 +18,7 @@ function session(over: Record<string, unknown> = {}, turns = ["Cut costs now.", 
     risks: Array.from({ length: 4 }, () => item(words(40), "CEO")),
     open_questions: [item(words(40))],
     unverified: [item(words(40))],
-    recommendation: { actions: Array.from({ length: 4 }, () => item(words(40), "CFO")), conditions: [item(words(40))] },
+    recommendation: { actions: Array.from({ length: 4 }, () => item(words(40), "CFO")), conditions: [item(words(40), "CFO")] },
     ...over,
   };
   return [
@@ -54,6 +54,18 @@ describe("Session rules", () => {
 
   it("fail a turn with leaked reasoning", () => {
     expect(sessionFailures(session({}, ["<think>hmm</think>Cut.", "Grow."]))).toEqual([expect.stringContaining("CFO")]);
+  });
+
+  it("flags each recommendation item without a recorded source, keeping semantic review", () => {
+    const recommendation = {
+      actions: [item(words(40), "Bob", "CEO"), { text: words(40) }, item(words(40), "Bob")],
+      conditions: [item(words(40)), { text: words(40), sources: [{ persona: "CFO", round: 2 }] }],
+    };
+    const { failures, human } = sessionChecks(session({ recommendation }));
+    expect(failures).toEqual(["actions[2]", "actions[3]", "conditions[1]", "conditions[2]"].map(
+      key => expect.stringContaining(`recommendation.${key}`),
+    ));
+    expect(human).toContain("The cited turns support the recommendation.");
   });
 
   it("fail a Session without Synthesis", () => {

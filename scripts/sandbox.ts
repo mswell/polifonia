@@ -4,7 +4,7 @@
 // Prints the URL and the login; vite serves src/web with HMR, so edits show up without a restart.
 import { createServer as listen } from "node:net";
 import { serve } from "@hono/node-server";
-import { fauxAssistantMessage, fauxToolCall, getSystemMessageText, type FauxResponseFactory } from "@earendil-works/pi-ai";
+import { contentText, fauxAssistantMessage, fauxToolCall, getSystemMessageText, type FauxResponseFactory } from "@earendil-works/pi-ai";
 import { createServer as vite } from "vite";
 import { openDb } from "../src/server/db.ts";
 import { ADMIN, call, makeApp, makeFaux, signUpAdmin } from "../test/helpers.ts";
@@ -55,7 +55,7 @@ const SYNTHESIS = {
       { text: "Rodar um piloto com 10% dos dados por seis semanas.", sources: [src(4, 3)] },
       { text: long, sources: [src(1, 3)] },
     ],
-    conditions: [{ text: "Salvo se a auditoria for adiada.", sources: [] }],
+    conditions: [{ text: "Salvo se a auditoria for adiada.", sources: [src(0, 2)] }],
   },
 };
 const summary = (last: boolean) => ({
@@ -74,13 +74,26 @@ const tool = (name: string, args: unknown) => fauxAssistantMessage([fauxToolCall
 const reply: FauxResponseFactory = (ctx) => {
   const system = ctx.messages.filter((m) => m.role === "system").map((m) => getSystemMessageText(m as never)).join("\n");
   if (system.startsWith("You are the Moderator")) return tool("record_summary", summary(++moderatorCalls >= 3));
-  if (system.startsWith("You write the Synthesis")) return tool("record_synthesis", SYNTHESIS);
+  if (system.startsWith("You write the Synthesis")) {
+    // Other Tables have different Personas and may stop before Round 3.
+    const prompt = ctx.messages.filter(m => m.role === "user").map(m => contentText(m.content)).join("\n");
+    if (prompt.includes(`[Round 3] **${names[4]}**:`)) return tool("record_synthesis", SYNTHESIS);
+    const opening = [...prompt.matchAll(/^\[Round 1\] \*\*(.+?)\*\*:/gm)].map(match => ({ persona: match[1], round: 1 }));
+    const recommendation = {
+      actions: [{ text: "Rodar um piloto com 10% dos dados.", sources: opening.slice(0, 1) }],
+      conditions: [{ text: "Reavaliar depois da auditoria.", sources: opening.slice(-1) }],
+    };
+    return tool("record_synthesis", { ...SYNTHESIS, recommendation });
+  }
   if (system.startsWith("You set up a Table")) return tool("record_personas", { personas: PERSONAS.slice(0, 4).map(([name, stake]) => ({ name, role: name, stake })) });
   if (system.startsWith("You review a Table")) return tool("record_review", { note: "Equilibrada.", personas: [] });
   if (system.startsWith("You write a Persona")) return tool("record_persona", { name: names[0], role: names[0], stake: PERSONAS[0][1] });
   if (system.startsWith("Before a Table")) return tool("record_questions", { questions: [] });
   const name = /Persona "([^"]+)"/.exec(system)?.[1];
   if (name) {
+    if (system.includes("Answer in English throughout")) {
+      return fauxAssistantMessage("We should run a pilot with 10% of the data and reconsider after the audit.");
+    }
     turns.set(name, (turns.get(name) ?? 0) + 1);
     return fauxAssistantMessage(turn(name, turns.get(name)!));
   }
