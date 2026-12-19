@@ -1,4 +1,4 @@
-import { language, wrongLanguage } from "./language.ts";
+import { language, proseLanguage, wrongLanguage } from "./language.ts";
 import { isRoom, type Room } from "../rooms.ts";
 // The Session loop: Rounds → Personas → Moderator → Synthesis (docs/v1.md §5). Runs in-process, no queue.
 import { and, asc, desc, eq, inArray, isNull, max, sum } from "drizzle-orm";
@@ -13,7 +13,7 @@ import { builtInTableView, draftTableView, findTable, InputError, libraryErrors,
 import type { CompletionRequest, Llm, ModelRef, Reasoning } from "./llm.ts";
 import {
   critiquePrompt,
-  MODERATOR_SYSTEM,
+  moderatorSystem,
   moderatorPrompt,
   openingPrompt,
   personaSystem,
@@ -297,6 +297,14 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
   async function run(info: RunInfo, prepaid: Prepaid) {
     const { id, snap } = info;
     const expected = language(info.topic);
+    const moderatorSchema = ModeratorSchema.refine(notes => {
+      if (!expected) return true;
+      const fields = [...Object.values(notes.positions), ...notes.clashes, ...notes.new_arguments, notes.provocation];
+      return fields.every(text => {
+        const actual = proseLanguage(text, true);
+        return !actual || actual === expected;
+      });
+    });
     const topic = topicWithAnswers(info.topic, snap.answers);
     const meter = costMeter(id, { total: prepaid.cost, costUnknown: prepaid.costUnknown });
     const transcript: TranscriptLine[] = [];
@@ -364,12 +372,12 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
         notes = await structured(
           snap.moderatorModel,
           {
-            system: MODERATOR_SYSTEM,
+            system: moderatorSystem(expected),
             prompt: moderatorPrompt(topic, round, spoken.map((t) => ({ name: t.persona.name, text: t.text })), previousSummary),
             reasoning: "off",
             maxTokens: 2_000,
           },
-          { ...SUMMARY_TOOL, schema: ModeratorSchema },
+          { ...SUMMARY_TOOL, schema: moderatorSchema },
           meter.spend,
         );
         const roundCost = meter.total - spentBefore;

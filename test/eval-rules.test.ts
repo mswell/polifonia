@@ -207,3 +207,108 @@ it("keeps negation when checking uppercase Portuguese with a name connector", ()
   const events = [{ type: "session.started", data: { topic: english } }, ...session({}, ["NÃO ABRA MÃO DA RESERVA.", "NÃO DEPENDA DA EXPANSÃO."])];
   expect(sessionFailures(events)).toHaveLength(2);
 });
+
+it.each([
+  [english, "WE SHOULD NOT ASK JOÃO OR THE CFO TO INVEST.", "NÃO DEVEMOS INVESTIR COM JOÃO E O CFO."],
+  [portuguese, "NÃO DEVEMOS INVESTIR COM JOÃO E O CFO.", "WE SHOULD NOT ASK JOÃO OR THE CFO TO INVEST."],
+])("checks Moderator language by field for %s", (topic, right, wrong) => {
+  const notes = {
+    round: 4,
+    positions: { CFO: right, CEO: "São João da Boa Vista", CTO: "CFO CEO", COO: "The Department of Health and Human Services" },
+    clashes: ["BRL 40 milhões", "Chile first.", "WAIT FOR APPROVAL.", "NÃO INVESTIR."],
+    new_arguments: ["NO DEBEMOS ABRIR EN CHILE SIN UN PLAN", wrong],
+    provocation: "¿Qué hacemos si no se aprueba el proyecto de Chile?",
+  };
+  const checks = sessionChecks([
+    { type: "session.started", data: { topic } },
+    { type: "moderator.summary", data: notes },
+    ...session(),
+  ]);
+  expect(checks.failures).toEqual(["provocation", "new_arguments[1]", "new_arguments[2]"].map(key =>
+    expect.stringContaining(`Moderator (Round 4) ${key}`)));
+  expect(checks.human.filter(s => s.includes("Moderator (Round 4)"))).toEqual(
+    [2, 3, 4].map(i => expect.stringContaining(`clashes[${i}]`)));
+});
+
+it("distinguishes place names from short Spanish Moderator notes", () => {
+  const notes = {
+    round: 3,
+    positions: {
+      COO: "Viña del Mar, La Serena, Los Andes",
+      CEO: "João e Conceição",
+      CTO: "São João Batista, Maranhão",
+      CFO: "Should we expand in El Salvador, Los Angeles and Las Vegas?",
+      CIO: "The CEO says we should expand in El Salvador, La Paz and Concepción.",
+      CMO: "SHOULD WE EXPAND IN EL SALVADOR, LOS ANGELES AND LAS VEGAS?",
+    },
+    clashes: ["La expansión a Chile requiere capital.", "¿Qué hacemos?", "¿Podemos invertir ahora?", "¿Vale la pena invertir ahora?", "DEVEMOS ADIAR A EXPANSÃO ATÉ A APROVAÇÃO."],
+    new_arguments: ["No podemos entrar en Chile sin financiación."],
+    provocation: "¿Por qué no invertir en Chile?",
+  };
+  const checks = sessionChecks([
+    { type: "session.started", data: { topic: english } },
+    { type: "moderator.summary", data: notes },
+    ...session(),
+  ]);
+  expect(checks.failures).toEqual(["provocation", "clashes[1]", "clashes[2]", "clashes[3]", "clashes[4]", "clashes[5]", "new_arguments[1]"].map(key =>
+    expect.stringContaining(`Moderator (Round 3) ${key}`)));
+});
+
+it.each([
+  [english, "A EXPANSÃO DEPENDE DA DEMANDA E DO CAPITAL"],
+  [english, "A EXPANSÃO EXIGE APROVAÇÃO E CONTRATAÇÃO"],
+  [portuguese, "No debemos invertir en São Paulo sin un plan de pagos."],
+  [english, "A DECISÃO É ADIAR A EXPANSÃO."],
+  [english, "A EXPANSÃO E A CONTRATAÇÃO SÃO PRIORIDADES."],
+  [english, "No podemos abrir la oficina porque falta presupuesto."],
+  [portuguese, "Los pagos se retrasan por falta de fondos."],
+])("distinguishes statements from institutions for %s: %s", (topic, provocation) => {
+  const checks = sessionChecks([
+    { type: "session.started", data: { topic } },
+    { type: "moderator.summary", data: {
+      round: 2, positions: { CFO: "The University of Texas at Austin", CEO: "SÃO JOÃO DA BOA VISTA", COO: "Federação das Indústrias do Estado de São Paulo", CTO: "Associação Brasileira de Educação" },
+      provocation, clashes: topic === portuguese ? ["Não devemos abrir uma oficina em Los Angeles e Las Vegas."] : [], new_arguments: [],
+    } },
+    ...session(),
+  ]);
+  expect(checks.failures).toEqual([expect.stringContaining("Moderator (Round 2) provocation")]);
+});
+
+it.each(["", ".", "!"])("recognizes uppercase Moderator statements and flags uncertain fragments ending in %j for review", punctuation => {
+  const checks = sessionChecks([
+    { type: "session.started", data: { topic: english } },
+    { type: "moderator.summary", data: {
+      round: 2, positions: { CFO: "BRL", CEO: "SÃO JOÃO DA BOA VISTA" + punctuation },
+      provocation: "EXPANSÃO EXIGE APROVAÇÃO E CONTRATAÇÃO" + punctuation,
+      clashes: ["NÃO INVESTIR" + punctuation, "CUT COSTS" + punctuation], new_arguments: ["CONTRATAÇÕES DEPENDEM DA APROVAÇÃO" + punctuation],
+    } },
+    ...session(),
+  ]);
+  expect(checks.failures).toEqual([expect.stringContaining("Moderator (Round 2) provocation"), expect.stringContaining("Moderator (Round 2) new_arguments[1]")]);
+  expect(checks.human).toContainEqual(expect.stringContaining("Moderator (Round 2) clashes[2]"));
+  expect(checks.human).toContainEqual(expect.stringContaining("Moderator (Round 2) clashes[1]"));
+});
+
+it("keeps embedded names from deciding the Moderator's language", () => {
+  for (const topic of [english, portuguese]) {
+    const checks = sessionChecks([
+      { type: "session.started", data: { topic } },
+      { type: "moderator.summary", data: {
+        round: 2, positions: {
+          CFO: "João da Conceição recommends waiting.",
+          COO: "João e Conceição recommends waiting.",
+          CEO: "The University of Texas at Austin recomenda adiar o investimento.",
+          CTO: "A oficina em Los Angeles e Las Vegas custa caro.",
+        },
+        provocation: "No podemos invertir en São Paulo por falta de capital.",
+        clashes: ["Investir?", "Wait!"], new_arguments: ["¿Podemos esperar?"],
+      } },
+      ...session(),
+    ]);
+    expect(checks.failures).toEqual([
+      expect.stringContaining("Moderator (Round 2) provocation"),
+      expect.stringContaining("Moderator (Round 2) new_arguments[1]"),
+    ]);
+    for (const i of [1, 2]) expect(checks.human).toContainEqual(expect.stringContaining(`Moderator (Round 2) clashes[${i}]`));
+  }
+});

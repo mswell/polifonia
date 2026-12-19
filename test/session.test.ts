@@ -1178,6 +1178,85 @@ describe("questions before the Session", () => {
 describe("Topic language", () => {
   const pt = "Minha posição inicial: **dobrar a aposta no Brasil e adiar o Chile até provarmos que a expansão se paga**.";
   const en = "My position is to stay in Brazil and delay Chile until the expansion pays for itself.";
+  const es = "¿Qué hacemos si no se aprueba el proyecto de Chile?";
+  it.each(["", ".", "!"])("keeps the second Round after an institution ending in %j", async punctuation => {
+    const { app, cookie, faux } = await appWithFaux();
+    const tableId = "builtin:board:pt-BR";
+    const topic = findBuiltIn(tableId)!.topic;
+    const name = "The University of Texas at Austin" + punctuation;
+    const seen = script(faux, [summary({ positions: { CFO: name }, continue: false, provocation: "O que fazer?" })]);
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId, topic }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    expect(rounds(events)).toEqual([1, 2]);
+    expect(seen.filter(s => s.role === "moderator")).toHaveLength(2);
+    expect(events.find((e: Ev) => e.type === "moderator.summary").data.positions.CFO).toBe(name);
+  });
+
+  it.each(["Organización de las Naciones Unidas", "Banco de Chile, La Paz y Los Ángeles"])(
+    "accepts isolated names in Moderator notes: %s", async name => {
+      const { app, cookie, faux } = await appWithFaux();
+      const table = await leadership(app, cookie);
+      const topic = "Should we stay in Brazil or open a branch in Chile?";
+      const seen = script(faux, [summary({ positions: { CFO: name }, continue: false })]);
+      const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic }, cookie));
+      const { events } = await finished(app, cookie, session.id);
+      expect(rounds(events)).toEqual([1, 2]);
+      expect(seen.filter(s => s.role === "moderator")).toHaveLength(2);
+      expect(events.find((e: Ev) => e.type === "moderator.summary").data.positions.CFO).toBe(name);
+    });
+
+  it("charges both invalid Moderator replies and synthesizes the preserved opening", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const tableId = "builtin:board:en";
+    const topic = findBuiltIn(tableId)!.topic;
+    const run = async (text: string) => {
+      const seen = script(faux, [summary({ provocation: text, continue: false })]);
+      const { session } = await json(await call(app, "POST", "/api/sessions", { tableId, topic }, cookie));
+      const { events, session: stored } = await finished(app, cookie, session.id);
+      expect(costs(events).at(-1).total).toBe(stored.cost);
+      expect(seen.filter(s => s.role === "moderator")).toHaveLength(2);
+      const opening = events.filter((e: Ev) => e.type === "turn" && e.data.round === 1);
+      expect(opening).toHaveLength(5);
+      const synthesis = seen.find(s => s.role === "synthesis")!;
+      for (const turn of opening) expect(synthesis.prompt).toContain(turn.data.text);
+      expect(events.some((e: Ev) => e.type === "synthesis")).toBe(true);
+      expect(ended(events)).toBe("moderator");
+      const totals = costs(events);
+      return { events, charge: totals[opening.length].total - totals[opening.length - 1].total };
+    };
+    const rejected = await run(es);
+    expect(rounds(rejected.events)).toEqual([1]);
+    expect(JSON.stringify(rejected.events)).not.toContain(es);
+    expect(rejected.events.some((e: Ev) => e.type === "moderator.summary")).toBe(false);
+    const control = await run("Should we stay in Brazil?".padEnd(es.length, "."));
+    expect(control.charge).toBeGreaterThan(0);
+    expect(rejected.charge).toBeCloseTo(2 * control.charge, 10);
+  });
+
+  it.each([
+    ["en", "English", { provocation: "No podemos invertir ahora porque falta dinero." }, en],
+    ["en", "English", { positions: { CFO: es } }, en],
+    ["en", "English", { clashes: [pt] }, en],
+    ["pt-BR", "Portuguese", { new_arguments: [en] }, pt],
+    ["pt-BR", "Portuguese", { provocation: es }, pt],
+  ] as const)("retries the Moderator in %s for %j %j", async (locale, expected, wrong, right) => {
+    const { app, cookie, faux } = await appWithFaux();
+    const topic = findBuiltIn(`builtin:board:${locale}`)!.topic;
+    const valid = summary({ positions: { CFO: "João da Conceição" }, clashes: ["CFO CEO", "BRL 40 milhões"], new_arguments: ["Chile"], provocation: right });
+    const invalid = { ...valid, ...wrong };
+    const seen = script(faux, [JSON.stringify(invalid), valid, { ...valid, continue: false }]);
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: "builtin:board:en", topic }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    const calls = seen.filter(s => s.role === "moderator");
+    expect(calls).toHaveLength(3);
+    expect(events.filter((e: Ev) => e.type === "moderator.summary").map((e: Ev) => e.data)).toEqual([
+      { ...valid, round: 1 }, { ...valid, round: 2, continue: false },
+    ]);
+    for (const call of calls) expect(call.system).toContain(expected);
+    const rejected = "provocation" in wrong ? wrong.provocation : es;
+    expect(seen.some(s => s.prompt.includes(rejected))).toBe(false);
+  });
+
   it.each([
     ["en", pt, en],
     ["pt-BR", en, pt],
