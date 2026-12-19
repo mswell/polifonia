@@ -39,18 +39,18 @@ export function proseLanguage(text: string, moderator = false) {
   if (!tokens.length) return null;
   const connector = moderator ? /^(da|de|do|dos|das|e|del|el|la|las|los|y|of|and|the|at|for|in)$/iu : /^(da|de|do|dos|das)$/iu;
   const name = tokens.every(word => /^\p{Lu}/u.test(word) || connector.test(word));
-  // In mixed prose a multiword name can supply all the Portuguese cues by itself.
+  // In mixed prose a multiword name can supply all the language cues by itself.
   const evidence = moderator && !name
-    ? prose.replace(/(?<!\p{L})\p{Lu}\p{Ll}+(?:\s+(?:(?:da|das|do|dos|de|of|at|and)\s+)?\p{Lu}\p{Ll}+)+/gu, match => /[ãõ]/u.test(match) ? " " : match)
+    ? prose.replace(/(?<!\p{L})\p{Lu}\p{Ll}+(?:\s+(?:(?:da|das|do|dos|de|of|at|and)\s+)?\p{Lu}\p{Ll}+)+/gu, " ")
     : prose;
   const actual = language(evidence);
   // Long uppercase words can be a fragment rather than a list of initials.
   const fragment = moderator && prose === prose.toUpperCase() && tokens.length > 1 && tokens.some(w => w.length > 3);
   if (moderator) {
     // Articles in place names (Viña del Mar, Los Andes) are not sentence evidence.
-    const words = new Set(tokens.map(w => w.toLowerCase()));
+    const words = new Set(evidence.toLowerCase().match(/\p{L}+/gu));
     const cues = [...words].filter(w => spanish.has(w) || /[cs]i(ones|ón)$/u.test(w));
-    if ((words.size >= 3 || cues.length > 0) && /[¿¡]/u.test(prose)) return "Spanish";
+    if ((words.size >= 2 || cues.length > 0) && /[¿¡]/u.test(prose)) return "Spanish";
     // Connectors and noun suffixes alone can describe an institution or a list of places.
     const independent = cues.filter(w => !connector.test(w) && !/[cs]i(ones|ón)$/u.test(w));
     if (name && !independent.length && actual === "English" &&

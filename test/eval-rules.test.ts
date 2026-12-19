@@ -294,13 +294,20 @@ it("keeps embedded names from deciding the Moderator's language", () => {
     const checks = sessionChecks([
       { type: "session.started", data: { topic } },
       { type: "moderator.summary", data: {
-        round: 2, positions: { CFO: "João da Conceição recommends waiting." },
+        round: 2, positions: {
+          CFO: "João da Conceição recommends waiting.",
+          CEO: "The University of Texas at Austin recomenda adiar o investimento.",
+          CTO: "A oficina em Los Angeles e Las Vegas custa caro.",
+        },
         provocation: "No podemos invertir en São Paulo por falta de capital.",
-        clashes: ["Investir?", "Wait!"], new_arguments: [],
+        clashes: ["Investir?", "Wait!"], new_arguments: ["¿Podemos esperar?"],
       } },
       ...session(),
     ]);
-    expect(checks.failures).toEqual([expect.stringContaining("Moderator (Round 2) provocation")]);
+    expect(checks.failures).toEqual([
+      expect.stringContaining("Moderator (Round 2) provocation"),
+      expect.stringContaining("Moderator (Round 2) new_arguments[1]"),
+    ]);
     for (const i of [1, 2]) expect(checks.human).toContainEqual(expect.stringContaining(`Moderator (Round 2) clashes[${i}]`));
   }
 });
