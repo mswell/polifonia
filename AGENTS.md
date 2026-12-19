@@ -30,3 +30,16 @@ Faça as Personas responderem fora da ordem da Mesa e confirme que as falas apar
 Simule respostas rejeitadas seguidas de sucesso e de esgotamento das tentativas.
 Verifique que cada custo informado conta uma única vez, inclusive o das respostas rejeitadas, e que o total exibido coincide com o persistido.
 Ao vincular gastos de preparação à Sessão, confira que entram uma única vez no total e ficam fora do Limite de gasto.
+
+### Avaliação de idioma
+
+Ao alterar a avaliação de idioma das falas, dos textos do Moderador ou da Síntese, use testes determinísticos com Temas em português e em inglês.
+Para cada idioma, confirme que a avaliação aceita um trecho no idioma do Tema e reprova um trecho no outro idioma.
+Inclua nomes próprios, siglas, frases em maiúsculas e negações nos dois controles.
+Confira também que nomes e siglas isolados não geram falhas e que trechos inconclusivos ficam pendentes de revisão humana.
+
+## Documentação bilíngue
+
+Ao alterar documentação em português e inglês, compare as duas versões renderizadas e confira se as instruções, os exemplos e as ressalvas têm o mesmo sentido.
+Verifique os links e as âncoras em ambas as versões.
+Recalcule os exemplos numéricos de forma independente a partir dos dados e das fontes indicados e confira as unidades e os resultados nos dois idiomas.
