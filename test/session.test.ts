@@ -447,9 +447,14 @@ describe("the Spending limit", () => {
     await call(app, "POST", "/api/admin/models", { ...router, enabled: true }, cookie);
     const table = await leadership(app, cookie, { spendingLimit: 0.01, moderatorModel: router, synthesisModel: router });
     for (const p of table.personas) await call(app, "PUT", `/api/personas/${p.id}`, { name: p.name, role: p.role, stake: p.stake, model: router }, cookie);
-    script(faux, [summary()], { turnChars: 4000 });
+    const seen = script(faux, [summary()], {
+      turnChars: 4000,
+      reply: (who, n) => who === "CFO" && n === 1 ? fauxAssistantMessage(" ") : undefined,
+    });
     const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
-    const { events } = await finished(app, cookie, session.id);
+    const { events, session: stored } = await finished(app, cookie, session.id);
+    expect(seen.filter(s => s.name === "CFO")).toHaveLength(5);
+    expect(stored).toMatchObject({ cost: 0, costUnknown: true });
     expect(rounds(events)).toEqual([1, 2, 3, 4]);
     expect(ended(events)).toBe("max_rounds");
     expect(costs(events).at(-1)).toMatchObject({ total: 0, costUnknown: true });
