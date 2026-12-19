@@ -63,7 +63,8 @@ export function sessionChecks(events: Event[]) {
     const actual = language(prose);
     if (name && !/[?!]/.test(prose)) {
       const hasConnector = tokens.some(word => /^(da|de|do|dos|das)$/i.test(word));
-      if (hasConnector && actual === "Portuguese" && !language(prose.replace(/[ãõ]/giu, "a"))) return;
+      const negated = tokens.some(word => /^não$/iu.test(word));
+      if (hasConnector && !negated && actual === "Portuguese" && !language(prose.replace(/[ãõ]/giu, "a"))) return;
       if (!actual && !prose.includes(".")) return;
     }
     const detail = `${origin}, expected ${expected ?? "Topic language"}: ${text.replace(/\s+/g, " ")}`;

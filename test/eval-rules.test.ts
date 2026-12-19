@@ -202,3 +202,8 @@ it("keeps uppercase prose while ignoring standalone names with Portuguese cues",
   expect(sessionFailures([{ type: "session.started", data: { topic: portuguese } }, ...session({}, ["WE SHOULD INVEST IN Brazil."])]))
     .toContainEqual(expect.stringContaining("expected Portuguese"));
 });
+
+it("keeps negation when checking uppercase Portuguese with a name connector", () => {
+  const events = [{ type: "session.started", data: { topic: english } }, ...session({}, ["NÃO ABRA MÃO DA RESERVA.", "NÃO DEPENDA DA EXPANSÃO."])];
+  expect(sessionFailures(events)).toHaveLength(2);
+});
