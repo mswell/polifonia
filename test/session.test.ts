@@ -939,7 +939,7 @@ describe("suggesting Personas from the Topic", () => {
     expect(request.system).toContain("Stakes are in direct tension");
     expect(request.system).toContain("unspecified offer open");
     expect(request.system).toContain("job offer");
-    expect(request.system).toContain("opportunity");
+    expect(request.system).toContain("For that ambiguous case, one possible tension is seizing an opportunity");
     expect(request.system).toContain("freedom to decline");
     expect(request.system).toContain("Keep stated traits, relationships and domain details");
     expect(request.system).toContain("including names, stakes and tone");

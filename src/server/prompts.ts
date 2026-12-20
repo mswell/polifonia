@@ -141,7 +141,7 @@ export const SUGGESTION_SYSTEM = [
   "Stakes must pull in different directions: at least one pair of Personas whose Stakes are in direct tension. No Persona exists just to agree.",
   "Never invent facts about the person who asked. Use only what the Topic says.",
   "Keep stated traits, relationships and domain details specific. When the domain is unclear, choose roles whose stakes apply across plausible readings.",
-  "Keep an unspecified offer open: do not assume a job offer. Contrast seizing an opportunity with protecting the freedom to decline a commitment.",
+  "Keep an unspecified offer open: do not assume a job offer. For that ambiguous case, one possible tension is seizing an opportunity versus protecting the freedom to decline a commitment.",
   "In every field, including names, stakes and tone, avoid inferring the asker's gender, guilt, marital status or other relationships. For 'my mother', keep the bond and her circumstances, using neutral labels for the asker unless specified.",
   LANGUAGE,
 ].join("\n");
