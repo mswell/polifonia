@@ -1631,22 +1631,29 @@ describe("recommendation context", () => {
 });
 
 describe("fixed consensus eval", () => {
-  it.each(["consensus-withdrawn", "consensus-maintained", "exhausted"])("%s only calls the writer and counts both attempts", async id => {
+  it.each([
+    ["consensus-withdrawn", "correct"],
+    ["consensus-maintained", "correct"],
+    ["consensus-withdrawn", "misclassified"],
+    ["consensus-maintained", "misclassified"],
+    ["consensus-maintained", "exhausted"],
+  ])("%s (%s) only calls the writer and counts both attempts", async (id, outcome) => {
     const { app, cookie, db, faux } = await appWithFaux();
-    const c = CASES.find(c => c.id === (id === "exhausted" ? "consensus-maintained" : id));
+    const c = CASES.find(c => c.id === id);
     if (c?.kind !== "fixed") throw Error("Missing fixed case");
+    const withdrawn = outcome === "misclassified" ? !c.withdrawn : c.withdrawn;
     const seen = script(faux, [], {
-      reply: (_, n) => n === 1 || id === "exhausted" ? fauxAssistantMessage("{}") : undefined,
+      reply: (_, n) => n === 1 || outcome === "exhausted" ? fauxAssistantMessage("{}") : undefined,
       synthesis: {
         ...WRITER_REPLY,
         recommendation: { actions: [], conditions: [] },
         consensus: [{
           text: "Testar a marca.",
-          stances: ["full", "full", "full", c.withdrawn ? "oppose" : "full"],
-          sources: [src("Marketing", 2), src("Operações", c.withdrawn ? 1 : 2)],
+          stances: ["full", "full", "full", withdrawn ? "oppose" : "full"],
+          sources: [src("Marketing", 2), src("Operações", withdrawn ? 1 : 2)],
         }, {
           text: "Testar em três a cinco lojas por um mês.",
-          stances: ["full", "partial", "unrelated", c.withdrawn ? "oppose" : "partial"],
+          stances: ["full", "partial", "unrelated", withdrawn ? "oppose" : "partial"],
           sources: [src("Marketing", 1), src("Operações", 2)],
         }],
       },
@@ -1657,9 +1664,9 @@ describe("fixed consensus eval", () => {
     expect(seen[0].prompt).toContain(c.withdrawn ? "Retiro meu apoio" : "Mantenho meu apoio");
     expect(result.details).toContain("Operações · R2");
     expect(result.human.join(" ")).toContain("três a cinco lojas");
-    expect(result.details).toContain(id === "exhausted" ? "No Synthesis" : c.withdrawn ? "Consensos observados: 0" : "Consensos observados: 1");
+    expect(result.details).toContain(outcome === "exhausted" ? "No Synthesis" : withdrawn ? "Consensos observados: 0" : "Consensos observados: 1");
     expect(result.details).not.toContain("Testar em três a cinco lojas por um mês.");
-    expect(result.failures).not.toContain(result.human[0]);
+    expect(result.failures.includes(result.human[0])).toBe(outcome === "misclassified");
     expect(result.cost).toBeGreaterThan(0);
     const { sessions } = await json(await call(app, "GET", "/api/sessions", undefined, cookie));
     expect(result.cost).toBe(sessions[0].cost);
