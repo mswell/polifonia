@@ -13,7 +13,7 @@ import { findBuiltIn } from "../src/server/built-in-tables.ts";
 import { openDb } from "../src/server/db.ts";
 import { CASES, type Case } from "./cases.ts";
 import { caseReport } from "./report.ts";
-import { leaked, reviewFailures, sessionChecks } from "./rules.ts";
+import { reviewFailures, sessionChecks, suggestionChecks } from "./rules.ts";
 
 const CAP_USD = 3; // per run
 /** Cheap, three vendors. The first is the strong default (Synthesis, suggestions), the second the Moderator's. */
@@ -127,13 +127,9 @@ async function runSession(c: Extract<Case, { kind: "session" }>): Promise<Outcom
 
 async function runSuggestion(c: Extract<Case, { kind: "suggestion" }>): Promise<Outcome> {
   const r = await api("POST", "/api/suggestions", { topic: c.topic });
-  const cards = r.personas.map((p: Record<string, string>) => `- **${p.name}**: ${p.role} · Stake: ${p.stake}${p.tone ? ` · Tone: ${p.tone}` : ""}`);
-  const texts = r.personas.flatMap((p: Record<string, string | null>) => [p.name, p.role, p.stake, p.values, p.distrusts, p.tone].filter((t): t is string => !!t));
   return {
-    failures: texts.some(leaked) ? ["Leaked reasoning in a suggested Persona."] : [],
+    ...suggestionChecks(c.topic, r.personas),
     info: [`Personas: ${r.personas.length}`, ...(c.note ? [`Topic is ${c.note}`] : [])],
-    human: ["The suggestion understood the Topic's context (and at least one pair of Stakes pulls apart)."],
-    details: `**Topic:** ${c.topic}\n\n${cards.join("\n")}`,
     cost: r.cost,
     costUnknown: r.costUnknown,
   };

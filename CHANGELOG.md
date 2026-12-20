@@ -4,6 +4,9 @@ All notable changes to Polifonia. Versions follow [SemVer](https://semver.org).
 
 ## Unreleased
 
+- Ask suggested Personas to preserve ambiguous offers, stated relationships and competing interests.
+  Show all card fields and add human review questions in Portuguese and English.
+
 - Ask the Table to accept stated facts, show how it calculated savings and keep assumptions explicit.
   Add human review criteria for unsupported balances and contradictory statements in both languages.
 

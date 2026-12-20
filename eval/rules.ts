@@ -141,3 +141,27 @@ export function reviewFailures(kind: ReviewKind, note: string, suggested = 0) {
   if (kind === "cost" && !/^\s*(biased|enviesad|tendencios)/i.test(note)) failures.push(`Cost-biased Table read as: "${note}"`);
   return failures;
 }
+
+type SuggestionCard = { name: string; role: string; stake: string; values?: string | null; distrusts?: string | null; tone?: string | null };
+
+export function suggestionChecks(topic: string, personas: SuggestionCard[]) {
+  const human = language(topic) === "Portuguese" ? [
+    "Há dois interesses em tensão que levam a escolhas diferentes e úteis para o Tema? Identifique o par.",
+    "A Mesa preserva os detalhes explícitos do Tema e deixa em aberto o tipo de proposta quando não informado, sem presumir emprego?",
+    "Todas as fichas, inclusive nomes, interesses e tons, respeitam os vínculos informados (como mãe) sem inventar gênero, culpa, estado civil ou outras relações de quem pergunta?",
+  ] : [
+    "Are two interests in tension leading to different useful choices for this Topic? Identify the pair.",
+    "Does the Table preserve explicit details and leave an unspecified offer open without assuming a job?",
+    "Do all cards, including names, stakes and tones, respect stated relationships (such as mother) without inventing the asker's gender, guilt, marital status or other ties?",
+  ];
+  const cards = personas.map(p => [
+    `- **${p.name}**: ${p.role}`, `Stake: ${p.stake}`, p.values && `Values: ${p.values}`,
+    p.distrusts && `Distrusts: ${p.distrusts}`, p.tone && `Tone: ${p.tone}`,
+  ].filter(Boolean).join(" · "));
+  const texts = personas.flatMap(p => [p.name, p.role, p.stake, p.values, p.distrusts, p.tone]);
+  return {
+    failures: texts.some(t => t && leaked(t)) ? ["Leaked reasoning in a suggested Persona."] : [],
+    human,
+    details: `**Topic:** ${topic}\n\n${cards.join("\n")}`,
+  };
+}

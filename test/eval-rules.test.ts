@@ -1,6 +1,6 @@
 import { language } from "../src/server/language.ts";
 import { describe, expect, it } from "vitest";
-import { leaked, reviewFailures, sessionChecks, sessionFailures } from "../eval/rules.ts";
+import { leaked, reviewFailures, sessionChecks, sessionFailures, suggestionChecks } from "../eval/rules.ts";
 import { CASES } from "../eval/cases.ts";
 import { findBuiltIn } from "../src/server/built-in-tables.ts";
 import { caseReport } from "../eval/report.ts";
@@ -343,4 +343,18 @@ it.each([
   expect(checks.failures).toEqual([]);
   const review = checks.human.join("\n");
   for (const cue of [...controls, "unverified", "open_questions"]) expect(review).toContain(cue);
+});
+
+it.each([
+  ["Recebi uma proposta e estou na dúvida se aceito.", "emprego", "gênero", "culpa", "estado civil", "vínculos", "em tensão", "explícitos"],
+  ["My mother is 78 and lives alone. Should I move?", "job", "gender", "guilt", "marital status", "relationships", "in tension", "explicit"],
+])("keeps suggestion quality pending with all fields visible: %s", (topic, ...criteria) => {
+  const card = { name: "A", role: "Role", stake: "Choice", values: "Privacy", distrusts: "Pressure", tone: "Calm" };
+  const checks = suggestionChecks(topic, [card]);
+  expect(checks.failures).toEqual([]);
+  const report = caseReport("suggest", "PASS", checks).join("\n");
+  expect(report).toContain("Pending human review");
+  for (const criterion of criteria) expect(report).toContain(criterion);
+  for (const text of [topic, ...Object.values(card)]) expect(checks.details).toContain(text);
+  expect(suggestionChecks(topic, [{ ...card, distrusts: "<think>" }]).failures).toHaveLength(1);
 });
