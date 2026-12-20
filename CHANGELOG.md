@@ -4,6 +4,9 @@ All notable changes to Polifonia. Versions follow [SemVer](https://semver.org).
 
 ## Unreleased
 
+- Ask the Table to accept stated facts, show how it calculated savings and keep assumptions explicit.
+  Add human review criteria for unsupported balances and contradictory statements in both languages.
+
 - Ask the Synthesis to keep incompatible proposals separate and track changes of position.
   Drop consensus items without a recorded citation for every Persona and guide human review in Portuguese and English.
 
