@@ -286,13 +286,27 @@ describe("the Synthesis", () => {
       CFO: ["I support a pilot.", "I withdraw support. Keep six months of reserves intact."],
       CEO: ["I support a pilot.", "Spend the reserve on the pilot."],
     };
+    const sides = [
+      { position: "Reject the pilot.", argument: "Keep six months intact.", sources: [src("CFO", 2)] },
+      { position: "Run the pilot.", argument: "Use the reserve.", sources: [src("CEO", 2)] },
+    ];
+    const alternatives = {
+      consensus: [],
+      disagreements: [{ topic: "Pilot", sides }],
+      recommendation: {
+        actions: sides.map(side => ({ text: side.position, sources: side.sources })),
+        conditions: sides.map(side => ({ text: side.argument, sources: side.sources })),
+      },
+    };
     const seen = script(faux, [summary(), summary({ continue: false })], {
+      synthesis: { ...SYNTHESIS, ...alternatives },
       reply: (who, n) => {
         if (who === "CFO" || who === "CEO") return fauxAssistantMessage(turns[who][n - 1]);
       },
     });
     const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
-    await finished(app, cookie, session.id);
+    const { events } = await finished(app, cookie, session.id);
+    expect(events.find((e: Ev) => e.type === "synthesis").data).toMatchObject(alternatives);
     const writer = seen.find(s => s.role === "synthesis")!;
     for (const [name, lines] of Object.entries(turns)) {
       lines.forEach((text, i) => expect(writer.prompt).toContain(`[Round ${i + 1}] **${name}**: ${text}`));
