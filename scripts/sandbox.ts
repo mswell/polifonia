@@ -52,10 +52,10 @@ const SYNTHESIS = {
   unverified: [{ text: "A nuvem reduz o custo em 40% no primeiro ano.", sources: [src(2, 1)] }],
   recommendation: {
     actions: [
-      { text: "Rodar um piloto com 10% dos dados por seis semanas.", sources: [src(4, 3)] },
-      { text: long, sources: [src(1, 3)] },
+      { alternative: "Piloto", when: "antes da migração", text: "Rodar um piloto com 10% dos dados por seis semanas.", sources: [src(4, 3)] },
+      { alternative: "Piloto", when: "antes da migração", text: long, sources: [src(1, 3)] },
     ],
-    conditions: [{ text: "Salvo se a auditoria for adiada.", sources: [src(0, 2)] }],
+    conditions: [{ alternative: "Piloto", when: "antes da migração", text: "Salvo se a auditoria for adiada.", sources: [src(0, 2)] }],
   },
 };
 const summary = (last: boolean) => ({
@@ -80,8 +80,8 @@ const reply: FauxResponseFactory = (ctx) => {
     if (prompt.includes(`[Round 3] **${names[4]}**:`)) return tool("record_synthesis", SYNTHESIS);
     const opening = [...prompt.matchAll(/^\[Round 1\] \*\*(.+?)\*\*:/gm)].map(match => ({ persona: match[1], round: 1 }));
     const recommendation = {
-      actions: [{ text: "Rodar um piloto com 10% dos dados.", sources: opening.slice(0, 1) }],
-      conditions: [{ text: "Reavaliar depois da auditoria.", sources: opening.slice(-1) }],
+      actions: [{ alternative: "Piloto", when: "antes da migração", text: "Rodar um piloto com 10% dos dados.", sources: opening.slice(0, 1) }],
+      conditions: [{ alternative: "Piloto", when: "antes da migração", text: "Reavaliar depois da auditoria.", sources: opening.slice(-1) }],
     };
     return tool("record_synthesis", { ...SYNTHESIS, recommendation });
   }

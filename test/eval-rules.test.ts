@@ -358,3 +358,12 @@ it.each([
   for (const text of [topic, ...Object.values(card)]) expect(checks.details).toContain(text);
   expect(suggestionChecks(topic, [{ ...card, distrusts: "<think>" }]).failures).toHaveLength(1);
 });
+
+it.each([
+  [english, "90 days", "prior payment", "automatic blocking", "reduced limit", "Chile", "cumulative"],
+  [portuguese, "90 dias", "pagamento prévio", "bloqueio automático", "limite reduzido", "Chile", "cumulativas"],
+])("leaves recommendation timing and rival paths for human review in %s", (topic, ...criteria) => {
+  const checks = sessionChecks([{ type: "session.started", data: { topic } }, ...session()]);
+  expect(checks.failures).toEqual([]);
+  for (const cue of criteria) expect(checks.human.join("\n")).toContain(cue);
+});

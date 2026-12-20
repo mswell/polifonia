@@ -57,7 +57,14 @@ function synthesisSchema(transcript: TranscriptLine[]) {
     }).filter((a, i, all) => all.findIndex((b) => b.persona === a.persona && b.round === a.round) === i);
   const sources = sourceList.default([]).transform(recorded);
   const item = z.object({ text: z.string(), sources });
-  const cited = item.extend({ sources: sourceList.min(1).transform(recorded).refine(list => list.length > 0) });
+  // Keep the proposal and its timing visible even when the first action appears on its own.
+  const detail = z.string().trim().min(1);
+  const cited = z.object({
+    alternative: detail,
+    when: detail,
+    text: detail,
+    sources: sourceList.min(1).transform(recorded).refine(list => list.length > 0),
+  }).transform(({ alternative, when, text, sources }) => ({ text: `${alternative} (${when}): ${text}`, sources }));
   return z.object({
     consensus: upTo(5, item),
     disagreements: upTo(4, z.object({ topic: z.string(), sides: upTo(3, z.object({ position: z.string(), argument: z.string(), sources })) })),

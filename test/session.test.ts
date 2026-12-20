@@ -26,7 +26,8 @@ const summary = (s: Partial<Summary> = {}): Summary => ({
   ...s,
 });
 const src = (persona: string, round: number) => ({ persona, round });
-const SYNTHESIS = {
+const pilot = { alternative: "Pilot", when: "now" };
+const WRITER_REPLY = {
   consensus: [{ text: "Wait a quarter", sources: [src("CFO", 1), src("CEO", 1)] }],
   disagreements: [
     {
@@ -40,7 +41,15 @@ const SYNTHESIS = {
   risks: [{ text: "Running out of cash", sources: [src("CFO", 1)] }],
   open_questions: [{ text: "How big is the market?", sources: [] }],
   unverified: [{ text: "Sales grow 40% a year", sources: [src("CEO", 1)] }],
-  recommendation: { actions: [{ text: "Pilot first.", sources: [src("CFO", 1)] }], conditions: [{ text: "Unless cash doubles.", sources: [src("CEO", 1)] }] },
+  recommendation: { actions: [{ ...pilot, text: "Pilot first.", sources: [src("CFO", 1)] }], conditions: [{ ...pilot, text: "Unless cash doubles.", sources: [src("CEO", 1)] }] },
+};
+
+const SYNTHESIS = {
+  ...WRITER_REPLY,
+  recommendation: {
+    actions: [{ text: "Pilot (now): Pilot first.", sources: [src("CFO", 1)] }],
+    conditions: [{ text: "Pilot (now): Unless cash doubles.", sources: [src("CEO", 1)] }],
+  },
 };
 
 const SUGGESTED = [
@@ -65,7 +74,7 @@ function script(
   opts: {
     turnChars?: number;
     gate?: Promise<void>;
-    /** What the Synthesis model records; SYNTHESIS by default. */
+    /** What the Synthesis model records; WRITER_REPLY by default. */
     synthesis?: unknown;
     /** What each suggestion call records, by call number from 1; SUGGESTED by default. */
     suggested?: (n: number) => unknown;
@@ -120,7 +129,7 @@ function script(
     }
     if (system.startsWith("You write the Synthesis")) {
       seen.push({ role: "synthesis", system, prompt, reasoning });
-      return fauxAssistantMessage([fauxToolCall("record_synthesis", (opts.synthesis ?? SYNTHESIS) as never)], { stopReason: "toolUse" });
+      return fauxAssistantMessage([fauxToolCall("record_synthesis", (opts.synthesis ?? WRITER_REPLY) as never)], { stopReason: "toolUse" });
     }
     const name = /Persona "([^"]+)"/.exec(system)?.[1];
     seen.push({ role: "persona", system, prompt, reasoning, name });
@@ -267,7 +276,7 @@ describe("the Synthesis", () => {
         if (who === "CEO") return fauxAssistantMessage(n === 1 ? "Skip the cost review." : "I now agree to check costs.");
       },
       synthesis: {
-        ...SYNTHESIS,
+        ...WRITER_REPLY,
         consensus: [
           { text: "Run a pilot.", sources: [src("CFO", 1), src("CFO", 2), src("CEO", 3)] },
           agreement,
@@ -293,20 +302,28 @@ describe("the Synthesis", () => {
     const alternatives = {
       consensus: [],
       disagreements: [{ topic: "Pilot", sides }],
-      recommendation: {
-        actions: sides.map(side => ({ text: side.position, sources: side.sources })),
-        conditions: sides.map(side => ({ text: side.argument, sources: side.sources })),
-      },
     };
     const seen = script(faux, [summary(), summary({ continue: false })], {
-      synthesis: { ...SYNTHESIS, ...alternatives },
+      synthesis: {
+        ...WRITER_REPLY, ...alternatives,
+        recommendation: {
+          actions: sides.map(side => ({ alternative: side.position, when: "now", text: side.position, sources: side.sources })),
+          conditions: sides.map(side => ({ alternative: side.position, when: "now", text: side.argument, sources: side.sources })),
+        },
+      },
       reply: (who, n) => {
         if (who === "CFO" || who === "CEO") return fauxAssistantMessage(turns[who][n - 1]);
       },
     });
     const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
     const { events } = await finished(app, cookie, session.id);
-    expect(events.find((e: Ev) => e.type === "synthesis").data).toMatchObject(alternatives);
+    expect(events.find((e: Ev) => e.type === "synthesis").data).toMatchObject({
+      ...alternatives,
+      recommendation: {
+        actions: sides.map(side => ({ text: `${side.position} (now): ${side.position}`, sources: side.sources })),
+        conditions: sides.map(side => ({ text: `${side.position} (now): ${side.argument}`, sources: side.sources })),
+      },
+    });
     const writer = seen.find(s => s.role === "synthesis")!;
     for (const [name, lines] of Object.entries(turns)) {
       lines.forEach((text, i) => expect(writer.prompt).toContain(`[Round ${i + 1}] **${name}**: ${text}`));
@@ -329,7 +346,7 @@ describe("the Synthesis", () => {
         risks: many(8),
         open_questions: many(6),
         unverified: many(5),
-        recommendation: { actions: many(9), conditions: many(4) },
+        recommendation: { actions: many(9).map(item => ({ ...pilot, ...item })), conditions: many(4).map(item => ({ ...pilot, ...item })) },
       },
     });
     const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
@@ -345,10 +362,14 @@ describe("the Synthesis", () => {
     expect(s.recommendation.conditions).toHaveLength(2);
   });
 
-  it("retries the entire Synthesis for an unsourced action and saves the corrected recommendation", async () => {
+  it.each([
+    ["an unsourced action", { ...pilot, text: "Pilot first." }],
+    ["a missing alternative", { when: "now", text: "Pilot first.", sources: [src("CFO", 1)] }],
+    ["blank timing", { ...pilot, when: " ", text: "Pilot first.", sources: [src("CFO", 1)] }],
+  ] as const)("retries the entire Synthesis for %s and saves the corrected recommendation", async (_, action) => {
     const { app, cookie, faux } = await appWithFaux();
     const table = await leadership(app, cookie);
-    const invalid = { ...SYNTHESIS, recommendation: { ...SYNTHESIS.recommendation, actions: [{ text: "Pilot first." }] } };
+    const invalid = { ...WRITER_REPLY, recommendation: { ...WRITER_REPLY.recommendation, actions: [action] } };
     const seen = script(faux, [summary(), summary({ continue: false })], {
       reply: (who, n) => who === "synthesis" && n === 1 ? fauxAssistantMessage(JSON.stringify(invalid)) : undefined,
     });
@@ -362,10 +383,10 @@ describe("the Synthesis", () => {
   it("charges both rejected conditions, keeps the turns and allows recovery", async () => {
     const { app, cookie, faux } = await appWithFaux();
     const table = await leadership(app, cookie);
-    const invalid = structuredClone(SYNTHESIS);
+    const invalid = structuredClone(WRITER_REPLY);
     invalid.recommendation.conditions[0].sources[0].round = 9;
     const seen = script(faux, [summary(), summary({ continue: false })], {
-      reply: (who, n) => who === "synthesis" ? fauxAssistantMessage(JSON.stringify(n <= 2 ? invalid : SYNTHESIS)) : undefined,
+      reply: (who, n) => who === "synthesis" ? fauxAssistantMessage(JSON.stringify(n <= 2 ? invalid : WRITER_REPLY)) : undefined,
     });
     const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
     const { events, session: stored } = await finished(app, cookie, session.id);
@@ -387,10 +408,10 @@ describe("the Synthesis", () => {
     const table = await leadership(app, cookie);
     script(faux, [summary(), summary({ continue: false })], {
       synthesis: {
-        ...SYNTHESIS,
+        ...WRITER_REPLY,
         recommendation: {
-          actions: [{ text: "Pilot first.", sources: [null, {}, src("Bob", 1), src(" cFo ", 1), src("CFO", 1)] }],
-          conditions: [{ text: "Unless cash doubles.", sources: [src("CEO", 3), src("CEO", 1)] }],
+          actions: [{ ...pilot, text: "Pilot first.", sources: [null, {}, src("Bob", 1), src(" cFo ", 1), src("CFO", 1)] }],
+          conditions: [{ ...pilot, text: "Unless cash doubles.", sources: [src("CEO", 3), src("CEO", 1)] }],
         },
         // Round 3 never ran, nobody is called Bob; "cfo" is the CFO, written loosely, then again.
         consensus: [{ text: "x", sources: [src("CFO", 1), src("CEO", 3), src("Bob", 1), src("cfo", 2), src("CFO", 2), src("CEO", 1)] }],
@@ -445,8 +466,8 @@ describe("the export", () => {
     expect(md).toMatch(/^# Open a store in Chile\?\n/);
     expect(md).toContain("Rodadas: 2 · o Moderador encerrou as Rodadas");
     expect(md).toContain("- **CFO**: CFO · faux-strong");
-    expect(md).toContain("## O que fazer agora\n\n1. Pilot first. (CFO · Rodada 1)");
-    expect(md).toContain("### O que mudaria a decisão\n\n- Unless cash doubles. (CEO · Rodada 1)\n");
+    expect(md).toContain("## O que fazer agora\n\n1. Pilot (now): Pilot first. (CFO · Rodada 1)");
+    expect(md).toContain("### O que mudaria a decisão\n\n- Pilot (now): Unless cash doubles. (CEO · Rodada 1)\n");
     expect(md).toContain("## Onde concordam\n\n- Wait a quarter (CFO · Rodada 1; CEO · Rodada 1)");
     expect(md).toContain("### Spend\n\n- **Cut**: Cash is short (CFO · Rodada 2)\n- **Grow**: The market will not wait (CEO · Rodada 2)");
     for (const h of ["## Riscos", "## Perguntas em aberto", "## Não verificado"]) expect(md).toContain(h);
@@ -458,7 +479,7 @@ describe("the export", () => {
     const { app, cookie, faux } = await appWithFaux();
     const table = await leadership(app, cookie);
     script(faux, [summary(), summary({ continue: false })], {
-      synthesis: { ...SYNTHESIS, risks: [{ text: "Cash <img src=x onerror=alert(1)>\nruns out", sources: [] }] },
+      synthesis: { ...WRITER_REPLY, risks: [{ text: "Cash <img src=x onerror=alert(1)>\nruns out", sources: [] }] },
     });
     const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
     await finished(app, cookie, session.id);
@@ -470,8 +491,8 @@ describe("the export", () => {
     const { app, cookie, faux } = await appWithFaux();
     const id = await synthesized(faux, app, cookie);
     const md = await (await call(app, "GET", `/api/sessions/${id}/export?lang=en&transcript=1`, undefined, cookie)).text();
-    expect(md).toContain("1. Pilot first. ([CFO · Round 1](#turn-1-0))");
-    expect(md).toContain("- Unless cash doubles. ([CEO · Round 1](#turn-1-1))");
+    expect(md).toContain("1. Pilot (now): Pilot first. ([CFO · Round 1](#turn-1-0))");
+    expect(md).toContain("- Pilot (now): Unless cash doubles. ([CEO · Round 1](#turn-1-1))");
     // Turns go in the order they arrived, which varies.
     expect(md).toContain("## Transcript\n\n### Round 1 · Opening\n\n<a id=");
     expect(md).toContain('<a id="turn-1-0"></a>**CFO** · faux-strong\n\nCFO says something about round 1.');
@@ -1439,10 +1460,13 @@ describe("personal decisions", () => {
     const turn = known ? "Oito vezes R$ 6 mil são R$ 48 mil." : claim ? "Você tem R$ 96 mil." : "A reserva cobre oito meses. Se os gastos dobrarem, cobrirá quatro meses.";
     const item = (text: string) => ({ text, sources: [src("Financeiro", 1)] });
     const synthesis = {
-      ...SYNTHESIS,
+      ...WRITER_REPLY,
       open_questions: known ? [] : [item(question.text)],
       unverified: claim ? [item(turn)] : [],
-      recommendation: { actions: [item(known ? "Planeje com R$ 48 mil." : "Aguarde.")], conditions: claim ? [item("Confirme o saldo antes de sair.")] : [] },
+      recommendation: {
+        actions: [{ alternative: "Saída", when: "agora", ...item(known ? "Planeje com R$ 48 mil." : "Aguarde.") }],
+        conditions: claim ? [{ alternative: "Saída", when: "antes de sair", ...item("Confirme o saldo antes de sair.") }] : [],
+      },
     };
     const seen = script(faux, [summary(), summary({ continue: false })], {
       asked: { questions: [question] }, synthesis,
@@ -1455,7 +1479,11 @@ describe("personal decisions", () => {
     const { events } = await finished(app, cookie, session.id);
     expect(rounds(events)).toEqual([1, 2]);
     expect(events.find((e: Ev) => e.type === "synthesis").data).toMatchObject({
-      open_questions: synthesis.open_questions, unverified: synthesis.unverified, recommendation: synthesis.recommendation,
+      open_questions: synthesis.open_questions, unverified: synthesis.unverified,
+      recommendation: {
+        actions: [item(known ? "Saída (agora): Planeje com R$ 48 mil." : "Saída (agora): Aguarde.")],
+        conditions: claim ? [item("Saída (antes de sair): Confirme o saldo antes de sair.")] : [],
+      },
     });
     for (const s of seen.filter(s => s.role !== "questions")) {
       expect(s.prompt).toContain(topic);
@@ -1497,7 +1525,7 @@ describe("Synthesis evidence", () => {
       recommendation: { actions: [], conditions: [] },
     };
     const seen = script(faux, [summary(), summary({ continue: false })], {
-      synthesis: { ...SYNTHESIS, ...evidence },
+      synthesis: { ...WRITER_REPLY, ...evidence },
       reply: who => who === "CFO" ? fauxAssistantMessage(turn) : undefined,
     });
     const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic }, cookie));
@@ -1508,5 +1536,63 @@ describe("Synthesis evidence", () => {
     expect(writer.prompt).toContain(`[Round 1] **CFO**: ${turn}`);
     expect(writer.system).toMatch(/open_questions.*specifically.*conflicts.*ambiguities/i);
     expect(writer.system).toMatch(/Persona.*assumption.*before.*result.*mandatory condition/i);
+  });
+});
+
+describe("recommendation context", () => {
+  it.each([
+    {
+      topic: "Quando sair da CLT?",
+      initial: "Prefiro esperar pelo pagamento.",
+      current: "Mudei de ideia. Saia agora e reverta se não receber três faturas em 90 dias.",
+      rival: "Só saia após receber três faturas e assinar o contrato.",
+      section: "conditions",
+      left: ["Saída imediata", "90 dias após sair", "Reverta se não receber três faturas."],
+      right: ["Saída condicionada", "antes de sair", "Receba três faturas e assine o contrato."],
+    },
+    {
+      topic: "Which credit limit should we set?",
+      initial: "A lower limit alone is fine.",
+      current: "I now require automatic blocking and a daily review before approval.",
+      rival: "Approve a reduced limit without automatic blocking.",
+      section: "actions",
+      left: ["Automatic blocking", "before approval", "Enable blocking and set up daily review."],
+      right: ["Reduced limit", "now", "Approve without automatic blocking."],
+    },
+    {
+      topic: "Expand to Chile?",
+      initial: "Freeze all allocations.",
+      current: "I now favor funding the Chile pilot immediately.",
+      rival: "Suspend all allocations until the audit.",
+      section: "actions",
+      left: ["Chile pilot", "now", "Start spending."],
+      right: ["Freeze", "until the audit", "Suspend all allocations."],
+    },
+  ])("keeps each proposal and its timing with the current speaker and Round for $topic", async ({ topic, initial, current, rival, section, left, right }) => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    const items = [
+      { alternative: left[0], when: left[1], text: left[2], sources: [src("CFO", 2)] },
+      { alternative: right[0], when: right[1], text: right[2], sources: [src("CEO", 1)] },
+    ];
+    const seen = script(faux, [summary(), summary({ continue: false })], {
+      synthesis: { ...WRITER_REPLY, recommendation: { actions: [], conditions: [], [section]: items } },
+      reply: (who, n) => {
+        if (who === "CFO") return fauxAssistantMessage(n === 1 ? initial : current);
+        if (who === "CEO") return fauxAssistantMessage(n === 1 ? rival : "OK.");
+      },
+    });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    expect(events.find((e: Ev) => e.type === "synthesis").data.recommendation[section]).toEqual([
+      { text: `${left[0]} (${left[1]}): ${left[2]}`, sources: [src("CFO", 2)] },
+      { text: `${right[0]} (${right[1]}): ${right[2]}`, sources: [src("CEO", 1)] },
+    ]);
+    const writer = seen.find(s => s.role === "synthesis")!;
+    expect(writer.prompt).toContain(`[Round 1] **CFO**: ${initial}`);
+    expect(writer.prompt).toContain(`[Round 2] **CFO**: ${current}`);
+    expect(writer.prompt).toContain(`[Round 1] **CEO**: ${rival}`);
+    expect(writer.system).toMatch(/reversal.*prerequisite/i);
+    expect(writer.system).toMatch(/current position.*cumulative/i);
   });
 });
