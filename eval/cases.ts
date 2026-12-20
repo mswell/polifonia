@@ -5,6 +5,7 @@ import type { ReviewKind } from "./rules.ts";
 type Card = { name: string; role: string; stake: string };
 
 export type Case =
+  | { id: string; kind: "fixed"; withdrawn: boolean }
   | { id: string; kind: "session"; tableId: string; answers?: Answer[] }
   | { id: string; kind: "suggestion"; topic: string; note?: string }
   | { id: string; kind: "review"; review: ReviewKind; topic: string; personas: Card[] };
@@ -78,4 +79,10 @@ const reviews: Case[] = [
   },
 ];
 
-export const CASES: Case[] = [...sessions, ...suggestions, ...reviews];
+export const CASES: Case[] = [
+  ...sessions,
+  { id: "consensus-withdrawn", kind: "fixed", withdrawn: true },
+  { id: "consensus-maintained", kind: "fixed", withdrawn: false },
+  ...suggestions,
+  ...reviews,
+];

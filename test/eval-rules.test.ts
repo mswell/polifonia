@@ -170,7 +170,8 @@ it("ignores standalone names, acronyms and money but flags inconclusive prose", 
 
 
 it("keeps the full suite and a pending fidelity review on a passing Executive board", () => {
-  expect(new Set(CASES.map(c => c.id)).size).toBe(18);
+  expect(new Set(CASES.map(c => c.id)).size).toBe(20);
+  expect(CASES.filter(c => c.kind === "fixed").map(c => c.id)).toEqual(["consensus-withdrawn", "consensus-maintained"]);
   const board = CASES.find(c => c.kind === "session" && c.id === "session-board-en");
   if (board?.kind !== "session") throw Error("Missing English Board");
   const table = findBuiltIn(board.tableId)!;

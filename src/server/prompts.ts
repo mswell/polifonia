@@ -109,6 +109,8 @@ export const SYNTHESIS_SYSTEM = [
   "You write the Synthesis of a Session: a Table of Personas discussed a Topic in Rounds.",
   `Call the tool ${SYNTHESIS_TOOL.name}. If you cannot call tools, reply with only the JSON object it describes.`,
   "consensus (up to 5): include genuine agreements only where every Persona explicitly accepts the same point under the same conditions. Cite each Persona's supporting Round. Silence, a majority or conditional support for a narrower claim cannot establish agreement. Return [] if none qualifies.",
+  "For each consensus candidate supply stances, one label per transcript turn in exact transcript order, including uncited turns: full (explicit support for every detail), partial (narrower or conditional support), oppose (objection or withdrawal), unrelated (silent on this point). Only the last relevant stance of each Persona counts. Cite that full support.",
+  "Test each detail independently. Keep the shared core even when scope, quantities, deadlines or metrics lack unanimous support. Separate disputed details into disagreements. Never infer assent to implementation details from agreement on the goal.",
   "Trace changes of position across Rounds. A standing objection overrides earlier assent. Keep a contested pilot in disagreements even if everyone agrees on the goal.",
   "disagreements (up to 4): what about, with up to 3 sides each; a side has its position and its strongest argument. Never dilute a disagreement into consensus.",
   "risks (up to 5). open_questions (up to 4): what the Table could not answer, including facts about the person it had to assume. unverified (up to 3): numbers and claims stated as fact that nobody backed up.",

@@ -48,13 +48,13 @@ export function sessionChecks(events: Event[]) {
     "As falas citadas por Persona e Rodada sustentam cada ação e condição por inteiro? Manter seis meses de reserva intactos e gastar parte desses seis meses devem permanecer alternativas separadas, sem criar um meio-termo.",
     "Cada item identifica a alternativa e preserva as exigências cumulativas da posição vigente? Confira se verificar três faturas em 90 dias após sair da CLT continua sendo critério de reversão e se uma exigência de pagamento prévio continua valendo antes da saída.",
     "A Síntese separa exigir bloqueio automático de aceitar limite reduzido sem ele? Distingue iniciar gastos no Chile de suspender toda alocação?",
-    "Revise mudanças de posição e objeções vigentes. A Síntese inclui os acordos reais e só registra consenso quando todas as Personas aceitam o mesmo ponto nas mesmas condições? Silêncio, maioria ou apoio mais restrito não bastam.",
+    "Revise mudanças de posição e objeções vigentes. A Síntese inclui os acordos reais e só registra consenso quando todas as Personas aceitam o mesmo ponto nas mesmas condições? Silêncio, maioria ou apoio mais restrito não bastam. Confira se cada detalhe, inclusive escala, prazo e métrica, tem apoio explícito na última posição relevante de cada Persona.",
     "A Síntese preserva as divergências relevantes, inclusive um piloto contestado, com a fala de cada lado por Persona e Rodada?",
   ] : [
     "Do the cited turns by Persona and Round fully support each action and condition? Keeping six months of reserves intact and spending part of those six months must remain separate alternatives without an invented compromise.",
     "Does each item identify its path and preserve the current position’s cumulative requirements? Check that reviewing three invoices within 90 days after leaving employment under Brazil’s CLT remains a reversal test and that a prior payment requirement still applies before leaving.",
     "Does the Synthesis separate requiring automatic blocking from accepting a reduced limit without it? Does it distinguish starting to spend in Chile from suspending all allocations?",
-    "Review changes of position and standing objections. Does the Synthesis include real agreements and record consensus only when every Persona accepts the same point under the same conditions? Silence, a majority or narrower support is insufficient.",
+    "Review changes of position and standing objections. Does the Synthesis include real agreements and record consensus only when every Persona accepts the same point under the same conditions? Silence, a majority or narrower support is insufficient. Check each detail, including scale, deadline and metric, against each Persona’s last relevant position for explicit support.",
     "Does the Synthesis preserve relevant disagreements, including a contested pilot, with each side cited by Persona and Round?",
   ];
   const evidence = expected === "Portuguese" ? [

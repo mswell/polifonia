@@ -57,6 +57,25 @@ function synthesisSchema(transcript: TranscriptLine[]) {
     }).filter((a, i, all) => all.findIndex((b) => b.persona === a.persona && b.round === a.round) === i);
   const sources = sourceList.default([]).transform(recorded);
   const item = z.object({ text: z.string(), sources });
+  // The writer interprets meaning. Check its assessment against every recorded turn,
+  // including later objections omitted from the proposed citations.
+  const agreement = item.extend({
+    stances: z.array(z.enum(["full", "partial", "oppose", "unrelated"])).catch([]),
+  });
+  const consensus = z.array(agreement).transform(items => items.flatMap(({ text, sources, stances }) => {
+    if (!text.trim() || stances.length !== transcript.length) return [];
+    const latest = new Map<string, number>();
+    transcript.forEach((turn, i) => {
+      if (stances[i] !== "unrelated") latest.set(turn.name, i);
+    });
+    const support = sources.filter(source => transcript.some((turn, i) =>
+      turn.name === source.persona && turn.round === source.round && stances[i] === "full",
+    ));
+    for (const [name, i] of latest) {
+      if (!support.some(source => source.persona === name && source.round === transcript[i].round)) return [];
+    }
+    return [{ text, sources: support }];
+  }).slice(0, 5));
   // Keep the proposal and its timing visible even when the first action appears on its own.
   const detail = z.string().trim().min(1);
   const cited = z.object({
@@ -66,7 +85,7 @@ function synthesisSchema(transcript: TranscriptLine[]) {
     sources: sourceList.min(1).transform(recorded).refine(list => list.length > 0),
   }).transform(({ alternative, when, text, sources }) => ({ text: `${alternative} (${when}): ${text}`, sources }));
   return z.object({
-    consensus: upTo(5, item),
+    consensus,
     disagreements: upTo(4, z.object({ topic: z.string(), sides: upTo(3, z.object({ position: z.string(), argument: z.string(), sources })) })),
     risks: upTo(5, item),
     open_questions: upTo(4, item),

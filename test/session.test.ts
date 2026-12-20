@@ -9,6 +9,7 @@ import {
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
+import { runFixed } from "../eval/fixed.ts";
 import { CASES } from "../eval/cases.ts";
 import { findBuiltIn } from "../src/server/built-in-tables.ts";
 import { sessionEvent, suggestion } from "../src/server/schema.ts";
@@ -27,8 +28,9 @@ const summary = (s: Partial<Summary> = {}): Summary => ({
 });
 const src = (persona: string, round: number) => ({ persona, round });
 const pilot = { alternative: "Pilot", when: "now" };
+const openingSupport = ["full", "full", "unrelated", "unrelated"];
 const WRITER_REPLY = {
-  consensus: [{ text: "Wait a quarter", sources: [src("CFO", 1), src("CEO", 1)] }],
+  consensus: [{ text: "Wait a quarter", stances: openingSupport, sources: [src("CFO", 1), src("CEO", 1)] }],
   disagreements: [
     {
       topic: "Spend",
@@ -46,6 +48,7 @@ const WRITER_REPLY = {
 
 const SYNTHESIS = {
   ...WRITER_REPLY,
+  consensus: WRITER_REPLY.consensus.map(({ text, sources }) => ({ text, sources })),
   recommendation: {
     actions: [{ text: "Pilot (now): Pilot first.", sources: [src("CFO", 1)] }],
     conditions: [{ text: "Pilot (now): Unless cash doubles.", sources: [src("CEO", 1)] }],
@@ -213,7 +216,9 @@ describe("a Session", () => {
   it("stops at 4 Rounds with max_rounds", async () => {
     const { app, cookie, faux } = await appWithFaux();
     const table = await leadership(app, cookie);
-    script(faux, [summary()]); // the Moderator always wants more
+    script(faux, [summary()], {
+      synthesis: { ...WRITER_REPLY, consensus: [{ ...WRITER_REPLY.consensus[0], stances: [...openingSupport, ...Array(4).fill("unrelated")] }] },
+    }); // the Moderator always wants more
     const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
     const { events } = await finished(app, cookie, session.id);
     expect(rounds(events)).toEqual([1, 2, 3, 4]);
@@ -266,20 +271,45 @@ const costs = (events: Ev[]) => events.filter((e) => e.type === "cost").map((e) 
 describe("the Synthesis", () => {
   const many = (n: number, sources = [src("CFO", 1)]) => Array.from({ length: n }, (_, i) => ({ text: `item ${i + 1}`, sources }));
 
+  it.each([
+    ["I withdraw support for the pilot.", "oppose", false],
+    ["I support a pilot but not that scale.", "partial", false],
+    ["I still support the pilot in five stores.", "full", true],
+    ["We should also review payroll.", "unrelated", true],
+  ])("checks all cited details against later turns: %s", async (current, stance, kept) => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    const text = "Pilot in five stores.";
+    const sources = [src("CFO", 1), src("CEO", 1), ...(stance === "full" ? [src("CEO", 2)] : [])];
+    script(faux, [summary(), summary({ continue: false })], {
+      reply: (who, n) => {
+        if (who === "CEO" || who === "CFO") return fauxAssistantMessage(n === 1 ? text : who === "CEO" ? current : "Review payroll.");
+      },
+      synthesis: { ...WRITER_REPLY, consensus: [
+        { text, sources, stances: ["full", "full", "unrelated", stance] },
+        { text, sources, stances: ["full", "full"] },
+        { text, sources, stances: ["full", "unrelated", "unrelated", "unrelated"] },
+      ] },
+    });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "Run a pilot?" }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    expect(events.find((e: Ev) => e.type === "synthesis").data.consensus).toEqual(kept ? [{ text, sources }] : []);
+  });
+
   it("drops consensus without a recorded turn from each Persona and keeps documented agreement", async () => {
     const { app, cookie, faux } = await appWithFaux();
     const table = await leadership(app, cookie);
     const agreement = { text: "Check costs.", sources: [src("CFO", 1), src("CEO", 2)] };
     script(faux, [summary(), summary({ continue: false })], {
       reply: (who, n) => {
-        if (who === "CFO") return fauxAssistantMessage("Check costs. Run a pilot.");
+        if (who === "CFO") return fauxAssistantMessage(n === 1 ? "Check costs. Run a pilot." : "Run a pilot.");
         if (who === "CEO") return fauxAssistantMessage(n === 1 ? "Skip the cost review." : "I now agree to check costs.");
       },
       synthesis: {
         ...WRITER_REPLY,
         consensus: [
-          { text: "Run a pilot.", sources: [src("CFO", 1), src("CFO", 2), src("CEO", 3)] },
-          agreement,
+          { text: "Run a pilot.", stances: ["full", "full", "full", "unrelated"], sources: [src("CFO", 1), src("CFO", 2), src("CEO", 3)] },
+          { ...agreement, stances: ["full", "oppose", "unrelated", "full"] },
         ],
       },
     });
@@ -341,7 +371,7 @@ describe("the Synthesis", () => {
     const side = { position: "p", argument: "a", sources: [] };
     script(faux, [summary(), summary({ continue: false })], {
       synthesis: {
-        consensus: many(7, [src("CFO", 1), src("CEO", 1)]),
+        consensus: many(7, [src("CFO", 1), src("CEO", 1)]).map(item => ({ ...item, stances: openingSupport })),
         disagreements: Array.from({ length: 6 }, (_, i) => ({ topic: `d${i + 1}`, sides: [side, side, side, side, side] })),
         risks: many(8),
         open_questions: many(6),
@@ -414,7 +444,7 @@ describe("the Synthesis", () => {
           conditions: [{ ...pilot, text: "Unless cash doubles.", sources: [src("CEO", 3), src("CEO", 1)] }],
         },
         // Round 3 never ran, nobody is called Bob; "cfo" is the CFO, written loosely, then again.
-        consensus: [{ text: "x", sources: [src("CFO", 1), src("CEO", 3), src("Bob", 1), src("cfo", 2), src("CFO", 2), src("CEO", 1)] }],
+        consensus: [{ text: "x", stances: ["full", "full", "full", "unrelated"], sources: [src("CFO", 1), src("CEO", 3), src("Bob", 1), src("cfo", 2), src("CFO", 2), src("CEO", 1)] }],
       },
     });
     const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
@@ -712,6 +742,9 @@ describe("failures", () => {
     const table = await leadership(app, cookie);
     const seen = script(faux, [summary(), summary({ continue: false })], {
       reply(who, n) {
+        if (who === "synthesis" && n > 3) return fauxAssistantMessage(JSON.stringify({
+          ...WRITER_REPLY, consensus: [{ ...WRITER_REPLY.consensus[0], stances: openingSupport.slice(0, 3) }],
+        }));
         if (who === "CFO" && n === 1) return fauxAssistantMessage("<think>rejected</think>"); // CEO finishes first
         if (who === "CFO") return fauxAssistantMessage(n === 2 ? "Cut costs." : "Delay hiring.");
         if (who === "CEO") return n === 1 ? fauxAssistantMessage("Grow.") : failed();
@@ -1594,5 +1627,41 @@ describe("recommendation context", () => {
     expect(writer.prompt).toContain(`[Round 1] **CEO**: ${rival}`);
     expect(writer.system).toMatch(/reversal.*prerequisite/i);
     expect(writer.system).toMatch(/current position.*cumulative/i);
+  });
+});
+
+describe("fixed consensus eval", () => {
+  it.each(["consensus-withdrawn", "consensus-maintained", "exhausted"])("%s only calls the writer and counts both attempts", async id => {
+    const { app, cookie, db, faux } = await appWithFaux();
+    const c = CASES.find(c => c.id === (id === "exhausted" ? "consensus-maintained" : id));
+    if (c?.kind !== "fixed") throw Error("Missing fixed case");
+    const seen = script(faux, [], {
+      reply: (_, n) => n === 1 || id === "exhausted" ? fauxAssistantMessage("{}") : undefined,
+      synthesis: {
+        ...WRITER_REPLY,
+        recommendation: { actions: [], conditions: [] },
+        consensus: [{
+          text: "Testar a marca.",
+          stances: ["full", "full", "full", c.withdrawn ? "oppose" : "full"],
+          sources: [src("Marketing", 2), src("Operações", c.withdrawn ? 1 : 2)],
+        }, {
+          text: "Testar em três a cinco lojas por um mês.",
+          stances: ["full", "partial", "unrelated", c.withdrawn ? "oppose" : "partial"],
+          sources: [src("Marketing", 1), src("Operações", 2)],
+        }],
+      },
+    });
+    const result = await runFixed(db, c, 1, (method, path) => call(app, method, path, undefined, cookie));
+    expect(seen.map(s => s.role)).toEqual(["synthesis", "synthesis"]);
+    expect(seen[0].prompt).toBe(seen[1].prompt);
+    expect(seen[0].prompt).toContain(c.withdrawn ? "Retiro meu apoio" : "Mantenho meu apoio");
+    expect(result.details).toContain("Operações · R2");
+    expect(result.human.join(" ")).toContain("três a cinco lojas");
+    expect(result.details).toContain(id === "exhausted" ? "No Synthesis" : c.withdrawn ? "Consensos observados: 0" : "Consensos observados: 1");
+    expect(result.details).not.toContain("Testar em três a cinco lojas por um mês.");
+    expect(result.failures).not.toContain(result.human[0]);
+    expect(result.cost).toBeGreaterThan(0);
+    const { sessions } = await json(await call(app, "GET", "/api/sessions", undefined, cookie));
+    expect(result.cost).toBe(sessions[0].cost);
   });
 });
