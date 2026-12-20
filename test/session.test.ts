@@ -923,6 +923,29 @@ describe("built-in Tables, several vendors", () => {
 });
 
 describe("suggesting Personas from the Topic", () => {
+  it.each([
+    "Recebi uma proposta e estou na dúvida se aceito.",
+    "I received an offer and I am unsure whether to accept it.",
+    "Minha mãe tem 78 anos e mora sozinha em outra cidade. Trago ela para morar comigo ou contrato uma cuidadora?",
+    "My mother is 78 and lives alone in another city. Should she live with me or should I hire a caregiver?",
+    "Sou filha única e casada. Aceito a proposta de emprego com viagens semanais?",
+    "I am a married only daughter. Should I accept a job offer with weekly travel?",
+  ])("grounds contrasting Stakes in the Topic as given: %s", async (topic) => {
+    const { app, cookie, faux } = await appWithFaux();
+    const seen = script(faux, [summary()]);
+    expect((await call(app, "POST", "/api/suggestions", { topic }, cookie)).status).toBe(201);
+    const request = seen.find(s => s.role === "suggestion")!;
+    expect(request.prompt).toContain(topic);
+    expect(request.system).toContain("Stakes are in direct tension");
+    expect(request.system).toContain("unspecified offer open");
+    expect(request.system).toContain("job offer");
+    expect(request.system).toContain("For that ambiguous case, one possible tension is seizing an opportunity");
+    expect(request.system).toContain("freedom to decline");
+    expect(request.system).toContain("Keep stated traits, relationships and domain details");
+    expect(request.system).toContain("including names, stakes and tone");
+    expect(request.system).toContain("gender, guilt, marital status or other relationships");
+  });
+
   it.each([201, 502])("records both preparation attempts on the account after a retry (%i)", async (status) => {
     const { app, cookie, faux } = await appWithFaux();
     const suggest = () => call(app, "POST", "/api/suggestions", { topic: "T" }, cookie);
