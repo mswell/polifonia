@@ -4,6 +4,9 @@ All notable changes to Polifonia. Versions follow [SemVer](https://semver.org).
 
 ## Unreleased
 
+- Check each proposed agreement against the latest relevant stance of every Persona.
+  Compare withdrawal and continued support in the standard evaluation using fixed turns.
+
 - Require the proposed alternative and timing for each action and condition in a new Synthesis.
   Include both in the saved text and guide human review in Portuguese and English.
 

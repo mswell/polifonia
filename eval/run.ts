@@ -12,6 +12,7 @@ import { createApp } from "../src/server/app.ts";
 import { findBuiltIn } from "../src/server/built-in-tables.ts";
 import { openDb } from "../src/server/db.ts";
 import { CASES, type Case } from "./cases.ts";
+import { runFixed } from "./fixed.ts";
 import { caseReport } from "./report.ts";
 import { reviewFailures, sessionChecks, suggestionChecks } from "./rules.ts";
 
@@ -38,7 +39,8 @@ function quit(message: string): never {
 
 // ---- The app, in this process, through its own API ----
 
-const app = createApp({ secret: randomBytes(32).toString("base64"), db: openDb(":memory:"), installCode: "EVAL-EVAL", baseURL: "http://localhost" });
+const db = openDb(":memory:");
+const app = createApp({ secret: randomBytes(32).toString("base64"), db, installCode: "EVAL-EVAL", baseURL: "http://localhost" });
 let cookie = "";
 
 /** A non-2xx answer; `body` keeps what the app said, such as the cost of a failed suggestion call. */
@@ -50,12 +52,16 @@ class ApiError extends Error {
   }
 }
 
-async function api(method: string, path: string, body?: unknown) {
-  const res = await app.request(path, {
+function request(method: string, path: string, body?: unknown) {
+  return app.request(path, {
     method,
     headers: { "content-type": "application/json", origin: "http://localhost", cookie },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+}
+
+async function api(method: string, path: string, body?: unknown) {
+  const res = await request(method, path, body);
   const text = await res.text();
   const data = res.headers.get("content-type")?.includes("json") ? JSON.parse(text) : text;
   if (!res.ok) throw new ApiError(`${method} ${path}: ${res.status} ${text.slice(0, 300)}`, data);
@@ -152,7 +158,8 @@ async function run(c: Case): Promise<Result> {
   const started = Date.now();
   const time = () => `Time: ${Math.round((Date.now() - started) / 1000)} s`;
   try {
-    const r = c.kind === "session" ? await runSession(c) : c.kind === "suggestion" ? await runSuggestion(c) : await runReview(c);
+    const r = c.kind === "fixed" ? await runFixed(db, c, CAP_USD - spent, request)
+      : c.kind === "session" ? await runSession(c) : c.kind === "suggestion" ? await runSuggestion(c) : await runReview(c);
     return { case: c, ...r, status: r.failures.length ? "fail" : "pass", info: [...r.info, `Cost: ${money(r.cost, r.costUnknown)}`, time()] };
   } catch (err) {
     // A failed model call still cost money: the app says how much.
