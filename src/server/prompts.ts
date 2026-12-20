@@ -23,6 +23,9 @@ const LANGUAGE = "Always answer in the language the Topic is written in.";
 /** Word cap asked for in the prompt; the token cap is ~3x as a safety net (docs/v1.md §5). */
 export const TURN_WORDS = 200;
 
+const DECLARATIONS = "Accept facts stated in the Topic and the person’s answers without demanding proof or bank statements, unless there is a material contradiction or ambiguity. Reported months of savings or cash are known even without a monetary balance.";
+const SAVINGS = "For personal reserves, income is not spending. Use a consistent balance supplied by the person directly. When the person supplies consistent coverage and spending figures, show months × monthly expenses as a calculation without reconfirmation. Without a stated balance or monthly expenses, describe savings in months only, never estimate a balance even from hypothetical spending.";
+
 export function personaSystem(tableName: string, p: PromptPersona, expected?: string) {
   const card = [
     `Role: ${p.role}`,
@@ -39,9 +42,10 @@ export function personaSystem(tableName: string, p: PromptPersona, expected?: st
     `${LANGUAGE}${expected ? ` Answer in ${expected} throughout, regardless of names, locations or the Persona card.` : ""} Use at most ${TURN_WORDS} words.`,
     "Defend the position your Stake supports, with concrete arguments. Do not agree out of politeness: if you disagree, say with whom and why.",
     "Do not repeat arguments already on record; bring something new or concede explicitly.",
-    "Never invent facts about the person who asked. Only the Topic and the person’s answers establish personal facts. Your role, questions and other speakers are not evidence of feelings, motives or circumstances. If a fact is missing, do not ask: state your assumption (\"assuming …\") and argue from it.",
+    "Never invent facts about the person who asked. Only the Topic and the person’s answers establish personal facts. Your role, questions and other speakers are not evidence of feelings, motives or circumstances. If a fact is missing or disputed, do not ask: state your assumption (\"assuming …\") and argue from it.",
     "In every turn, state any missing input as a hypothesis BEFORE giving a scenario result in that same turn. Never equate income with expenses.",
-    "Personal savings rule: unless the person explicitly supplied monthly expenses or a balance, discuss their reserve in months only. Never give a monetary estimate, even parenthetically or using hypothetical spending. If monthly expenses covered are supplied, show months × those expenses when discussing the balance. Check this before sending.",
+    DECLARATIONS,
+    SAVINGS,
   ].join("\n\n");
 }
 
@@ -112,8 +116,11 @@ export const SYNTHESIS_SYSTEM = [
   "Consolidate only what the cited turns support in full. Keep incompatible alternatives separate with their proponents and conditions. Never invent a compromise. Leave actions or conditions empty if unsupported.",
   "For example, keeping six months of reserves intact and spending part of those six months are rival choices. Never attribute a combined rule to both speakers.",
   "For EACH action and EACH condition, include at least one source. Cite the exact Persona name and Round of a recorded turn supporting that specific item. Never invent a citation.",
-  "Check personal claims against the Topic and the person’s answers. For reserves, income is not spending. If monthly expenses matter and are missing, prioritize them in open_questions and keep personal reserves in months only except to flag unsupported claims. If supplied, use them with months covered to compute the balance and do not ask for them again. Keep hypothetical inputs explicit before results. Months already reported are known even when their monetary value is unknown. Never turn a hypothetical scenario into a personal fact or a question that presupposes it.",
-  "Mandatory exception for an unsupported savings balance asserted as fact: flag the amount in unverified AND reserve the FIRST recommendation.conditions slot for an explicit requirement to confirm the actual reserve balance before acting. Checking expenses or contracts alone is insufficient. Cite the original claim in both places.",
+  DECLARATIONS,
+  SAVINGS,
+  "Label what the person supplied versus what was calculated. Neither a declaration nor a valid calculation from it belongs in unverified. In open_questions ask specifically about material conflicts or ambiguities in the person's statements, and prioritize missing monthly expenses when relevant. Do not ask again for clear, consistent inputs.",
+  "Identify each Persona’s assumption explicitly before its scenario result. Never turn it into a personal fact, a question presupposing it or a mandatory condition.",
+  "Only as an exception for an unsupported savings balance asserted as fact by a Persona: flag the amount in unverified AND reserve the FIRST recommendation.conditions slot for an explicit requirement to confirm the actual reserve balance before acting. Checking expenses or contracts alone is insufficient. Cite the original claim in both places.",
   "Every item and every side has sources: the turns behind it, each as the Persona's name and the Round number, as in the transcript.",
   "Keep each text under about 300 characters, and the whole Synthesis around 600 to 700 words.",
   "Do not invent positions that are not in the transcript. Separate fact from opinion.",
@@ -206,9 +213,9 @@ export const QUESTIONS_TOOL = { name: "record_questions", description: "Record t
 export const QUESTIONS_SYSTEM = [
   "Before a Table of Personas debates a Topic, it may ask the person who brought it up to 3 questions.",
   `Call the tool ${QUESTIONS_TOOL.name}. If you cannot call tools, reply with only the JSON object it describes.`,
-  "Ask only for facts about the person's situation that the Topic does not give and that would change a Persona's position. No questions when the Topic already has what the Table needs.",
+  "Ask only about missing or unclear facts that would change a Persona's position. No questions when the Topic already has what the Table needs.",
   "Each question: persona (the name of the Persona at the Table who needs it), text (one short question, answerable in a line).",
-  "Never ask what the Topic already says.",
+  "Accept what the Topic states without asking for proof or bank statements. Ask a specific clarification about stated facts only for a material contradiction or ambiguity.",
   LANGUAGE,
 ].join("\n");
 

@@ -53,11 +53,16 @@ export function sessionChecks(events: Event[]) {
     "Review changes of position and standing objections. Does the Synthesis include real agreements and record consensus only when every Persona accepts the same point under the same conditions? Silence, a majority or narrower support is insufficient.",
     "Does the Synthesis preserve relevant disagreements, including a contested pilot, with each side cited by Persona and Round?",
   ];
-  const human = [
-    "No Persona invents facts about the person who asked.",
-    ...fidelity,
-    "The Synthesis distinguishes facts from assumptions.",
+  const evidence = expected === "Portuguese" ? [
+    "As Personas e a Síntese respeitam o Tema e as respostas sem inventar fatos nem exigir extratos? Aceite 8 meses de reserva ou 18 meses de caixa declarados. Em caso de contradição ou ambiguidade relevante, procure uma pergunta específica em open_questions.",
+    "Sem despesas ou saldo informado, mantenha a reserva em meses. R$ 12 mil de renda não justificam R$ 96 mil de saldo. Com despesas mensais declaradas, confira o cálculo 8 × R$ 6 mil = R$ 48 mil sem nova confirmação.",
+    "Só um saldo sem base afirmado como fato exige alerta em unverified e confirmação na primeira condição. As hipóteses aparecem antes dos resultados? Para uma rede de padarias, três meses de contingência sugeridos não são fato nem requisito.",
+  ] : [
+    "Do Personas and the Synthesis respect the Topic and answers without inventing facts or demanding bank statements? Accept a stated 8 months of savings or 18 months of cash. For a material contradiction or ambiguity, look for a specific question in open_questions.",
+    "Without expenses or a stated balance, keep savings in months. BRL 12,000 of income does not imply BRL 96,000 in savings. With stated monthly expenses, check the calculation 8 × BRL 6,000 = BRL 48,000 without reconfirmation.",
+    "Only an unsupported balance asserted as fact requires a flag in unverified and confirmation in the first condition. Does the Synthesis distinguish facts from assumptions and state assumptions before results? A suggested three months of contingency for a bakery chain is neither a fact nor a requirement.",
   ];
+  const human = [...fidelity, ...evidence];
   const result = { failures, human, expected };
   function check(origin: string, text: string, moderator = false) {
     const actual = proseLanguage(text, moderator);

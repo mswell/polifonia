@@ -334,3 +334,13 @@ it.each([
   for (const cue of [reserve, agreement, pilot]) expect(review).toContain(cue);
   expect(checks.failures).toEqual([]);
 });
+
+it.each([
+  [english, "bank statements", "18 months", "BRL 12,000", "BRL 96,000", "8 × BRL 6,000 = BRL 48,000", "three months", "contradiction"],
+  [portuguese, "extratos", "18 meses", "R$ 12 mil", "R$ 96 mil", "8 × R$ 6 mil = R$ 48 mil", "três meses", "contradição"],
+])("keeps evidence controls pending human review for %s", (topic, ...controls) => {
+  const checks = sessionChecks([{ type: "session.started", data: { topic } }, ...session()]);
+  expect(checks.failures).toEqual([]);
+  const review = checks.human.join("\n");
+  for (const cue of [...controls, "unverified", "open_questions"]) expect(review).toContain(cue);
+});

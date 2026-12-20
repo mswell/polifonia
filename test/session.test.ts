@@ -1419,7 +1419,7 @@ describe("personal decisions", () => {
       ...SYNTHESIS,
       open_questions: known ? [] : [item(question.text)],
       unverified: claim ? [item(turn)] : [],
-      recommendation: { actions: [item(known ? "Planeje com R$ 48 mil." : "Aguarde.")], conditions: known ? [] : [item("Confirme o saldo antes de sair.")] },
+      recommendation: { actions: [item(known ? "Planeje com R$ 48 mil." : "Aguarde.")], conditions: claim ? [item("Confirme o saldo antes de sair.")] : [] },
     };
     const seen = script(faux, [summary(), summary({ continue: false })], {
       asked: { questions: [question] }, synthesis,
@@ -1446,7 +1446,35 @@ describe("personal decisions", () => {
     const writer = seen.find(s => s.role === "synthesis")!;
     expect(writer.prompt).toContain(turn);
     expect(events.filter((e: Ev) => e.type === "turn" && e.data.name === "Financeiro").map((e: Ev) => e.data.text)).toEqual([turn, turn]);
-    expect(writer.system).toMatch(/monthly expenses/i);
+    expect(seen.find(s => s.role === "questions")!.system).toMatch(/specific.*contradiction.*ambiguity/i);
+    for (const { system } of seen.filter(s => s.role === "persona" || s.role === "synthesis")) {
+      expect(system).toMatch(/accept.*Topic.*answers.*without.*bank statements/i);
+      expect(system).toMatch(/income is not spending/i);
+      expect(system).toMatch(/months × monthly expenses.*without reconfirmation/i);
+    }
+    expect(writer.system).toMatch(/only.*unsupported.*asserted as fact/i);
     expect(writer.system).toMatch(/unverified.*first.*condition.*confirm.*balance/i);
+  });
+});
+
+describe("Synthesis evidence", () => {
+  it.each([
+    ["Our bakery chain has 18 months of cash. Should we expand?", "Assuming three months of contingency, we could use 15 months."],
+    ["Nossa rede de padarias tem 18 meses de caixa. Devemos expandir?", "Supondo três meses de contingência, poderíamos usar 15 meses."],
+    ["Our runway is both 18 months and 8 months at the same burn rate. Should we expand?", "Which runway is current?"],
+    ["Nosso caixa cobre 18 meses e também 8 meses com o mesmo gasto mensal. Devemos expandir?", "Qual prazo vale hoje?"],
+  ])("separates the CFO's scenario from conflicting declarations in %s", async (topic, turn) => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    const seen = script(faux, [summary(), summary({ continue: false })], {
+      reply: who => who === "CFO" ? fauxAssistantMessage(turn) : undefined,
+    });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic }, cookie));
+    await finished(app, cookie, session.id);
+    const writer = seen.find(s => s.role === "synthesis")!;
+    expect(writer.prompt).toContain(`Topic: ${topic}`);
+    expect(writer.prompt).toContain(`[Round 1] **CFO**: ${turn}`);
+    expect(writer.system).toMatch(/open_questions.*specifically.*conflicts.*ambiguities/i);
+    expect(writer.system).toMatch(/Persona.*assumption.*before.*result.*mandatory condition/i);
   });
 });
