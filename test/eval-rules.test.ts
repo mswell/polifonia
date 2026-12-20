@@ -65,7 +65,7 @@ describe("Session rules", () => {
     expect(failures).toEqual(["actions[2]", "actions[3]", "conditions[1]", "conditions[2]"].map(
       key => expect.stringContaining(`recommendation.${key}`),
     ));
-    expect(human).toContain("The cited turns support the recommendation.");
+    expect(human).toContainEqual(expect.stringMatching(/cited turns.*support each action and condition/));
   });
 
   it("fail a Session without Synthesis", () => {
@@ -323,4 +323,14 @@ it("keeps embedded names from deciding the Moderator's language", () => {
     ]);
     for (const i of [1, 2]) expect(checks.human).toContainEqual(expect.stringContaining(`Moderator (Round 2) clashes[${i}]`));
   }
+});
+
+it.each([
+  [english, "six months", "every Persona", "contested pilot"],
+  [portuguese, "seis meses", "todas as Personas", "piloto contestado"],
+])("asks for a human comparison with the transcript in the Topic language: %s", (topic, reserve, agreement, pilot) => {
+  const checks = sessionChecks([{ type: "session.started", data: { topic } }, ...session()]);
+  const review = caseReport("session", "PASS", checks).join("\n");
+  for (const cue of [reserve, agreement, pilot]) expect(review).toContain(cue);
+  expect(checks.failures).toEqual([]);
 });

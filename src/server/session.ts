@@ -290,7 +290,11 @@ export function createSessions(db: Db, llm: Llm, retryDelayMs = 1_000) {
         cost: meter.total,
         costUnknown: meter.costUnknown,
       };
-      emit(s.id, "synthesis", { header, ...sections });
+      // A citation per seat is necessary. Whether each turn supports the point still needs review.
+      const consensus = sections.consensus.filter(item =>
+        header.personas.every(p => item.sources.some(source => source.persona === p.name)),
+      );
+      emit(s.id, "synthesis", { header, ...sections, consensus });
     }
     meter.emit();
     return !!sections;
