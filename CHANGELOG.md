@@ -4,6 +4,9 @@ All notable changes to Polifonia. Versions follow [SemVer](https://semver.org).
 
 ## Unreleased
 
+- Ask the Synthesis to keep incompatible proposals separate and track changes of position.
+  Drop consensus items without a recorded citation for every Persona and guide human review in Portuguese and English.
+
 - Use the cost reported by OpenRouter for each completed response, including zero, and keep catalog estimates as a fallback.
 
 - Require a recorded turn for every action and condition in a new Synthesis.

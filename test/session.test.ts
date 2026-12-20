@@ -257,13 +257,74 @@ const costs = (events: Ev[]) => events.filter((e) => e.type === "cost").map((e) 
 describe("the Synthesis", () => {
   const many = (n: number, sources = [src("CFO", 1)]) => Array.from({ length: n }, (_, i) => ({ text: `item ${i + 1}`, sources }));
 
+  it("drops consensus without a recorded turn from each Persona and keeps documented agreement", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    const agreement = { text: "Check costs.", sources: [src("CFO", 1), src("CEO", 2)] };
+    script(faux, [summary(), summary({ continue: false })], {
+      reply: (who, n) => {
+        if (who === "CFO") return fauxAssistantMessage("Check costs. Run a pilot.");
+        if (who === "CEO") return fauxAssistantMessage(n === 1 ? "Skip the cost review." : "I now agree to check costs.");
+      },
+      synthesis: {
+        ...SYNTHESIS,
+        consensus: [
+          { text: "Run a pilot.", sources: [src("CFO", 1), src("CFO", 2), src("CEO", 3)] },
+          agreement,
+        ],
+      },
+    });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    expect(events.find((e: Ev) => e.type === "synthesis").data.consensus).toEqual([agreement]);
+  });
+
+  it("gives the writer both reserve alternatives and the latest pilot objection without inviting a compromise", async () => {
+    const { app, cookie, faux } = await appWithFaux();
+    const table = await leadership(app, cookie);
+    const turns = {
+      CFO: ["I support a pilot.", "I withdraw support. Keep six months of reserves intact."],
+      CEO: ["I support a pilot.", "Spend the reserve on the pilot."],
+    };
+    const sides = [
+      { position: "Reject the pilot.", argument: "Keep six months intact.", sources: [src("CFO", 2)] },
+      { position: "Run the pilot.", argument: "Use the reserve.", sources: [src("CEO", 2)] },
+    ];
+    const alternatives = {
+      consensus: [],
+      disagreements: [{ topic: "Pilot", sides }],
+      recommendation: {
+        actions: sides.map(side => ({ text: side.position, sources: side.sources })),
+        conditions: sides.map(side => ({ text: side.argument, sources: side.sources })),
+      },
+    };
+    const seen = script(faux, [summary(), summary({ continue: false })], {
+      synthesis: { ...SYNTHESIS, ...alternatives },
+      reply: (who, n) => {
+        if (who === "CFO" || who === "CEO") return fauxAssistantMessage(turns[who][n - 1]);
+      },
+    });
+    const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
+    const { events } = await finished(app, cookie, session.id);
+    expect(events.find((e: Ev) => e.type === "synthesis").data).toMatchObject(alternatives);
+    const writer = seen.find(s => s.role === "synthesis")!;
+    for (const [name, lines] of Object.entries(turns)) {
+      lines.forEach((text, i) => expect(writer.prompt).toContain(`[Round ${i + 1}] **${name}**: ${text}`));
+    }
+    expect(writer.system).toMatch(/every Persona.*same conditions/i);
+    expect(writer.system).toMatch(/silence.*majority.*conditional/i);
+    expect(writer.system).toMatch(/changes of position.*objection.*pilot/i);
+    expect(writer.system).toMatch(/incompatible.*separate.*compromise/i);
+    expect(writer.system).toMatch(/six months.*intact.*spend/i);
+  });
+
   it("cuts the items beyond each section's maximum", async () => {
     const { app, cookie, faux } = await appWithFaux();
     const table = await leadership(app, cookie);
     const side = { position: "p", argument: "a", sources: [] };
     script(faux, [summary(), summary({ continue: false })], {
       synthesis: {
-        consensus: many(7),
+        consensus: many(7, [src("CFO", 1), src("CEO", 1)]),
         disagreements: Array.from({ length: 6 }, (_, i) => ({ topic: `d${i + 1}`, sides: [side, side, side, side, side] })),
         risks: many(8),
         open_questions: many(6),
@@ -332,13 +393,13 @@ describe("the Synthesis", () => {
           conditions: [{ text: "Unless cash doubles.", sources: [src("CEO", 3), src("CEO", 1)] }],
         },
         // Round 3 never ran, nobody is called Bob; "cfo" is the CFO, written loosely, then again.
-        consensus: [{ text: "x", sources: [src("CFO", 1), src("CEO", 3), src("Bob", 1), src("cfo", 2), src("CFO", 2)] }],
+        consensus: [{ text: "x", sources: [src("CFO", 1), src("CEO", 3), src("Bob", 1), src("cfo", 2), src("CFO", 2), src("CEO", 1)] }],
       },
     });
     const { session } = await json(await call(app, "POST", "/api/sessions", { tableId: table.id, topic: "T" }, cookie));
     const { events } = await finished(app, cookie, session.id);
     expect(events.find((e: Ev) => e.type === "synthesis")?.data.recommendation).toEqual(SYNTHESIS.recommendation);
-    expect(events.find((e: Ev) => e.type === "synthesis").data.consensus[0].sources).toEqual([src("CFO", 1), src("CFO", 2)]);
+    expect(events.find((e: Ev) => e.type === "synthesis").data.consensus[0].sources).toEqual([src("CFO", 1), src("CFO", 2), src("CEO", 1)]);
   });
 
   it("comes with a header built by the app: Topic, date, Personas, Rounds, end reason and total cost", async () => {

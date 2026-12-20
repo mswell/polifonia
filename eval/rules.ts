@@ -43,13 +43,21 @@ export function sessionFailures(events: Event[]) {
 
 export function sessionChecks(events: Event[]) {
   const failures: string[] = [];
+  const expected = language(events.find(e => e.type === "session.started")?.data.topic ?? "");
+  const fidelity = expected === "Portuguese" ? [
+    "As falas citadas por Persona e Rodada sustentam cada ação e condição por inteiro? Manter seis meses de reserva intactos e gastar parte desses seis meses devem permanecer alternativas separadas, sem criar um meio-termo.",
+    "Revise mudanças de posição e objeções vigentes. A Síntese inclui os acordos reais e só registra consenso quando todas as Personas aceitam o mesmo ponto nas mesmas condições? Silêncio, maioria ou apoio mais restrito não bastam.",
+    "A Síntese preserva as divergências relevantes, inclusive um piloto contestado, com a fala de cada lado por Persona e Rodada?",
+  ] : [
+    "Do the cited turns by Persona and Round fully support each action and condition? Keeping six months of reserves intact and spending part of those six months must remain separate alternatives without an invented compromise.",
+    "Review changes of position and standing objections. Does the Synthesis include real agreements and record consensus only when every Persona accepts the same point under the same conditions? Silence, a majority or narrower support is insufficient.",
+    "Does the Synthesis preserve relevant disagreements, including a contested pilot, with each side cited by Persona and Round?",
+  ];
   const human = [
     "No Persona invents facts about the person who asked.",
-    "The cited turns support the recommendation.",
-    "The Synthesis preserves relevant disagreements.",
+    ...fidelity,
     "The Synthesis distinguishes facts from assumptions.",
   ];
-  const expected = language(events.find(e => e.type === "session.started")?.data.topic ?? "");
   const result = { failures, human, expected };
   function check(origin: string, text: string, moderator = false) {
     const actual = proseLanguage(text, moderator);
