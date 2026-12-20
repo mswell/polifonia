@@ -4,6 +4,9 @@ All notable changes to Polifonia. Versions follow [SemVer](https://semver.org).
 
 ## Unreleased
 
+- Require the proposed alternative and timing for each action and condition in a new Synthesis.
+  Include both in the saved text and guide human review in Portuguese and English.
+
 - Ask suggested Personas to preserve ambiguous offers, stated relationships and competing interests.
   Show all card fields and add human review questions in Portuguese and English.
 
